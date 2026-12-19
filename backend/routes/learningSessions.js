@@ -23,8 +23,9 @@ router.get('/', async (req, res) => {
     if (req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
       try {
         const jwt = require('jsonwebtoken');
+        const { getJwtSecret } = require('../config/secrets');
         const token = req.headers.authorization.split(' ')[1];
-        const decoded = jwt.verify(token, process.env.JWT_SECRET || 'your-secret-key');
+        const decoded = jwt.verify(token, getJwtSecret());
         
         const rsvps = await LearningSessionParticipant.find({ user_id: decoded.id }).select('session_id');
         userRsvps = rsvps.map(r => r.session_id.toString());

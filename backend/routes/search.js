@@ -6,7 +6,7 @@ const Event = require('../models/Event');
 // GET /api/search?q=query
 router.get('/', async (req, res) => {
   try {
-    const query = req.query.q || '';
+    const query = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 100) : '';
     if (!query) {
       return res.json({ colleges: [], events: [] });
     }
@@ -104,6 +104,8 @@ router.get('/', async (req, res) => {
       .limit(5),
 
       User.find({
+        banned: { $ne: true },
+        deletedAt: null,
         $or: [
           { username: regex },
           { full_name: regex }
@@ -144,13 +146,13 @@ router.get('/', async (req, res) => {
       })
       .populate({
         path: 'user',
-        match: { $or: [{ name: regex }, { full_name: regex }] },
+        match: { banned: { $ne: true }, deletedAt: null, $or: [{ name: regex }, { full_name: regex }] },
         select: 'name full_name avatar_url profilePicture'
       })
       .limit(10), // Will filter out null users in JS
 
       RoommateGroup.find({
-        status: 'active',
+        status: 'open',
         $or: [
           { name: regex },
           { description: regex }
@@ -161,6 +163,7 @@ router.get('/', async (req, res) => {
 
       RoomRental.find({
         status: 'Available',
+        verificationStatus: { $ne: 'Rejected' },
         $or: [
           { title: regex },
           { description: regex },

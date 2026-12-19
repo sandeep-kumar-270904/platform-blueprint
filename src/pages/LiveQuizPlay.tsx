@@ -44,7 +44,10 @@ const LiveQuizPlay = () => {
         if (!res.ok) throw new Error("Could not find session");
         const sessionData = await res.json();
 
-        const newSocket = io(API_URL);
+        const newSocket = io(API_URL, {
+          auth: { token: localStorage.getItem('token') },
+          withCredentials: true
+        });
         
         newSocket.on('connect', () => {
           newSocket.emit('joinSession', { joinCode: sessionData.joinCode, token: localStorage.getItem('token') });

@@ -57,7 +57,10 @@ const MyQuizzes = () => {
 
   useEffect(() => {
     if (!user) return;
-    const newSocket = io(API_URL);
+    const newSocket = io(API_URL, {
+      auth: { token: localStorage.getItem('token') },
+      withCredentials: true
+    });
     setSocket(newSocket);
     
     newSocket.on('connect', () => {

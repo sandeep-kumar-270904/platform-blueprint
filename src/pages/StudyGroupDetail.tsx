@@ -71,7 +71,11 @@ const StudyGroupDetail = () => {
 
   useEffect(() => {
     if (!group || !user) return;
-    const socket = io();
+    const socketUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+    const socket = io(socketUrl, {
+      auth: { token: localStorage.getItem('token') },
+      withCredentials: true
+    });
     socket.emit('join_group_room', { groupId: group._id, userId: user.id || user._id });
 
     socket.on('membership_updated', (data: { groupId: string, memberships: StudyGroupMembership[] }) => {

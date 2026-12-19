@@ -22,7 +22,26 @@ const isAdmin = async (req, res, next) => {
   }
 };
 
-const upload = multer({ dest: 'uploads/' });
+const path = require('path');
+const { PRIVATE_UPLOAD_DIR, ensureDir, sanitizeOriginalFilename, buildSafeStorageFilename } = require('../utils/uploadSecurity');
+
+const alumniImportDir = path.join(PRIVATE_UPLOAD_DIR, 'alumni_imports');
+ensureDir(alumniImportDir);
+
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => cb(null, alumniImportDir),
+    filename: (req, file, cb) => cb(null, buildSafeStorageFilename(file.originalname))
+  }),
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const { ext } = sanitizeOriginalFilename(file.originalname);
+    if (ext === '.csv' && ['text/csv', 'application/csv', 'application/vnd.ms-excel', 'text/plain'].includes(file.mimetype)) {
+      return cb(null, true);
+    }
+    cb(new Error('Only CSV files are allowed.'));
+  }
+});
 
 // POST /api/admin/alumni-registry/import - Upload CSV
 router.post('/import', auth, isAdmin, upload.single('file'), async (req, res) => {

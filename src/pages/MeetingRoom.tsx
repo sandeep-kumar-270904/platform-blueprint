@@ -89,7 +89,10 @@ const MeetingRoom = () => {
     
         if (isSandbox) return;
     
-    const newSocket = io(API_URL);
+    const newSocket = io(API_URL, {
+      auth: { token: localStorage.getItem('token') },
+      withCredentials: true
+    });
     setSocket(newSocket);
     newSocket.emit('join_classroom', id);
 

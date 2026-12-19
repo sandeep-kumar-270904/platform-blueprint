@@ -6,6 +6,8 @@ import { Loader2, AlertTriangle, Clock } from "lucide-react";
 import { toast } from "sonner";
 import axios from "axios";
 
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+
 export const OASimulator = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -25,7 +27,7 @@ export const OASimulator = () => {
     const fetchAttempt = async () => {
       try {
         const token = localStorage.getItem('token');
-        const res = await axios.get(`http://localhost:5000/api/oa/results/${id}`, {
+        const res = await axios.get(`${API_URL}/api/oa/results/${id}`, {
           headers: { Authorization: `Bearer ${token}` }
         });
         
@@ -104,7 +106,7 @@ export const OASimulator = () => {
       }
 
       const token = localStorage.getItem('token');
-      await axios.post(`http://localhost:5000/api/oa/sync/${id}`, payload, {
+      await axios.post(`${API_URL}/api/oa/sync/${id}`, payload, {
         headers: { Authorization: `Bearer ${token}` }
       });
     } catch (err) {
@@ -143,7 +145,7 @@ export const OASimulator = () => {
     await syncProgress();
     try {
       const token = localStorage.getItem('token');
-      await axios.post(`http://localhost:5000/api/oa/submit/${id}`, {}, {
+      await axios.post(`${API_URL}/api/oa/submit/${id}`, {}, {
         headers: { Authorization: `Bearer ${token}` }
       });
       navigate(`/placement/oa/results/${id}`, { replace: true });
@@ -223,9 +225,17 @@ export const OASimulator = () => {
         {/* Right Side: Code Editor (only if not aptitude) */}
         {!isAptitude && (
           <div className="flex-1 flex flex-col p-4 bg-[#1e1e1e]">
+            {attempt.executionCapability && !attempt.executionCapability.available && (
+              <div className="mb-3 rounded border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200 flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0 text-amber-400" />
+                <span>
+                  Automated code execution is currently disabled pending an isolated sandbox runner. Your code draft is saved, and only Aptitude sections are auto-scored.
+                </span>
+              </div>
+            )}
             <div className="flex justify-between items-center mb-2 text-white">
-              <span className="text-sm text-gray-400">Language: JavaScript</span>
-              <Button variant="outline" size="sm" className="bg-transparent text-white border-gray-600 hover:bg-gray-800" onClick={() => syncProgress()}>Run Code (Simulated)</Button>
+              <span className="text-sm text-gray-400">Language: JavaScript (Draft Only)</span>
+              <Button variant="outline" size="sm" className="bg-transparent text-white border-gray-600 hover:bg-gray-800" onClick={() => syncProgress()}>Save Draft</Button>
             </div>
             <textarea 
               className="flex-1 w-full bg-[#1e1e1e] text-green-400 font-mono text-sm p-4 outline-none border border-gray-700 rounded resize-none"

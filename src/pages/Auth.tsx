@@ -104,8 +104,12 @@ const Auth = () => {
     }
   }, [user, navigate, from]);
 
+  const turnstileSiteKey = (import.meta.env.VITE_TURNSTILE_SITE_KEY || "").trim();
+
   useEffect(() => {
     if (urlError === "oauth_failed") toast.error("Social login failed. Please try again.");
+    if (urlError === "account_banned") toast.error("This account has been suspended or banned.");
+    if (urlError === "account_deleted") toast.error("This account has been scheduled for deletion.");
   }, [urlError]);
 
   const handleEmailBlur = () => {
@@ -405,13 +409,19 @@ const Auth = () => {
                                 {consentError && <span className="block text-[var(--ribbon)] mt-1 font-medium">Please accept the Terms to continue.</span>}
                               </label>
                             </div>
-                            <div className="pt-2">
-                              <Turnstile 
-                                siteKey="1x00000000000000000000AA"
-                                onSuccess={(token) => setCaptchaToken(token)}
-                                options={{ size: 'invisible' }}
-                              />
-                            </div>
+                            {turnstileSiteKey ? (
+                              <div className="pt-2">
+                                <Turnstile 
+                                  siteKey={turnstileSiteKey}
+                                  onSuccess={(token) => setCaptchaToken(token)}
+                                  options={{ size: 'invisible' }}
+                                />
+                              </div>
+                            ) : (
+                              <p className="pt-2 text-[11px] text-[var(--ink-soft)]">
+                                CAPTCHA verification is not configured in this environment.
+                              </p>
+                            )}
                           </div>
                         )}
 

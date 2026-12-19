@@ -51,7 +51,10 @@ export const useTeamChat = (teamId: string) => {
 
     // Setup Socket
     const socketUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-    const socket = io(socketUrl);
+    const socket = io(socketUrl, {
+      auth: { token: localStorage.getItem('token') },
+      withCredentials: true
+    });
     socketRef.current = socket;
 
     socket.on('connect', () => {

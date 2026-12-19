@@ -21,21 +21,16 @@ passport.deserializeUser(async (id, done) => {
 const handleOAuth = async (provider, profile, done) => {
   try {
     const email = profile.emails && profile.emails[0] ? profile.emails[0].value : null;
-    
-    // Check if user exists by provider id
+
     let user = await User.findOne({ [`${provider}Id`]: profile.id });
-    
     if (user) {
       return done(null, user);
     }
-    
-    // If we have an email, check if user exists by email
+
     if (email) {
       user = await User.findOne({ email });
       if (user) {
-        // User exists with this email but not linked to this provider
-        // Instead of outright rejecting, we flag it so our route can handle the 'linking required' redirect
-        return done(null, false, { 
+        return done(null, false, {
           message: 'linking_required',
           email: user.email,
           existingMethod: user.authProvider,
@@ -44,13 +39,14 @@ const handleOAuth = async (provider, profile, done) => {
         });
       }
     }
-    
-    // Create new user
-    const usernameBase = (profile.displayName || profile.username || email?.split('@')[0] || 'user').replace(/\s+/g, '').toLowerCase();
+
+    const usernameBase = (profile.displayName || profile.username || email?.split('@')[0] || 'user')
+      .replace(/\s+/g, '')
+      .toLowerCase();
     const username = `${usernameBase}${Math.floor(Math.random() * 1000)}`;
 
     user = new User({
-      email: email || `${profile.id}@${provider}.com`, // Fallback for Github users with hidden emails
+      email: email || `${profile.id}@${provider}.com`,
       [`${provider}Id`]: profile.id,
       authProvider: provider,
       full_name: profile.displayName || profile.username || 'Anonymous User',
@@ -61,70 +57,92 @@ const handleOAuth = async (provider, profile, done) => {
         ip_address: '0.0.0.0'
       }
     });
-    
+
     await user.save();
     return done(null, user);
-    
   } catch (err) {
     return done(err, null);
   }
 };
 
-// Helper for building absolute callback URLs
 const getCallbackUrl = (provider) => {
   const backendUrl = process.env.BACKEND_URL || 'http://localhost:5000';
   return `${backendUrl.replace(/\/$/, '')}/api/auth/${provider}/callback`;
 };
 
-// Google Strategy
-passport.use(new GoogleStrategy({
-    clientID: process.env.GOOGLE_CLIENT_ID || 'MOCK_CLIENT_ID',
-    clientSecret: process.env.GOOGLE_CLIENT_SECRET || 'MOCK_CLIENT_SECRET',
-    callbackURL: getCallbackUrl('google')
-  },
-  (accessToken, refreshToken, profile, done) => handleOAuth('google', profile, done)
-));
+const isConfiguredCredential = (value) =>
+  Boolean(value && typeof value === 'string' && value.trim() && !value.startsWith('MOCK_'));
 
-// GitHub Strategy
-passport.use(new GitHubStrategy({
-    clientID: process.env.GITHUB_CLIENT_ID || 'MOCK_CLIENT_ID',
-    clientSecret: process.env.GITHUB_CLIENT_SECRET || 'MOCK_CLIENT_SECRET',
-    callbackURL: getCallbackUrl('github')
-  },
-  (accessToken, refreshToken, profile, done) => handleOAuth('github', profile, done)
-));
-
-// LinkedIn Strategy
-const linkedInStrategy = new LinkedInStrategy({
-    clientID: process.env.LINKEDIN_CLIENT_ID || 'MOCK_CLIENT_ID',
-    clientSecret: process.env.LINKEDIN_CLIENT_SECRET || 'MOCK_CLIENT_SECRET',
-    callbackURL: getCallbackUrl('linkedin'),
-    scope: ['openid', 'profile', 'email'],
-    state: true
-  },
-  (accessToken, refreshToken, profile, done) => handleOAuth('linkedin', profile, done)
-);
-
-linkedInStrategy.userProfile = function(accessToken, done) {
-  this._oauth2.get('https://api.linkedin.com/v2/userinfo', accessToken, function (err, body, res) {
-    if (err) { return done(new Error('failed to fetch user profile')); }
-    try {
-      const json = JSON.parse(body);
-      const profile = {
-        provider: 'linkedin',
-        id: json.sub,
-        displayName: json.name,
-        emails: [{ value: json.email }],
-        _raw: body,
-        _json: json
-      };
-      done(null, profile);
-    } catch(e) {
-      done(e);
-    }
-  });
+const configuredProviders = {
+  google: isConfiguredCredential(process.env.GOOGLE_CLIENT_ID) && isConfiguredCredential(process.env.GOOGLE_CLIENT_SECRET),
+  github: isConfiguredCredential(process.env.GITHUB_CLIENT_ID) && isConfiguredCredential(process.env.GITHUB_CLIENT_SECRET),
+  linkedin: isConfiguredCredential(process.env.LINKEDIN_CLIENT_ID) && isConfiguredCredential(process.env.LINKEDIN_CLIENT_SECRET)
 };
 
-passport.use(linkedInStrategy);
+if (configuredProviders.google) {
+  passport.use(
+    new GoogleStrategy(
+      {
+        clientID: process.env.GOOGLE_CLIENT_ID.trim(),
+        clientSecret: process.env.GOOGLE_CLIENT_SECRET.trim(),
+        callbackURL: getCallbackUrl('google')
+      },
+      (accessToken, refreshToken, profile, done) => handleOAuth('google', profile, done)
+    )
+  );
+}
+
+if (configuredProviders.github) {
+  passport.use(
+    new GitHubStrategy(
+      {
+        clientID: process.env.GITHUB_CLIENT_ID.trim(),
+        clientSecret: process.env.GITHUB_CLIENT_SECRET.trim(),
+        callbackURL: getCallbackUrl('github')
+      },
+      (accessToken, refreshToken, profile, done) => handleOAuth('github', profile, done)
+    )
+  );
+}
+
+if (configuredProviders.linkedin) {
+  const linkedInStrategy = new LinkedInStrategy(
+    {
+      clientID: process.env.LINKEDIN_CLIENT_ID.trim(),
+      clientSecret: process.env.LINKEDIN_CLIENT_SECRET.trim(),
+      callbackURL: getCallbackUrl('linkedin'),
+      scope: ['openid', 'profile', 'email'],
+      state: true
+    },
+    (accessToken, refreshToken, profile, done) => handleOAuth('linkedin', profile, done)
+  );
+
+  linkedInStrategy.userProfile = function (accessToken, done) {
+    this._oauth2.get('https://api.linkedin.com/v2/userinfo', accessToken, function (err, body) {
+      if (err) {
+        return done(new Error('failed to fetch user profile'));
+      }
+      try {
+        const json = JSON.parse(body);
+        const profile = {
+          provider: 'linkedin',
+          id: json.sub,
+          displayName: json.name,
+          emails: [{ value: json.email }],
+          _raw: body,
+          _json: json
+        };
+        done(null, profile);
+      } catch (e) {
+        done(e);
+      }
+    });
+  };
+
+  passport.use(linkedInStrategy);
+}
+
+passport.configuredProviders = configuredProviders;
+passport.isProviderConfigured = (provider) => Boolean(configuredProviders[provider]);
 
 module.exports = passport;

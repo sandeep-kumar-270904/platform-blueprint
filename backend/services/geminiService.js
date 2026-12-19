@@ -441,6 +441,32 @@ Respond STRICTLY with a valid JSON object matching this schema, without markdown
       throw new Error('Summary temporarily unavailable');
     }
   }
+
+  async draftRecommendation(relationship, resumeSnapshot = null, requestNotes = '') {
+    const applicantName = resumeSnapshot?.fullName || 'the candidate';
+    if (this.isMock) {
+      return `To Whom It May Concern,\n\nI am pleased to recommend ${applicantName}, whom I have known in my capacity as their ${relationship || 'mentor'}. Throughout our time working together, they demonstrated strong analytical capability, technical execution, and collaborative initiative.${requestNotes ? ` Context noted: ${requestNotes}.` : ''}\n\nI recommend ${applicantName} without reservation.\n\nSincerely,\n[Your Name]`;
+    }
+
+    try {
+      const model = this.genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
+      const prompt = `
+        You are helping a ${relationship || 'mentor/professor'} draft a professional recommendation letter for ${applicantName}.
+        Write a concise, credible, well-structured letter (250-350 words) grounded strictly in the provided background summary and notes. Do not invent metrics or credentials.
+
+        Background Summary:
+        ${JSON.stringify(resumeSnapshot || {})}
+
+        Recommender Notes:
+        ${requestNotes || 'None provided'}
+      `;
+      const result = await withRetry(() => model.generateContent(prompt));
+      return result.response.text().trim();
+    } catch (error) {
+      logger.error('Gemini Draft Recommendation Error:', error);
+      throw new Error('Recommendation draft temporarily unavailable');
+    }
+  }
 }
 
 module.exports = new GeminiService();

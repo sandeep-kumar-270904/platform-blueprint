@@ -42,7 +42,10 @@ export function CirclesView() {
   useEffect(() => {
     if (!activeCircleChat || !user?._id) return;
 
-    const newSocket = io(SOCKET_URL);
+    const newSocket = io(SOCKET_URL, {
+      auth: { token: localStorage.getItem('token') },
+      withCredentials: true
+    });
     setSocket(newSocket);
 
     newSocket.emit('join_circle_room', { circleId: activeCircleChat, userId: user._id });

@@ -44,6 +44,10 @@ const scholarshipDataSourceSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
+  isStale: {
+    type: Boolean,
+    default: false
+  },
   createdBy: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',
@@ -52,5 +56,3 @@ const scholarshipDataSourceSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 module.exports = mongoose.model('ScholarshipDataSource', scholarshipDataSourceSchema);
-
-  isStale: { type: Boolean, default: false }, // staleness

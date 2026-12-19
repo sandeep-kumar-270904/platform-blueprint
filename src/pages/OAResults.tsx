@@ -6,6 +6,8 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Loader2, ArrowLeft, CheckCircle, XCircle, Clock } from "lucide-react";
 import axios from "axios";
 
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+
 export const OAResults = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -16,7 +18,7 @@ export const OAResults = () => {
     const fetchResults = async () => {
       try {
         const token = localStorage.getItem('token');
-        const res = await axios.get(`http://localhost:5000/api/oa/results/${id}`, {
+        const res = await axios.get(`${API_URL}/api/oa/results/${id}`, {
           headers: { Authorization: `Bearer ${token}` }
         });
         setResult(res.data);
@@ -97,8 +99,19 @@ export const OAResults = () => {
                         <div className="flex justify-between items-start mb-4">
                           <h4 className="font-bold">{r.question?.title || "Coding Question"}</h4>
                           <div className="text-right">
-                            <span className="text-sm font-medium border rounded px-2 py-1 bg-muted">{r.score} / 10 pts</span>
-                            <p className="text-xs text-muted-foreground mt-1">{r.testCasesPassed} / {r.totalTestCases} Test Cases</p>
+                            {result.executionCapability && !result.executionCapability.available ? (
+                              <>
+                                <span className="text-xs font-medium border border-amber-500/40 text-amber-600 rounded px-2 py-1 bg-amber-500/10">
+                                  Execution Unavailable — Draft Saved
+                                </span>
+                                <p className="text-xs text-muted-foreground mt-1">Not auto-scored</p>
+                              </>
+                            ) : (
+                              <>
+                                <span className="text-sm font-medium border rounded px-2 py-1 bg-muted">{r.score} / 10 pts</span>
+                                <p className="text-xs text-muted-foreground mt-1">{r.testCasesPassed} / {r.totalTestCases} Test Cases</p>
+                              </>
+                            )}
                           </div>
                         </div>
                         <div className="bg-[#1e1e1e] p-4 rounded text-green-400 font-mono text-xs overflow-x-auto">

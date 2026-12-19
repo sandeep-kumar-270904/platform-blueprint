@@ -12,18 +12,8 @@ const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const emailService = require('../services/emailService');
 const AuthEvent = require('../models/AuthEvent');
-
-// Middleware to verify session token
-const auth = (req, res, next) => {
-  const token = req.cookies?.accessToken || (req.header('Authorization') && req.header('Authorization').replace('Bearer ', ''));
-  if (!token) return res.status(401).json({ message: 'No session' });
-  try {
-    req.user = jwt.verify(token, process.env.JWT_SECRET || 'your-secret-key');
-    next();
-  } catch (err) {
-    res.status(401).json({ message: 'Session expired' });
-  }
-};
+const auth = require('../middleware/auth');
+const { getJwtRefreshSecret } = require('../config/secrets');
 
 router.post('/request-email-change', auth, async (req, res) => {
   try {
@@ -92,7 +82,7 @@ router.post('/change-password', auth, async (req, res) => {
     // but we can generate a new one for the current session.
     const newRefreshToken = jwt.sign(
       { id: user._id },
-      process.env.JWT_REFRESH_SECRET || 'your-refresh-secret',
+      getJwtRefreshSecret(),
       { expiresIn: '30d' }
     );
     user.refreshToken = newRefreshToken;

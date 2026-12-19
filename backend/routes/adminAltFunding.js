@@ -5,7 +5,7 @@ const authMiddleware = require('../middleware/auth');
 const isNotBanned = require('../middleware/isNotBanned');
 
 const requireAdmin = (req, res, next) => {
-  if (!req.user || !['admin', 'moderator'].includes(req.user.role)) {
+  if (!req.user || (req.user.role !== 'admin' && req.user.adminRole !== 'moderator' && req.user.adminRole !== 'super')) {
     return res.status(403).json({ message: 'Forbidden' });
   }
   next();

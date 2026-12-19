@@ -4,15 +4,26 @@ const scholarshipController = require('../controllers/scholarshipController');
 const protect = require('../middleware/auth');
 const isNotBanned = require('../middleware/isNotBanned');
 const multer = require('multer');
+const path = require('path');
+const {
+  PRIVATE_UPLOAD_DIR,
+  ensureDir,
+  sanitizeOriginalFilename,
+  buildSafeStorageFilename,
+  validateUploadedFileContent,
+  safeUnlink
+} = require('../utils/uploadSecurity');
 
-// Configure Multer for document uploads (Phase 8: File Upload Validation)
+const scholarshipUploadDir = path.join(PRIVATE_UPLOAD_DIR, 'scholarships');
+ensureDir(scholarshipUploadDir);
+
+// Configure Multer for private scholarship document uploads
 const storage = multer.diskStorage({
   destination: function (req, file, cb) {
-    cb(null, 'uploads/scholarships/')
+    cb(null, scholarshipUploadDir);
   },
   filename: function (req, file, cb) {
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9)
-    cb(null, file.fieldname + '-' + uniqueSuffix + '-' + file.originalname)
+    cb(null, buildSafeStorageFilename(file.originalname));
   }
 });
 
@@ -20,12 +31,17 @@ const upload = multer({
   storage: storage,
   limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB limit
   fileFilter: (req, file, cb) => {
-    if (file.mimetype === 'application/pdf' || 
-        file.mimetype === 'application/msword' || 
-        file.mimetype === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
+    const { ext } = sanitizeOriginalFilename(file.originalname);
+    const allowedExts = ['.pdf', '.doc', '.docx'];
+    const allowedMimes = [
+      'application/pdf',
+      'application/msword',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    ];
+    if (allowedExts.includes(ext) && allowedMimes.includes(file.mimetype)) {
       cb(null, true);
     } else {
-      cb(new Error('Invalid file type. Only PDF and DOCX are allowed.'), false);
+      cb(new Error('Invalid file type. Only PDF, DOC, and DOCX are allowed.'), false);
     }
   }
 });
@@ -68,6 +84,13 @@ router.post('/applications/:appId/upload', protect, (req, res, next) => {
       return res.status(400).json({ message: 'File upload error', error: err.message });
     } else if (err) {
       return res.status(400).json({ message: err.message });
+    }
+    if (req.file) {
+      const check = validateUploadedFileContent(req.file.path, req.file.originalname, ['pdf', 'doc']);
+      if (!check.valid) {
+        safeUnlink(req.file.path);
+        return res.status(400).json({ message: check.reason });
+      }
     }
     next();
   });

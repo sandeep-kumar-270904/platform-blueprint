@@ -1,17 +1,32 @@
 const express = require('express');
 const router = express.Router();
 const multer = require('multer');
+const path = require('path');
 const rateLimit = require('express-rate-limit');
 const authMiddleware = require('../middleware/auth');
 const resumeController = require('../controllers/resumeController');
 const ResumeChecklistProgress = require('../models/ResumeChecklistProgress');
+const { PRIVATE_UPLOAD_DIR, ensureDir, sanitizeOriginalFilename, buildSafeStorageFilename } = require('../utils/uploadSecurity');
 
-// Multer config with limits
-const upload = multer({ 
-  dest: 'uploads/',
+const resumeUploadDir = path.join(PRIVATE_UPLOAD_DIR, 'resumes');
+ensureDir(resumeUploadDir);
+
+// Multer config storing parsed resumes in private storage with strict filter & limits
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => cb(null, resumeUploadDir),
+    filename: (req, file, cb) => cb(null, buildSafeStorageFilename(file.originalname))
+  }),
   limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB
   fileFilter: (req, file, cb) => {
-    if (file.mimetype === 'application/pdf' || file.mimetype === 'text/plain' || file.mimetype === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
+    const { ext } = sanitizeOriginalFilename(file.originalname);
+    const allowedExts = ['.pdf', '.txt', '.docx'];
+    if (
+      allowedExts.includes(ext) &&
+      (file.mimetype === 'application/pdf' ||
+        file.mimetype === 'text/plain' ||
+        file.mimetype === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')
+    ) {
       cb(null, true);
     } else {
       cb(new Error('Invalid file type. Only PDF, TXT, DOCX allowed.'));

@@ -59,10 +59,13 @@ const LiveQuizHost = () => {
       const newSession = await createLiveSession(id, { pacingMode: mode });
       setSessionInfo(newSession);
 
-      const newSocket = io(API_URL);
+      const newSocket = io(API_URL, {
+        auth: { token: localStorage.getItem('token') },
+        withCredentials: true
+      });
         
         newSocket.on('connect', () => {
-          newSocket.emit('joinSession', { joinCode: newSession.joinCode, userId: user._id });
+          newSocket.emit('joinSession', { joinCode: newSession.joinCode, token: localStorage.getItem('token') });
         });
 
         newSocket.on('participantUpdate', (data) => {

@@ -18,6 +18,7 @@ const AdminActionLog = require('../models/AdminActionLog');
 const NewsViewDedup = require('../models/NewsViewDedup');
 const NewsSourceHealth = require('../models/NewsSourceHealth');
 const { actionRateLimiter } = require('../middleware/rateLimiter');
+const { getJwtSecret } = require('../config/secrets');
 
 
 // Helper for optional auth
@@ -29,8 +30,11 @@ const optionalAuth = async (req, res, next) => {
   }
   if (token) {
     try {
-      const decoded = jwt.verify(token, process.env.JWT_SECRET || 'your-secret-key');
-      req.user = await User.findById(decoded.id || decoded._id);
+      const decoded = jwt.verify(token, getJwtSecret());
+      const found = await User.findById(decoded.id || decoded._id);
+      if (found && !found.banned && !found.deletedAt) {
+        req.user = found;
+      }
     } catch (err) {}
   }
   next();

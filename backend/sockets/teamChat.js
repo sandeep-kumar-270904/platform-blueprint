@@ -1,97 +1,107 @@
 const Team = require('../models/Team');
 const TeamApplication = require('../models/TeamApplication');
 const TeamMessage = require('../models/TeamMessage');
+const { isValidObjectId, isNonEmptyString } = require('./socketSecurity');
 
-module.exports = function(io, socket) {
-  socket.on('join_team_room', async ({ teamId, userId }) => {
-    if (!userId) return;
+async function verifyTeamAccess(teamId, userId) {
+  if (!isValidObjectId(teamId) || !isValidObjectId(userId)) {
+    return { allowed: false, reason: 'Invalid team or user identifier' };
+  }
+  const team = await Team.findById(teamId);
+  if (!team) {
+    return { allowed: false, reason: 'Team not found' };
+  }
+  if (team.creator.toString() === userId) {
+    return { allowed: true, team };
+  }
+  const applicant = await TeamApplication.findOne({ team: teamId, applicant: userId, status: 'accepted' });
+  if (applicant) {
+    return { allowed: true, team };
+  }
+  return { allowed: false, reason: 'Unauthorized access to team chat' };
+}
+
+module.exports = function (io, socket) {
+  const userId = socket.authUser?.id;
+
+  socket.on('join_team_room', async (payload = {}) => {
+    const teamId = typeof payload === 'string' ? payload : payload?.teamId;
+    if (!userId) return socket.emit('team_chat_error', { message: 'Authentication required' });
 
     try {
-      // 1. Verify access (must be creator or accepted member)
-      const team = await Team.findById(teamId);
-      if (!team) {
-        socket.emit('team_chat_error', { message: 'Team not found' });
-        return;
+      const check = await verifyTeamAccess(teamId, userId);
+      if (!check.allowed) {
+        return socket.emit('team_chat_error', { message: check.reason });
       }
 
-      let hasAccess = false;
-      if (team.creator.toString() === userId) {
-        hasAccess = true;
-      } else {
-        const applicant = await TeamApplication.findOne({ team: teamId, applicant: userId, status: 'accepted' });
-        if (applicant) hasAccess = true;
-      }
-
-      if (!hasAccess) {
-        socket.emit('team_chat_error', { message: 'Unauthorized access to team chat' });
-        return;
-      }
-
-      // 2. Join socket room
       const roomName = `team_${teamId}`;
       socket.join(roomName);
-      console.log(`Socket ${socket.id} (User: ${userId}) joined ${roomName}`);
-      
       socket.emit('team_room_joined', { teamId });
     } catch (err) {
-      console.error('Error joining team room:', err);
+      socket.emit('team_chat_error', { message: 'Failed to join team chat' });
     }
   });
 
-  socket.on('leave_team_room', ({ teamId }) => {
-    const roomName = `team_${teamId}`;
-    socket.leave(roomName);
-    console.log(`Socket ${socket.id} left ${roomName}`);
+  socket.on('leave_team_room', (payload = {}) => {
+    const teamId = typeof payload === 'string' ? payload : payload?.teamId;
+    if (!isValidObjectId(teamId)) return;
+    socket.leave(`team_${teamId}`);
   });
 
-  socket.on('send_team_message', async ({ teamId, userId, content, type = 'text', attachments = [] }) => {
-    try {
-      // Validate access again (extra security layer)
-      const team = await Team.findById(teamId);
-      if (!team) return;
+  socket.on('send_team_message', async (payload = {}) => {
+    if (!userId) return socket.emit('team_chat_error', { message: 'Authentication required' });
+    const { teamId, content, type = 'text', attachments = [] } = payload || {};
 
-      let hasAccess = false;
-      if (team.creator.toString() === userId) {
-        hasAccess = true;
-      } else {
-        const applicant = await TeamApplication.findOne({ team: teamId, applicant: userId, status: 'accepted' });
-        if (applicant) hasAccess = true;
+    if (!isValidObjectId(teamId) || !isNonEmptyString(content, 5000)) {
+      return socket.emit('team_chat_error', { message: 'Invalid team message payload' });
+    }
+    const allowedTypes = ['text', 'file', 'image', 'system'];
+    const safeType = allowedTypes.includes(type) ? type : 'text';
+    const safeAttachments = Array.isArray(attachments) ? attachments.slice(0, 5) : [];
+
+    try {
+      const check = await verifyTeamAccess(teamId, userId);
+      if (!check.allowed) {
+        return socket.emit('team_chat_error', { message: check.reason });
       }
 
-      if (!hasAccess) return;
-
-      // Create message
       const message = new TeamMessage({
         team: teamId,
         sender: userId,
-        content: content || '',
-        type,
-        attachments,
+        content: content.trim(),
+        type: safeType,
+        attachments: safeAttachments,
         readBy: [{ user: userId, readAt: Date.now() }]
       });
 
       await message.save();
       const populatedMessage = await message.populate('sender', 'username full_name avatar_url');
 
-      // Broadcast
       io.to(`team_${teamId}`).emit('new_team_message', populatedMessage);
     } catch (err) {
-      console.error('Error sending team message:', err);
+      socket.emit('team_chat_error', { message: 'Failed to send team message' });
     }
   });
 
-  socket.on('mark_team_read', async ({ messageId, userId }) => {
+  socket.on('mark_team_read', async (payload = {}) => {
+    if (!userId) return;
+    const { messageId } = payload || {};
+    if (!isValidObjectId(messageId)) return;
+
     try {
       const message = await TeamMessage.findById(messageId);
       if (!message) return;
 
-      const alreadyRead = message.readBy.some(r => r.user.toString() === userId);
+      const check = await verifyTeamAccess(message.team.toString(), userId);
+      if (!check.allowed) return;
+
+      const alreadyRead = message.readBy.some((r) => r.user.toString() === userId);
       if (!alreadyRead) {
         message.readBy.push({ user: userId, readAt: Date.now() });
         await message.save();
       }
     } catch (err) {
-      console.error('Error marking message read:', err);
+      // ignore error without crashing socket
     }
   });
 };

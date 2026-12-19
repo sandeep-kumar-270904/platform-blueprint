@@ -33,7 +33,10 @@ export default function CollaborativeQuizPlay() {
       // Actually we need an endpoint to fetch a single session, let's assume we have session data injected or we just rely on sockets
     }).catch(() => {});
 
-    const newSocket = io(API_URL);
+    const newSocket = io(API_URL, {
+      auth: { token: localStorage.getItem('token') },
+      withCredentials: true
+    });
     
     newSocket.on("connect", () => {
       newSocket.emit("join_gd_session", { sessionId, userId: user?._id });

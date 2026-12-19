@@ -16,11 +16,26 @@ const { startQuoteExpirationWorker } = require('./workers/quoteExpirationWorker'
 const { startLearningResourceCron } = require('./jobs/learningResourceCron');
 const mongoose = require('mongoose');
 const StudyGroup = require('./models/StudyGroup');
+const VirtualClassroom = require('./models/VirtualClassroom');
+const ClassroomParticipant = require('./models/ClassroomParticipant');
+const RoommateConnection = require('./models/RoommateConnection');
+const RoommateGroup = require('./models/RoommateGroup');
+const BrainstormSession = require('./models/BrainstormSession');
+const { getSessionSecret, validateDeploymentSecrets } = require('./config/secrets');
+const { corsOriginValidator } = require('./config/cors');
+const {
+  authenticateSocket,
+  isValidObjectId,
+  attachSocketRateLimiter
+} = require('./sockets/socketSecurity');
 
 // Determine environment
 const envFile = process.env.NODE_ENV === 'production' ? '.env.production' : 
                 process.env.NODE_ENV === 'staging' ? '.env.staging' : '.env';
 dotenv.config({ path: envFile });
+
+// Fail fast in deployed environments if required secrets are missing or weak
+validateDeploymentSecrets();
 
 // Start Cron Jobs
 startCron();
@@ -41,8 +56,9 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: {
-    origin: "*", // allow all in dev
-    methods: ["GET", "POST"]
+    origin: corsOriginValidator,
+    methods: ["GET", "POST"],
+    credentials: true
   }
 });
 app.set('io', io);
@@ -56,26 +72,8 @@ connectDB().then(async () => {
     
     const notificationService = require('./services/notificationService');
     notificationService.init(io);
-    
-    const User = require('./models/User');
-    const bcrypt = require('bcryptjs');
-    
-    // Seed default admin user for testing
-    const adminExists = await User.findOne({ email: 'admin@studenthub.com' });
-    if (!adminExists) {
-      const salt = await bcrypt.genSalt(10);
-      const hashedPassword = await bcrypt.hash('admin123', salt);
-      await User.create({
-        email: 'admin@studenthub.com',
-        password: hashedPassword,
-        username: 'admin',
-        full_name: 'Admin User',
-        role: 'admin',
-        isEmailVerified: true
-      });
-      console.log('Seeded default admin user: admin@studenthub.com / admin123');
-    }
 
+    // Note: Administrator provisioning is handled exclusively via backend/scripts/provisionAdmin.js
     // Seed DSA problems if empty
     const DSAProblem = require('./models/DSAProblem');
     const problemCount = await DSAProblem.countDocuments();
@@ -515,31 +513,8 @@ connectDB().then(async () => {
 
 
 // Middleware
-const allowedOrigins = process.env.NODE_ENV === 'production' 
-  ? [process.env.FRONTEND_URL?.replace(/\/$/, '')] 
-  : ['http://localhost:8080', 'http://localhost:8081', 'http://localhost:5173', 'http://127.0.0.1:8080', 'http://127.0.0.1:5173'];
-
 app.use(cors({
-  origin: function(origin, callback) {
-    // Allow requests with no origin (like mobile apps, curl, or same-origin)
-    if (!origin) return callback(null, true);
-    
-    // In development, allow any localhost or local IP
-    if (process.env.NODE_ENV !== 'production') {
-       if (/^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+)(:\d+)?$/.test(origin)) {
-         return callback(null, true);
-       }
-    }
-    
-    // Check against allowed origins list
-    const cleanOrigin = origin.replace(/\/$/, '');
-    if (allowedOrigins.includes(cleanOrigin) || cleanOrigin === process.env.FRONTEND_URL?.replace(/\/$/, '')) {
-      callback(null, true);
-    } else {
-      console.warn(`CORS blocked request from origin: ${origin}`);
-      callback(new Error('Not allowed by CORS'));
-    }
-  },
+  origin: corsOriginValidator,
   credentials: true
 }));
 
@@ -562,10 +537,14 @@ const passport = require('./auth/passport');
 
 app.use(cookieParser());
 app.use(session({
-  secret: process.env.SESSION_SECRET || 'keyboard cat',
+  secret: getSessionSecret(),
   resave: false,
   saveUninitialized: false,
-  cookie: { secure: process.env.NODE_ENV === 'production' }
+  cookie: {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production'
+  }
 }));
 app.use(passport.initialize());
 app.use(passport.session());
@@ -830,191 +809,287 @@ app.use('/api/hostels', require('./routes/hostels'));
 
 // Optional integration (mocked if unused)
 
-// Serve static files from the uploads directory
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+// Serve only public media from the uploads directory (private documents live in private_uploads)
+app.use('/uploads', express.static(uploadsDir));
 
-// Socket.io connection handling
-
-// Phase 16 in-memory trackers
+// Socket.io connection handling with mandatory JWT/session authentication
 const activeClassroomConnections = new Map(); // roomId -> Set<userId>
 const roomChatHistory = new Map(); // roomId -> Array<Message>
 
-io.on('connection', (socket) => {
-  console.log('New client connected:', socket.id);
+io.use(authenticateSocket);
 
-    socket.on('join_classroom', ({ classroomId, userId }) => {
-    // 1. Multi-tab prevention
-    if (userId) {
+io.on('connection', (socket) => {
+  const verifiedUserId = socket.authUser.id;
+  attachSocketRateLimiter(socket, 40, 10000);
+
+  socket.on('join_classroom', async (payload = {}) => {
+    try {
+      const classroomId = typeof payload === 'string' ? payload : payload?.classroomId;
+      if (!isValidObjectId(classroomId)) {
+        return socket.emit('socket_error', { message: 'Invalid classroom identifier' });
+      }
+
+      const classroom = await VirtualClassroom.findById(classroomId).select('host_id co_hosts room_settings');
+      if (!classroom) {
+        return socket.emit('socket_error', { message: 'Classroom not found' });
+      }
+
+      const isHost = classroom.host_id?.toString() === verifiedUserId;
+      const isCoHost = Array.isArray(classroom.co_hosts) && classroom.co_hosts.some((id) => id.toString() === verifiedUserId);
+      const isAdmin = socket.authUser.role === 'admin';
+      let isParticipant = false;
+      if (!isHost && !isCoHost && !isAdmin) {
+        const participant = await ClassroomParticipant.findOne({
+          classroom_id: classroomId,
+          user_id: verifiedUserId,
+          status: { $in: ['registered', 'attending'] }
+        });
+        isParticipant = Boolean(participant);
+      }
+
+      if (!isHost && !isCoHost && !isAdmin && !isParticipant) {
+        return socket.emit('socket_error', { message: 'Unauthorized access to classroom room' });
+      }
+
       const roomUsers = activeClassroomConnections.get(classroomId) || new Set();
-      if (roomUsers.has(userId)) {
+      if (roomUsers.has(verifiedUserId)) {
         socket.emit('already_connected');
         return;
       }
-      roomUsers.add(userId);
+      roomUsers.add(verifiedUserId);
       activeClassroomConnections.set(classroomId, roomUsers);
-      socket.userId = userId; // store on socket for disconnect cleanup
+
+      if (!socket.joinedClassrooms) socket.joinedClassrooms = new Set();
+      socket.joinedClassrooms.add(classroomId);
+      socket.classroomId = classroomId;
+      socket.join(`classroom_${classroomId}`);
+
+      const history = roomChatHistory.get(classroomId) || [];
+      socket.emit('chat_history', history);
+    } catch (err) {
+      socket.emit('socket_error', { message: 'Failed to join classroom' });
     }
-
-    socket.classroomId = classroomId; // store for disconnect cleanup
-    socket.join(`classroom_${classroomId}`);
-    console.log(`Socket ${socket.id} (User: ${userId}) joined classroom_${classroomId}`);
-
-    // 2. Send chat history
-    const history = roomChatHistory.get(classroomId) || [];
-    socket.emit('chat_history', history);
   });
-  
-    socket.on('leave_classroom', (classroomId) => {
+
+  socket.on('leave_classroom', (payload = {}) => {
+    const classroomId = typeof payload === 'string' ? payload : payload?.classroomId;
+    if (!isValidObjectId(classroomId)) return;
     socket.leave(`classroom_${classroomId}`);
-    console.log(`Socket ${socket.id} left classroom_${classroomId}`);
-    if (socket.userId) {
-      const roomUsers = activeClassroomConnections.get(classroomId);
-      if (roomUsers) {
-        roomUsers.delete(socket.userId);
-        if (roomUsers.size === 0) activeClassroomConnections.delete(classroomId);
-      }
+    if (socket.joinedClassrooms) socket.joinedClassrooms.delete(classroomId);
+    const roomUsers = activeClassroomConnections.get(classroomId);
+    if (roomUsers) {
+      roomUsers.delete(verifiedUserId);
+      if (roomUsers.size === 0) activeClassroomConnections.delete(classroomId);
     }
   });
 
   socket.on('join_forum_thread', (threadId) => {
+    if (!isValidObjectId(threadId)) return socket.emit('socket_error', { message: 'Invalid thread identifier' });
     socket.join(`forum_thread_${threadId}`);
-    console.log(`Socket ${socket.id} joined forum_thread_${threadId}`);
   });
-  
+
   socket.on('leave_forum_thread', (threadId) => {
+    if (!isValidObjectId(threadId)) return;
     socket.leave(`forum_thread_${threadId}`);
-    console.log(`Socket ${socket.id} left forum_thread_${threadId}`);
   });
 
   socket.on('join_qa_question', (questionId) => {
+    if (!isValidObjectId(questionId)) return socket.emit('socket_error', { message: 'Invalid question identifier' });
     socket.join(`qa_question_${questionId}`);
-    console.log(`Socket ${socket.id} joined qa_question_${questionId}`);
   });
-  
+
   socket.on('leave_qa_question', (questionId) => {
+    if (!isValidObjectId(questionId)) return;
     socket.leave(`qa_question_${questionId}`);
-    console.log(`Socket ${socket.id} left qa_question_${questionId}`);
   });
 
   socket.on('join_community_post', (postId) => {
+    if (!isValidObjectId(postId)) return socket.emit('socket_error', { message: 'Invalid post identifier' });
     socket.join(`community_post_${postId}`);
-    console.log(`Socket ${socket.id} joined community_post_${postId}`);
   });
-  
+
   socket.on('leave_community_post', (postId) => {
+    if (!isValidObjectId(postId)) return;
     socket.leave(`community_post_${postId}`);
-    console.log(`Socket ${socket.id} left community_post_${postId}`);
   });
 
   socket.on('join_group_room', async (data) => {
-    // Handle both payload signatures for backward compatibility (string vs object)
-    const groupId = typeof data === 'string' ? data : data.groupId;
-    const userId = typeof data === 'string' ? null : data.userId;
-
-    if (userId) {
-      socket.userId = userId;
-      try {
-        const group = await StudyGroup.findById(groupId);
-        if (group) {
-          const isOwner = group.owner_id.toString() === userId;
-          const isActiveMember = group.memberships.some(m => m.user.toString() === userId && m.status === 'active');
-          
-          if (!isOwner && !isActiveMember) {
-            console.log(`Socket ${socket.id} (User: ${userId}) unauthorized attempt to join group_${groupId}`);
-            return; // Reject connection to room
-          }
-        }
-      } catch (err) {
-        console.error("Socket join group error:", err);
-      }
+    const groupId = typeof data === 'string' ? data : data?.groupId;
+    if (!isValidObjectId(groupId)) {
+      return socket.emit('socket_error', { message: 'Invalid study group identifier' });
     }
 
-    socket.join(`group_${groupId}`);
-    console.log(`Socket ${socket.id} joined group_${groupId}`);
+    try {
+      const group = await StudyGroup.findById(groupId);
+      if (!group) {
+        return socket.emit('socket_error', { message: 'Study group not found' });
+      }
+      const isOwner = group.owner_id?.toString() === verifiedUserId;
+      const isActiveMember = Array.isArray(group.memberships) &&
+        group.memberships.some((m) => m.user?.toString() === verifiedUserId && m.status === 'active');
+
+      if (!isOwner && !isActiveMember && socket.authUser.role !== 'admin') {
+        return socket.emit('socket_error', { message: 'Unauthorized access to study group' });
+      }
+
+      socket.join(`group_${groupId}`);
+    } catch (err) {
+      socket.emit('socket_error', { message: 'Failed to verify study group membership' });
+    }
   });
-  
+
   socket.on('leave_group_room', (groupId) => {
+    if (!isValidObjectId(groupId)) return;
     socket.leave(`group_${groupId}`);
-    console.log(`Socket ${socket.id} left group_${groupId}`);
-  });
-  
-  // Group typing indicators
-  socket.on('group_typing', ({ groupId, username }) => {
-    socket.to(`group_${groupId}`).emit('group_typing', { username });
-  });
-  socket.on('group_stop_typing', ({ groupId, username }) => {
-    socket.to(`group_${groupId}`).emit('group_stop_typing', { username });
   });
 
-  socket.on('join_user_room', (userId) => {
-    socket.join(`user:${userId}`);
-    console.log(`Socket ${socket.id} joined user:${userId}`);
+  socket.on('group_typing', (payload = {}) => {
+    const { groupId } = payload || {};
+    if (!isValidObjectId(groupId) || !socket.rooms.has(`group_${groupId}`)) return;
+    const displayName = socket.authUser.username || socket.authUser.full_name || 'Member';
+    socket.to(`group_${groupId}`).emit('group_typing', { username: displayName });
   });
 
-  socket.on('join_recruiter_room', (userId) => {
-    socket.join(`recruiter:${userId}`);
-    console.log(`Socket ${socket.id} joined recruiter:${userId}`);
+  socket.on('group_stop_typing', (payload = {}) => {
+    const { groupId } = payload || {};
+    if (!isValidObjectId(groupId) || !socket.rooms.has(`group_${groupId}`)) return;
+    const displayName = socket.authUser.username || socket.authUser.full_name || 'Member';
+    socket.to(`group_${groupId}`).emit('group_stop_typing', { username: displayName });
   });
 
-  socket.on('join_roommate_chat', (connectionId) => {
-    socket.join(`roommate_chat_${connectionId}`);
-    console.log(`Socket ${socket.id} joined roommate_chat_${connectionId}`);
+  socket.on('join_user_room', (requestedUserId) => {
+    if (requestedUserId && String(requestedUserId) !== verifiedUserId) {
+      return socket.emit('socket_error', { message: 'Unauthorized private user room join' });
+    }
+    socket.join(`user:${verifiedUserId}`);
+  });
+
+  socket.on('join_recruiter_room', (requestedUserId) => {
+    if (socket.authUser.role !== 'recruiter' && socket.authUser.role !== 'admin') {
+      return socket.emit('socket_error', { message: 'Recruiter role required' });
+    }
+    if (requestedUserId && String(requestedUserId) !== verifiedUserId && socket.authUser.role !== 'admin') {
+      return socket.emit('socket_error', { message: 'Unauthorized recruiter room join' });
+    }
+    const targetId = (requestedUserId && socket.authUser.role === 'admin') ? String(requestedUserId) : verifiedUserId;
+    socket.join(`recruiter:${targetId}`);
+  });
+
+  socket.on('join_roommate_chat', async (connectionId) => {
+    if (!isValidObjectId(connectionId)) {
+      return socket.emit('socket_error', { message: 'Invalid roommate connection identifier' });
+    }
+    try {
+      const conn = await RoommateConnection.findById(connectionId);
+      if (!conn || conn.status !== 'Accepted') {
+        return socket.emit('socket_error', { message: 'Roommate connection not found or not accepted' });
+      }
+      const isParticipant =
+        conn.requester?.toString() === verifiedUserId || conn.recipient?.toString() === verifiedUserId;
+      if (!isParticipant) {
+        return socket.emit('socket_error', { message: 'Unauthorized access to roommate chat' });
+      }
+      socket.join(`roommate_chat_${connectionId}`);
+    } catch (err) {
+      socket.emit('socket_error', { message: 'Failed to verify roommate chat membership' });
+    }
   });
 
   socket.on('leave_roommate_chat', (connectionId) => {
+    if (!isValidObjectId(connectionId)) return;
     socket.leave(`roommate_chat_${connectionId}`);
   });
 
-  socket.on('join_roommate_group_chat', (groupId) => {
-    socket.join(`roommate_group_chat_${groupId}`);
-    console.log(`Socket ${socket.id} joined roommate_group_chat_${groupId}`);
+  socket.on('join_roommate_group_chat', async (groupId) => {
+    if (!isValidObjectId(groupId)) {
+      return socket.emit('socket_error', { message: 'Invalid roommate group identifier' });
+    }
+    try {
+      const group = await RoommateGroup.findById(groupId);
+      if (!group) {
+        return socket.emit('socket_error', { message: 'Roommate group not found' });
+      }
+      const isMember =
+        group.admin?.toString() === verifiedUserId ||
+        (Array.isArray(group.members) && group.members.some((m) => m.toString() === verifiedUserId));
+      if (!isMember) {
+        return socket.emit('socket_error', { message: 'Unauthorized access to roommate group chat' });
+      }
+      socket.join(`roommate_group_chat_${groupId}`);
+    } catch (err) {
+      socket.emit('socket_error', { message: 'Failed to verify roommate group membership' });
+    }
   });
 
   socket.on('leave_roommate_group_chat', (groupId) => {
+    if (!isValidObjectId(groupId)) return;
     socket.leave(`roommate_group_chat_${groupId}`);
   });
 
-  socket.on('join_brainstorm_session', (sessionId) => {
-    socket.join(`brainstorm_${sessionId}`);
-    console.log(`Socket ${socket.id} joined brainstorm_${sessionId}`);
+  socket.on('join_brainstorm_session', async (sessionId) => {
+    if (!isValidObjectId(sessionId)) {
+      return socket.emit('socket_error', { message: 'Invalid brainstorm session identifier' });
+    }
+    try {
+      const session = await BrainstormSession.findById(sessionId);
+      if (!session) {
+        return socket.emit('socket_error', { message: 'Brainstorm session not found' });
+      }
+      const isParticipant =
+        session.creator?.toString() === verifiedUserId ||
+        (Array.isArray(session.participants) && session.participants.some((p) => p.toString() === verifiedUserId));
+      if (!isParticipant && session.status !== 'open') {
+        return socket.emit('socket_error', { message: 'Unauthorized access to brainstorm session' });
+      }
+      socket.join(`brainstorm_${sessionId}`);
+    } catch (err) {
+      socket.emit('socket_error', { message: 'Failed to verify brainstorm session access' });
+    }
   });
 
   socket.on('leave_brainstorm_session', (sessionId) => {
+    if (!isValidObjectId(sessionId)) return;
     socket.leave(`brainstorm_${sessionId}`);
-    console.log(`Socket ${socket.id} left brainstorm_${sessionId}`);
   });
 
-  // Attach Live Session socket handlers
+  // Attach domain Socket.io handlers (each derives identity from socket.authUser)
   require('./sockets/liveSessions')(io, socket);
-    require('./sockets/gdLiveSessions')(io, socket);
+  require('./sockets/gdLiveSessions')(io, socket);
   require('./sockets/teamChat')(io, socket);
   require('./sockets/skillCircleChat')(io, socket);
 
-  socket.on('participant_joined', (data) => {
-    // Add to active connections (can be tracked per room for host logs)
-    io.to(`classroom_${data.classroomId}`).emit('host_activity_log', {
+  socket.on('participant_joined', (data = {}) => {
+    const classroomId = data?.classroomId;
+    if (!isValidObjectId(classroomId) || !socket.rooms.has(`classroom_${classroomId}`)) return;
+    io.to(`classroom_${classroomId}`).emit('host_activity_log', {
       action: 'join',
-      participant: data.participant,
+      participant: socket.authUser.full_name || socket.authUser.username || verifiedUserId,
+      userId: verifiedUserId,
       timestamp: new Date()
     });
   });
 
-  socket.on('participant_left', (data) => {
-    io.to(`classroom_${data.classroomId}`).emit('host_activity_log', {
+  socket.on('participant_left', (data = {}) => {
+    const classroomId = data?.classroomId;
+    if (!isValidObjectId(classroomId) || !socket.rooms.has(`classroom_${classroomId}`)) return;
+    io.to(`classroom_${classroomId}`).emit('host_activity_log', {
       action: 'leave',
-      participant: data.participant,
+      participant: socket.authUser.full_name || socket.authUser.username || verifiedUserId,
+      userId: verifiedUserId,
       timestamp: new Date()
     });
   });
 
   socket.on('disconnect', () => {
-    console.log('Client disconnected:', socket.id);
-    if (socket.userId && socket.classroomId) {
-      const roomUsers = activeClassroomConnections.get(socket.classroomId);
-      if (roomUsers) {
-        roomUsers.delete(socket.userId);
-        if (roomUsers.size === 0) activeClassroomConnections.delete(socket.classroomId);
+    if (socket.joinedClassrooms) {
+      for (const cId of socket.joinedClassrooms) {
+        const roomUsers = activeClassroomConnections.get(cId);
+        if (roomUsers) {
+          roomUsers.delete(verifiedUserId);
+          if (roomUsers.size === 0) activeClassroomConnections.delete(cId);
+        }
       }
+      socket.joinedClassrooms.clear();
     }
   });
 });

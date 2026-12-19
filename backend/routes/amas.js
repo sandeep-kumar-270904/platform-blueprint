@@ -199,8 +199,9 @@ router.get('/sessions/:id/questions', async (req, res) => {
     if (req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
       try {
         const jwt = require('jsonwebtoken');
+        const { getJwtSecret } = require('../config/secrets');
         const token = req.headers.authorization.split(' ')[1];
-        const decoded = jwt.verify(token, process.env.JWT_SECRET || 'your-secret-key');
+        const decoded = jwt.verify(token, getJwtSecret());
         
         const votes = await AMAQuestionVote.find({
           user_id: decoded.id,

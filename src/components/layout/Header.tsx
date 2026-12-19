@@ -87,7 +87,7 @@ export const Header = () => {
   const { user, signOut } = useAuth();
   const { data: siteData } = useSiteContent();
   
-  const isUserAdmin = user?.role === 'admin' || user?.adminRole === 'super_admin' || user?.adminRole === 'moderator' || (user?.email && ['admin@studenthub.com'].includes(user.email));
+  const isUserAdmin = user?.role === 'admin' || user?.adminRole === 'super' || user?.adminRole === 'moderator';
   
   const rawGroups = siteData?.navigation?.groups?.length >= 2 ? siteData.navigation.groups : defaultNavigationGroups;
   const navigationGroups = rawGroups.map((group: any) => ({

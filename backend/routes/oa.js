@@ -1,18 +1,73 @@
 const express = require('express');
 const router = express.Router();
+const mongoose = require('mongoose');
 const authMiddleware = require('../middleware/auth');
 const OADefinition = require('../models/OADefinition');
 const OAAttempt = require('../models/OAAttempt');
 const AptitudeQuestion = require('../models/AptitudeQuestion');
-const CompanyPrep = require('../models/CompanyPrep');
-const { executeCode } = require('../services/codeExecutionService');
+require('../models/DSAProblem');
+const { getExecutionCapability } = require('../services/codeExecutionService');
 
-// Get OA Definition for a company
+function sanitizeAptitudeQuestion(q) {
+  if (!q) return q;
+  const obj = typeof q.toObject === 'function' ? q.toObject() : { ...q };
+  delete obj.correctAnswer;
+  delete obj.explanation;
+  return obj;
+}
+
+function sanitizeCodingQuestion(q) {
+  if (!q) return q;
+  const obj = typeof q.toObject === 'function' ? q.toObject() : { ...q };
+  if (Array.isArray(obj.testCases)) {
+    obj.testCases = obj.testCases.filter((tc) => !tc.isHidden);
+  }
+  return obj;
+}
+
+function sanitizeAttemptForInProgress(attemptData) {
+  if (!attemptData || !Array.isArray(attemptData.sections)) return attemptData;
+  attemptData.sections = attemptData.sections.map((sec) => {
+    if (sec.type === 'Aptitude' && Array.isArray(sec.aptitudeResponses)) {
+      sec.aptitudeResponses = sec.aptitudeResponses.map((r) => ({
+        ...r,
+        isCorrect: undefined,
+        question: sanitizeAptitudeQuestion(r.question)
+      }));
+    } else if ((sec.type === 'Coding' || sec.type === 'Debugging') && Array.isArray(sec.codingResponses)) {
+      sec.codingResponses = sec.codingResponses.map((r) => ({
+        ...r,
+        question: sanitizeCodingQuestion(r.question)
+      }));
+    }
+    return sec;
+  });
+  return attemptData;
+}
+
+// Get OA execution capability status
+router.get('/capability', authMiddleware, (req, res) => {
+  res.json(getExecutionCapability());
+});
+
+// Get OA Definition for a company (without exposing answer keys or hidden test cases)
 router.get('/company/:companyId', authMiddleware, async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.companyId)) {
+      return res.status(400).json({ message: 'Invalid company ID' });
+    }
     const definition = await OADefinition.findOne({ company: req.params.companyId }).populate('sections.questions');
     if (!definition) return res.status(404).json({ message: 'OA not found for this company' });
-    res.json(definition);
+
+    const defObj = definition.toObject();
+    if (Array.isArray(defObj.sections)) {
+      defObj.sections = defObj.sections.map((sec) => ({
+        ...sec,
+        questions: Array.isArray(sec.questions) ? sec.questions.map(sanitizeCodingQuestion) : []
+      }));
+    }
+    defObj.executionCapability = getExecutionCapability();
+    res.json(defObj);
   } catch (error) {
     res.status(500).json({ message: 'Server error' });
   }
@@ -21,33 +76,36 @@ router.get('/company/:companyId', authMiddleware, async (req, res) => {
 // Start an OA Simulation
 router.post('/start/:definitionId', authMiddleware, async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.definitionId)) {
+      return res.status(400).json({ message: 'Invalid OA definition ID' });
+    }
+
     const definition = await OADefinition.findById(req.params.definitionId).populate('sections.questions');
     if (!definition) return res.status(404).json({ message: 'OA Definition not found' });
 
-    // Check for existing in-progress attempt
-    const existing = await OAAttempt.findOne({ 
-      user: req.user.id, 
-      oaDefinition: definition._id, 
-      status: 'In Progress' 
+    const existing = await OAAttempt.findOne({
+      user: req.user.id,
+      oaDefinition: definition._id,
+      status: 'In Progress'
     });
 
     if (existing) {
       if (existing.expiresAt > new Date()) {
-        const existingData = existing.toObject();
+        const existingData = sanitizeAttemptForInProgress(existing.toObject());
         existingData.serverTime = new Date();
-        return res.json(existingData); // Resume
+        existingData.executionCapability = getExecutionCapability();
+        return res.json(existingData);
       } else {
         existing.status = 'Abandoned';
         await existing.save();
       }
     }
 
-    // Build the sections for the attempt
     const generatedSections = [];
 
     for (const section of definition.sections) {
-      let codingResponses = [];
-      let aptitudeResponses = [];
+      const codingResponses = [];
+      const aptitudeResponses = [];
 
       if (section.type === 'Coding' || section.type === 'Debugging') {
         for (const q of section.questions) {
@@ -56,22 +114,21 @@ router.post('/start/:definitionId', authMiddleware, async (req, res) => {
             code: '',
             language: 'javascript',
             testCasesPassed: 0,
-            totalTestCases: q.testCases ? q.testCases.length : 3, // Dummy default
+            totalTestCases: Array.isArray(q.testCases) ? q.testCases.length : 0,
             score: 0
           });
         }
       } else if (section.type === 'Aptitude') {
-        // Fetch questions based on rules
         for (const rule of section.aptitudeRules) {
           const match = { category: rule.category };
           if (rule.topic) match.topic = rule.topic;
-          
+
           const questions = await AptitudeQuestion.aggregate([
             { $match: match },
             { $sample: { size: rule.count } }
           ]);
-          
-          questions.forEach(q => {
+
+          questions.forEach((q) => {
             aptitudeResponses.push({
               question: q._id,
               selectedAnswer: null,
@@ -90,8 +147,6 @@ router.post('/start/:definitionId', authMiddleware, async (req, res) => {
     }
 
     const expiresAt = new Date(Date.now() + definition.totalDurationMinutes * 60000);
-
-    // Deep copy definition for the snapshot to preserve rules if changed by admin later
     const definitionSnapshot = JSON.parse(JSON.stringify(definition.toObject()));
 
     const attempt = new OAAttempt({
@@ -104,13 +159,12 @@ router.post('/start/:definitionId', authMiddleware, async (req, res) => {
     });
 
     await attempt.save();
-    
-    const attemptData = attempt.toObject();
-    attemptData.serverTime = new Date();
-    res.status(201).json(attemptData);
 
+    const attemptData = sanitizeAttemptForInProgress(attempt.toObject());
+    attemptData.serverTime = new Date();
+    attemptData.executionCapability = getExecutionCapability();
+    res.status(201).json(attemptData);
   } catch (error) {
-    console.error(error);
     res.status(500).json({ message: 'Server error' });
   }
 });
@@ -118,21 +172,32 @@ router.post('/start/:definitionId', authMiddleware, async (req, res) => {
 // Sync Progress (Save code or answers mid-test)
 router.post('/sync/:attemptId', authMiddleware, async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.attemptId)) {
+      return res.status(400).json({ message: 'Invalid attempt ID' });
+    }
+
     const { sectionIndex, questionId, code, language, selectedAnswer, tabSwitches, requestSectionAdvance } = req.body;
-    
+
     const attempt = await OAAttempt.findOne({ _id: req.params.attemptId, user: req.user.id });
     if (!attempt) return res.status(404).json({ message: 'Attempt not found' });
-    
-    // Auto-submit if expired
+
     if (attempt.expiresAt < new Date() && attempt.status === 'In Progress') {
       return res.status(403).json({ message: 'Time expired. Please submit.' });
     }
 
-    if (attempt.status !== 'In Progress') return res.status(400).json({ message: 'Attempt is not in progress' });
-    
-    if (tabSwitches) attempt.tabSwitches = tabSwitches;
+    if (attempt.status !== 'In Progress') {
+      return res.status(400).json({ message: 'Attempt is not in progress' });
+    }
 
-    // Enforce section locking
+    // Tab switches can only monotonically increase
+    if (Number.isInteger(tabSwitches) && tabSwitches > (attempt.tabSwitches || 0)) {
+      attempt.tabSwitches = tabSwitches;
+    }
+
+    if (!Number.isInteger(sectionIndex) || sectionIndex < 0 || sectionIndex >= attempt.sections.length) {
+      return res.status(400).json({ message: 'Invalid section index' });
+    }
+
     if (attempt.oaDefinitionSnapshot?.preventSectionNavigation && sectionIndex !== attempt.currentActiveSectionIndex) {
       return res.status(403).json({ message: 'Cannot modify a locked section' });
     }
@@ -144,25 +209,22 @@ router.post('/sync/:attemptId', authMiddleware, async (req, res) => {
     }
 
     const section = attempt.sections[sectionIndex];
-    if (!section) return res.status(400).json({ message: 'Invalid section index' });
-
     if (section.type === 'Coding' || section.type === 'Debugging') {
-      const resp = section.codingResponses.find(r => r.question.toString() === questionId);
+      const resp = section.codingResponses.find((r) => r.question.toString() === questionId);
       if (resp) {
-        if (code !== undefined) resp.code = code;
-        if (language !== undefined) resp.language = language;
+        if (typeof code === 'string') resp.code = code.slice(0, 50000);
+        if (typeof language === 'string') resp.language = language.slice(0, 32);
       }
     } else if (section.type === 'Aptitude') {
-      const resp = section.aptitudeResponses.find(r => r.question.toString() === questionId);
-      if (resp) {
-        if (selectedAnswer !== undefined) resp.selectedAnswer = selectedAnswer;
+      const resp = section.aptitudeResponses.find((r) => r.question.toString() === questionId);
+      if (resp && (selectedAnswer === null || Number.isInteger(selectedAnswer))) {
+        resp.selectedAnswer = selectedAnswer;
       }
     }
 
     await attempt.save();
     res.json({ success: true, currentActiveSectionIndex: attempt.currentActiveSectionIndex, serverTime: new Date() });
   } catch (error) {
-    console.error(error);
     res.status(500).json({ message: 'Server error' });
   }
 });
@@ -170,51 +232,50 @@ router.post('/sync/:attemptId', authMiddleware, async (req, res) => {
 // Submit OA
 router.post('/submit/:attemptId', authMiddleware, async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.attemptId)) {
+      return res.status(400).json({ message: 'Invalid attempt ID' });
+    }
+
     const attempt = await OAAttempt.findOne({ _id: req.params.attemptId, user: req.user.id })
       .populate('sections.codingResponses.question')
       .populate('sections.aptitudeResponses.question');
-      
-    if (!attempt) return res.status(404).json({ message: 'Attempt not found' });
-    if (attempt.status === 'Completed') return res.json({ resultId: attempt._id }); // Idempotent
 
-    attempt.endTime = new Date();
+    if (!attempt) return res.status(404).json({ message: 'Attempt not found' });
+    if (attempt.status === 'Completed') return res.json({ resultId: attempt._id });
+    if (attempt.status !== 'In Progress') {
+      return res.status(400).json({ message: `Cannot submit attempt in status: ${attempt.status}` });
+    }
+
+    const now = new Date();
+    const graceMs = 60 * 1000; // 1 minute auto-submit grace window
+    const isPastGrace = attempt.expiresAt && now.getTime() > attempt.expiresAt.getTime() + graceMs;
+
+    attempt.endTime = isPastGrace ? attempt.expiresAt : now;
     attempt.status = 'Completed';
-    
-    const durationMs = attempt.endTime.getTime() - attempt.startTime.getTime();
+
+    const durationMs = Math.max(0, attempt.endTime.getTime() - attempt.startTime.getTime());
     attempt.timeSpentSeconds = Math.floor(durationMs / 1000);
 
     let overallScore = 0;
     let maxScore = 0;
+    let hasUnscoredCoding = false;
+    const capability = getExecutionCapability();
 
-    // ACTUAL SCORING LOGIC
     for (const section of attempt.sections) {
       if (section.type === 'Coding' || section.type === 'Debugging') {
+        hasUnscoredCoding = true;
+        // Unsafe vm execution is disabled; do NOT fabricate scores or fallback test cases.
         for (const r of section.codingResponses) {
-          maxScore += 10; // 10 points per coding question
-          
-          if (r.code && r.code.trim().length > 0) {
-            const testCases = r.question?.testCases || [
-               { input: '1, 2', expectedOutput: '3' }, 
-               { input: '5, 5', expectedOutput: '10' }
-            ]; // Fallback if no test cases defined
-            
-            const execResult = executeCode(r.code, testCases);
-            
-            r.totalTestCases = execResult.totalTestCases;
-            r.testCasesPassed = execResult.testCasesPassed;
-            r.score = (r.testCasesPassed / r.totalTestCases) * 10;
-          } else {
-            r.totalTestCases = r.question?.testCases?.length || 2;
-            r.testCasesPassed = 0;
-            r.score = 0;
-          }
-          overallScore += r.score;
+          const validTestCases = Array.isArray(r.question?.testCases) ? r.question.testCases : [];
+          r.totalTestCases = validTestCases.length;
+          r.testCasesPassed = 0;
+          r.score = 0;
         }
       } else if (section.type === 'Aptitude') {
         for (const r of section.aptitudeResponses) {
-          maxScore += 1; // 1 point per aptitude
-          if (r.selectedAnswer !== null && r.question) {
-            r.isCorrect = (r.selectedAnswer === r.question.correctAnswer);
+          maxScore += 1;
+          if (r.selectedAnswer !== null && r.selectedAnswer !== undefined && r.question) {
+            r.isCorrect = r.selectedAnswer === r.question.correctAnswer;
             if (r.isCorrect) overallScore += 1;
           } else {
             r.isCorrect = false;
@@ -227,25 +288,36 @@ router.post('/submit/:attemptId', authMiddleware, async (req, res) => {
     attempt.maxScore = maxScore;
 
     await attempt.save();
-    res.json({ resultId: attempt._id });
-
+    res.json({
+      resultId: attempt._id,
+      codingExecutionAvailable: capability.available,
+      codingEvaluationNotice: hasUnscoredCoding && !capability.available ? capability.reason : null
+    });
   } catch (error) {
-    console.error(error);
     res.status(500).json({ message: 'Server error' });
   }
 });
 
-// Get detailed results
+// Get detailed results (strictly omits answer keys & explanations while attempt is still In Progress)
 router.get('/results/:attemptId', authMiddleware, async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.attemptId)) {
+      return res.status(400).json({ message: 'Invalid attempt ID' });
+    }
+
     const attempt = await OAAttempt.findOne({ _id: req.params.attemptId, user: req.user.id })
       .populate('oaDefinition')
       .populate('sections.codingResponses.question')
       .populate('sections.aptitudeResponses.question');
-      
+
     if (!attempt) return res.status(404).json({ message: 'Attempt not found' });
-    const attemptData = attempt.toObject();
+
+    let attemptData = attempt.toObject();
+    if (attempt.status !== 'Completed') {
+      attemptData = sanitizeAttemptForInProgress(attemptData);
+    }
     attemptData.serverTime = new Date();
+    attemptData.executionCapability = getExecutionCapability();
     res.json(attemptData);
   } catch (error) {
     res.status(500).json({ message: 'Server error' });
@@ -255,15 +327,20 @@ router.get('/results/:attemptId', authMiddleware, async (req, res) => {
 // Get user's past attempts for a company
 router.get('/history/:companyId', authMiddleware, async (req, res) => {
   try {
-    // Find definitions linked to this company
-    const definitions = await OADefinition.find({ company: req.params.companyId }).select('_id');
-    const defIds = definitions.map(d => d._id);
+    if (!mongoose.Types.ObjectId.isValid(req.params.companyId)) {
+      return res.status(400).json({ message: 'Invalid company ID' });
+    }
 
-    const attempts = await OAAttempt.find({ 
-      user: req.user.id, 
+    const definitions = await OADefinition.find({ company: req.params.companyId }).select('_id');
+    const defIds = definitions.map((d) => d._id);
+
+    const attempts = await OAAttempt.find({
+      user: req.user.id,
       oaDefinition: { $in: defIds },
       status: 'Completed'
-    }).sort({ endTime: -1 }).populate('oaDefinition', 'name totalDurationMinutes');
+    })
+      .sort({ endTime: -1 })
+      .populate('oaDefinition', 'name totalDurationMinutes');
 
     res.json(attempts);
   } catch (error) {

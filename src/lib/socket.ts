@@ -1,0 +1,29 @@
+import { io, Socket, ManagerOptions, SocketOptions } from 'socket.io-client';
+
+const DEFAULT_API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+
+export function getAuthToken(): string | null {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      return window.localStorage.getItem('token');
+    }
+  } catch {
+    // ignore storage access issues
+  }
+  return null;
+}
+
+export function createAuthenticatedSocket(
+  url: string = DEFAULT_API_URL,
+  options: Partial<ManagerOptions & SocketOptions> = {}
+): Socket {
+  const token = getAuthToken();
+  return io(url, {
+    ...options,
+    auth: {
+      ...(options.auth || {}),
+      token
+    },
+    withCredentials: true
+  });
+}

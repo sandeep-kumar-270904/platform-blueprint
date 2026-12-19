@@ -43,9 +43,12 @@ export const RepairRequests = () => {
         }
 
         // Connect socket for real-time updates
-        socket = io(API_URL);
-        const userId = JSON.parse(atob(token.split('.')[1])).id; // Extract userId from JWT
-        socket.emit('join', userId); // Ensure socket joins user room
+        socket = io(API_URL, {
+          auth: { token },
+          withCredentials: true
+        });
+        const userId = JSON.parse(atob(token.split('.')[1])).id;
+        socket.emit('join_user_room', userId);
         
         socket.on('repair_request:update', (updatedRequest: RepairRequest) => {
           // Map to match frontend structure (e.g., adding providerName)

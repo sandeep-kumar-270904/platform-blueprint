@@ -141,6 +141,45 @@ registerRoute(
 );
 // -----------------------------------------------------------
 
+const AUTH_SCOPED_CACHES = ['upcoming-bookings-cache', 'team-hunt-cache', 'skill-swap-cache'];
+
+async function purgeUserCachesAndQueues() {
+  await Promise.all(AUTH_SCOPED_CACHES.map((name) => caches.delete(name)));
+  if (typeof indexedDB !== 'undefined') {
+    await new Promise<void>((resolve) => {
+      try {
+        const req = indexedDB.deleteDatabase('workbox-background-sync');
+        req.onsuccess = () => resolve();
+        req.onerror = () => resolve();
+        req.onblocked = () => resolve();
+      } catch {
+        resolve();
+      }
+    });
+  }
+}
+
+self.addEventListener('message', (event: ExtendableMessageEvent) => {
+  if (event.data && event.data.type === 'CLEAR_AUTH_CACHES') {
+    event.waitUntil(purgeUserCachesAndQueues());
+  }
+});
+
+// Never cache auth or private document responses; purge user caches/queues on auth transitions
+registerRoute(
+  /\/api\/auth\/(logout|login|register|refresh)/,
+  async ({ request }) => {
+    const response = await fetch(request);
+    if (request.url.includes('/logout') || request.url.includes('/login') || request.url.includes('/register')) {
+      await purgeUserCachesAndQueues();
+    }
+    return response;
+  },
+  'POST'
+);
+
+registerRoute(/\/api\/(auth|uploads\/private)\//, new NetworkOnly(), 'GET');
+
 // Push Notifications
 self.addEventListener('push', (event) => {
   let data = { title: 'New Notification', body: '', url: '/' };

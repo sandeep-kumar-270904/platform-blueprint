@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { formatDistanceToNow } from "date-fns";
-import { io } from "socket.io-client";
+import { createAuthenticatedSocket, getAuthToken } from "@/lib/socket";
 import { useAuth } from "@/hooks/useAuth";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
@@ -34,13 +34,13 @@ export const NotificationBell = () => {
 
   const fetchUnreadCount = async () => {
     try {
+      const token = getAuthToken();
+      if (!token && !user) return;
       const res = await fetch(`${API_URL}/api/notifications/unread-count`, {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
-        },
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        credentials: "include",
       });
       if (res.status === 401) {
-        // Silently fail if not logged in or token expired
         return;
       }
       if (res.ok) {
@@ -54,10 +54,11 @@ export const NotificationBell = () => {
 
   const fetchNotifications = async () => {
     try {
+      const token = getAuthToken();
+      if (!token && !user) return;
       const res = await fetch(`${API_URL}/api/notifications?limit=10`, {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
-        },
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        credentials: "include",
       });
       if (res.status === 401) return;
       if (res.ok) {
@@ -70,12 +71,17 @@ export const NotificationBell = () => {
   };
 
   useEffect(() => {
-    // Initial fetch
+    if (!user) {
+      setUnreadCount(0);
+      setNotifications([]);
+      return;
+    }
+
     fetchUnreadCount();
 
     let newSocket: any = null;
     if (user) {
-      newSocket = io(API_URL);
+      newSocket = createAuthenticatedSocket(API_URL);
       newSocket.emit('join_user_room', user.id);
       
       newSocket.on('notification:new', (newNotification: Notification) => {
@@ -109,11 +115,11 @@ export const NotificationBell = () => {
 
   const markAsRead = async (id: string) => {
     try {
+      const token = getAuthToken();
       const res = await fetch(`${API_URL}/api/notifications/${id}/read`, {
         method: "PUT",
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
-        },
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        credentials: "include",
       });
       if (res.ok) {
         setNotifications((prev) =>
@@ -128,11 +134,11 @@ export const NotificationBell = () => {
 
   const markAllAsRead = async () => {
     try {
+      const token = getAuthToken();
       const res = await fetch(`${API_URL}/api/notifications/read-all`, {
         method: "PUT",
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
-        },
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        credentials: "include",
       });
       if (res.ok) {
         setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));

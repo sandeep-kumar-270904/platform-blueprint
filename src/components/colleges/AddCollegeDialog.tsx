@@ -77,6 +77,8 @@ export const AddCollegeDialog = ({ onSuccess }: AddCollegeDialogProps) => {
         
         const uploadRes = await fetch(`${API_URL}/api/uploads/multiple`, {
           method: "POST",
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          credentials: "include",
           body: uploadData
         });
         const uploadJson = await uploadRes.json();

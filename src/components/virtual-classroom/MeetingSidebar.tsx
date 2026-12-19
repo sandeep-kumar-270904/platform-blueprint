@@ -37,7 +37,10 @@ export const MeetingSidebar = ({ classroomId, isHost, isWebinar, jitsiApi }: { c
     import('socket.io-client').then((module) => {
       const io = module.io;
       const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-      const newSocket = io(API_URL);
+      const newSocket = io(API_URL, {
+        auth: { token: localStorage.getItem('token') },
+        withCredentials: true
+      });
       setSocket(newSocket);
       newSocket.emit('join_classroom', { classroomId, userId: user?.id });
 

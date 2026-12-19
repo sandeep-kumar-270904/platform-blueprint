@@ -3,88 +3,118 @@ const router = express.Router();
 const User = require('../models/User');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const passport = require('passport');
+const passport = require('../auth/passport');
 const crypto = require('crypto');
 const emailService = require('../services/emailService');
 const fingerprintService = require('../services/fingerprintService');
 const AuthEvent = require('../models/AuthEvent');
 const authMiddleware = require('../middleware/auth');
+const verifyCaptcha = require('../middleware/captcha');
+const { getJwtSecret, getJwtRefreshSecret } = require('../config/secrets');
 
 const generateTokens = (user) => {
   const accessToken = jwt.sign(
-    { id: user._id, email: user.email, username: user.username, full_name: user.full_name },
-    process.env.JWT_SECRET || 'your-secret-key',
+    {
+      id: user._id,
+      email: user.email,
+      username: user.username,
+      full_name: user.full_name,
+      role: user.role
+    },
+    getJwtSecret(),
     { expiresIn: '1h' }
   );
   const refreshToken = jwt.sign(
     { id: user._id },
-    process.env.JWT_REFRESH_SECRET || 'your-refresh-secret',
+    getJwtRefreshSecret(),
     { expiresIn: '30d' }
   );
   return { accessToken, refreshToken };
 };
 
-const setCookies = (res, accessToken, refreshToken) => {
-  res.cookie('accessToken', accessToken, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
-    maxAge: 60 * 60 * 1000 // 1 hour
-  });
-  res.cookie('refreshToken', refreshToken, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
-    maxAge: 30 * 24 * 60 * 60 * 1000 // 30 days
-  });
-};
-
-router.put('/test/upgrade-role', async (req, res) => {
-  try {
-    const { email, role, verificationStatus } = req.body;
-    const user = await User.findOne({ email });
-    if (!user) return res.status(404).json({ message: 'User not found' });
-    user.role = role;
-    if (role === 'recruiter') {
-      user.recruiterProfile = user.recruiterProfile || {};
-      user.recruiterProfile.verificationStatus = verificationStatus || 'verified';
-    }
-    await user.save();
-    res.json({ message: 'Role upgraded', user });
-  } catch (err) {
-    res.status(500).json({ message: 'Server error' });
-  }
+const getCookieOptions = (maxAge) => ({
+  httpOnly: true,
+  secure: process.env.NODE_ENV === 'production',
+  sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
+  path: '/',
+  ...(maxAge ? { maxAge } : {})
 });
 
-router.post('/register', async (req, res) => {
+const setCookies = (res, accessToken, refreshToken) => {
+  res.cookie('accessToken', accessToken, getCookieOptions(60 * 60 * 1000));
+  res.cookie('refreshToken', refreshToken, getCookieOptions(30 * 24 * 60 * 60 * 1000));
+};
+
+const clearAuthCookies = (res) => {
+  res.clearCookie('accessToken', getCookieOptions());
+  res.clearCookie('refreshToken', getCookieOptions());
+};
+
+const serializeAuthUser = (user) => ({
+  id: user._id,
+  email: user.email,
+  username: user.username,
+  full_name: user.full_name,
+  role: user.role,
+  adminRole: user.adminRole || null,
+  isEmailVerified: user.isEmailVerified,
+  hasCompletedOnboarding: user.hasCompletedOnboarding
+});
+
+// Public auth configuration metadata (honestly reports configured providers/CAPTCHA)
+router.get('/config', (req, res) => {
+  const captcha = verifyCaptcha.getCaptchaStatus();
+  res.json({
+    captchaConfigured: captcha.configured,
+    captchaProvider: captcha.provider,
+    oauthProviders: {
+      google: passport.isProviderConfigured('google'),
+      github: passport.isProviderConfigured('github'),
+      linkedin: passport.isProviderConfigured('linkedin')
+    }
+  });
+});
+
+router.post('/register', verifyCaptcha, async (req, res) => {
   try {
-    const { email, password, username, full_name, consent, captchaToken } = req.body;
-    
-    // Validate captcha securely (mocked for now since keys are placeholder)
-    if (!captchaToken) {
-       return res.status(400).json({ message: 'Captcha validation failed' });
-    }
+    const { email, password, username, full_name, consent } = req.body;
 
+    if (!email || typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      return res.status(400).json({ message: 'Valid email is required' });
+    }
+    if (!password || typeof password !== 'string' || password.length < 8) {
+      return res.status(400).json({ message: 'Password must be at least 8 characters long' });
+    }
     if (!consent) {
-       return res.status(400).json({ message: 'You must accept the Terms and Privacy Policy' });
+      return res.status(400).json({ message: 'You must accept the Terms and Privacy Policy' });
     }
 
-    let user = await User.findOne({ email });
+    const normalizedEmail = email.trim().toLowerCase();
+    let user = await User.findOne({ email: normalizedEmail });
+
     if (user) {
+      if (user.deletedAt) {
+        return res.status(403).json({ message: 'This account has been scheduled for deletion.' });
+      }
+      if (user.banned) {
+        return res.status(403).json({ message: 'This account has been suspended or banned.' });
+      }
       if (!user.password) {
-        // It's a social account without a password. Allow them to set a password to link it!
         const salt = await bcrypt.genSalt(10);
         user.password = await bcrypt.hash(password, salt);
-        // Optionally update other details if provided
         if (!user.full_name && full_name) user.full_name = full_name;
         if (!user.username && username) user.username = username;
-        await user.save();
-        
+
         const { accessToken, refreshToken } = generateTokens(user);
+        user.refreshToken = refreshToken;
+        await user.save();
+
         setCookies(res, accessToken, refreshToken);
         return res.status(201).json({
           message: 'Password created for social account successfully',
-          user: { id: user._id, email: user.email, username: user.username, full_name: user.full_name, role: user.role }
+          token: accessToken,
+          captchaVerified: Boolean(req.captchaVerified),
+          user: serializeAuthUser(user)
         });
       }
       return res.status(400).json({ message: 'User already exists' });
@@ -92,14 +122,14 @@ router.post('/register', async (req, res) => {
 
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
-
     const verificationToken = crypto.randomBytes(32).toString('hex');
 
     user = new User({
-      email,
+      email: normalizedEmail,
       password: hashedPassword,
-      username: username || email.split('@')[0],
-      full_name,
+      username: (typeof username === 'string' && username.trim()) ? username.trim() : normalizedEmail.split('@')[0],
+      full_name: typeof full_name === 'string' ? full_name.trim() : undefined,
+      role: 'user',
       authProvider: 'local',
       emailVerificationToken: verificationToken,
       consent: {
@@ -110,109 +140,129 @@ router.post('/register', async (req, res) => {
     });
 
     await user.save();
-    
-    // Send Verification Email
-    emailService.sendVerifyEmail(email, verificationToken).catch(console.error);
-    console.log(`[EMAIL] Verification Email triggered to: ${email}`);
+
+    emailService.sendVerifyEmail(normalizedEmail, verificationToken).catch(console.error);
 
     const { accessToken, refreshToken } = generateTokens(user);
     user.refreshToken = refreshToken;
     await user.save();
-    
+
     setCookies(res, accessToken, refreshToken);
-    res.status(201).json({ message: 'Registered successfully', token: accessToken, user: { id: user._id, email: user.email, username: user.username, full_name: user.full_name, isEmailVerified: user.isEmailVerified } });
+    res.status(201).json({
+      message: 'Registered successfully',
+      token: accessToken,
+      captchaVerified: Boolean(req.captchaVerified),
+      user: serializeAuthUser(user)
+    });
   } catch (err) {
-    res.status(500).json({ message: 'Server error', error: err.message });
+    res.status(500).json({ message: 'Server error' });
   }
 });
 
 router.post('/login', async (req, res) => {
   try {
     const { email, password } = req.body;
-    const user = await User.findOne({ email });
-    
-    if (!user) return res.status(401).json({ message: 'That email or password isn\'t right' });
+    if (!email || typeof email !== 'string' || !password || typeof password !== 'string') {
+      return res.status(400).json({ message: 'Email and password are required' });
+    }
+
+    const user = await User.findOne({ email: email.trim().toLowerCase() });
+    if (!user) {
+      return res.status(401).json({ message: "That email or password isn't right" });
+    }
 
     if (user.deletedAt) {
       return res.status(403).json({ message: 'This account has been scheduled for deletion.' });
     }
 
-    // Lockout check
+    if (user.banned) {
+      return res.status(403).json({ message: 'This account has been suspended or banned.' });
+    }
+
     if (user.lockUntil && user.lockUntil > new Date()) {
       const minutesLeft = Math.ceil((user.lockUntil - new Date()) / 60000);
       return res.status(429).json({ message: `Too many attempts — try again in ${minutesLeft} minutes`, locked: true });
     }
 
     if (user.authProvider !== 'local' && !user.password) {
-      // It's a social account that hasn't set a password yet
       return res.status(401).json({ message: 'Please login using your social account' });
     }
 
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) {
-      // Increment failed attempts
       user.failedLoginAttempts = (user.failedLoginAttempts || 0) + 1;
       if (user.failedLoginAttempts >= 5) {
-        user.lockUntil = new Date(Date.now() + 15 * 60000); // 15 mins
+        user.lockUntil = new Date(Date.now() + 15 * 60000);
       }
       await user.save();
-      await AuthEvent.create({ userId: user._id, eventType: 'login_failed', ipAddress: req.headers['x-forwarded-for'] || req.socket.remoteAddress, userAgent: req.headers['user-agent'] });
-      return res.status(401).json({ message: 'That email or password isn\'t right' });
+      await AuthEvent.create({
+        userId: user._id,
+        eventType: 'login_failed',
+        ipAddress: req.headers['x-forwarded-for'] || req.socket.remoteAddress,
+        userAgent: req.headers['user-agent']
+      });
+      return res.status(401).json({ message: "That email or password isn't right" });
     }
 
-    // Success: Clear lockout and failures
     user.failedLoginAttempts = 0;
     user.lockUntil = null;
 
-    // Check device fingerprint
     const fp = fingerprintService.getDeviceFingerprint(req);
-    const existingDevice = user.knownDevices.find(d => d.hash === fp.hash);
+    const existingDevice = user.knownDevices.find((d) => d.hash === fp.hash);
     let isNewDevice = false;
 
     if (!existingDevice) {
       isNewDevice = true;
       user.knownDevices.push({ ...fp, last_seen: new Date() });
       if (user.knownDevices.length > 5) {
-        user.knownDevices.shift(); // Evict oldest
+        user.knownDevices.shift();
       }
-      // Send email alert (don't await so we don't block login)
       emailService.sendNewDeviceAlert(user.email, fp.os, fp.browser, fp.region).catch(console.error);
     } else {
       existingDevice.last_seen = new Date();
     }
 
-    // Check account linking
     let linkedProvider = null;
     if (user.pendingLinkProvider && user.pendingLinkProvider.expiresAt > new Date()) {
       user[`${user.pendingLinkProvider.provider}Id`] = user.pendingLinkProvider.id;
-      linkedProvider = user.pendingLinkProvider.provider.charAt(0).toUpperCase() + user.pendingLinkProvider.provider.slice(1);
+      linkedProvider =
+        user.pendingLinkProvider.provider.charAt(0).toUpperCase() +
+        user.pendingLinkProvider.provider.slice(1);
       user.pendingLinkProvider = null;
     }
 
     const { accessToken, refreshToken } = generateTokens(user);
     user.refreshToken = refreshToken;
     await user.save();
-    
-    await AuthEvent.create({ userId: user._id, eventType: 'login_success', ipAddress: req.headers['x-forwarded-for'] || req.socket.remoteAddress, userAgent: req.headers['user-agent'] });
+
+    await AuthEvent.create({
+      userId: user._id,
+      eventType: 'login_success',
+      ipAddress: req.headers['x-forwarded-for'] || req.socket.remoteAddress,
+      userAgent: req.headers['user-agent']
+    });
 
     setCookies(res, accessToken, refreshToken);
-    res.json({ 
-      message: 'Logged in successfully', 
+    res.json({
+      message: 'Logged in successfully',
       token: accessToken,
-      user: { id: user._id, email: user.email, username: user.username, full_name: user.full_name, isEmailVerified: user.isEmailVerified, hasCompletedOnboarding: user.hasCompletedOnboarding },
+      user: serializeAuthUser(user),
       linkedProvider,
       newDeviceDetails: isNewDevice ? { browser: fp.browser, os: fp.os, region: fp.region } : null
     });
   } catch (err) {
-    res.status(500).json({ message: 'Server error', error: err.message });
+    res.status(500).json({ message: 'Server error' });
   }
 });
 
 router.get('/me', authMiddleware, async (req, res) => {
   try {
     const user = await User.findById(req.user.id).select('-password -refreshToken');
-    if (!user) return res.status(401).json({ message: 'User not found' });
-    
+    if (!user || user.banned || user.deletedAt) {
+      clearAuthCookies(res);
+      return res.status(401).json({ message: 'Session invalid' });
+    }
+
     res.json({ user });
   } catch (err) {
     res.status(401).json({ message: 'Session expired' });
@@ -221,56 +271,64 @@ router.get('/me', authMiddleware, async (req, res) => {
 
 router.post('/refresh', async (req, res) => {
   try {
-    const refreshToken = req.cookies.refreshToken;
+    const refreshToken = req.cookies?.refreshToken;
     if (!refreshToken) return res.status(401).json({ message: 'No refresh token' });
-    
-    const decoded = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET || 'your-refresh-secret');
+
+    const decoded = jwt.verify(refreshToken, getJwtRefreshSecret());
     const user = await User.findById(decoded.id);
-    
+
     if (!user || user.refreshToken !== refreshToken) {
+      clearAuthCookies(res);
       return res.status(401).json({ message: 'Invalid refresh token' });
     }
-    
+
+    if (user.banned || user.deletedAt) {
+      user.refreshToken = null;
+      await user.save();
+      clearAuthCookies(res);
+      return res.status(403).json({ message: 'Account is suspended or deleted' });
+    }
+
     const tokens = generateTokens(user);
     user.refreshToken = tokens.refreshToken;
     await user.save();
-    
+
     setCookies(res, tokens.accessToken, tokens.refreshToken);
-    res.json({ message: 'Token refreshed' });
+    res.json({ message: 'Token refreshed', token: tokens.accessToken });
   } catch (err) {
+    clearAuthCookies(res);
     res.status(401).json({ message: 'Invalid or expired refresh token' });
   }
 });
 
 router.post('/logout', async (req, res) => {
   try {
-    if (req.cookies.refreshToken) {
-       const decoded = jwt.verify(req.cookies.refreshToken, process.env.JWT_REFRESH_SECRET || 'your-refresh-secret', { ignoreExpiration: true });
-       await User.findByIdAndUpdate(decoded.id, { refreshToken: null });
+    const refreshToken = req.cookies?.refreshToken;
+    if (refreshToken) {
+      const decoded = jwt.verify(refreshToken, getJwtRefreshSecret(), { ignoreExpiration: true });
+      await User.findByIdAndUpdate(decoded.id, { refreshToken: null });
     }
-  } catch (e) {} // ignore invalid tokens on logout
-  
-  res.clearCookie('accessToken');
-  res.clearCookie('refreshToken');
+  } catch (e) {
+    // Ignore invalid tokens on logout
+  }
+
+  clearAuthCookies(res);
   res.json({ message: 'Logged out successfully' });
 });
 
-// Forgot Password
 router.post('/forgot-password', async (req, res) => {
   try {
     const { email } = req.body;
-    const user = await User.findOne({ email });
+    if (email && typeof email === 'string') {
+      const user = await User.findOne({ email: email.trim().toLowerCase() });
+      if (user && !user.banned && !user.deletedAt) {
+        const resetToken = crypto.randomBytes(32).toString('hex');
+        user.resetPasswordToken = resetToken;
+        user.resetPasswordExpires = Date.now() + 3600000; // 1 hour
+        await user.save();
 
-    // We don't reveal if the email exists for security
-    if (user) {
-      const resetToken = crypto.randomBytes(32).toString('hex');
-      user.resetPasswordToken = resetToken;
-      user.resetPasswordExpires = Date.now() + 3600000; // 1 hour
-      await user.save();
-
-      // Send Password Reset Email
-      emailService.sendResetPasswordEmail(email, resetToken).catch(console.error);
-      console.log(`[EMAIL] Password Reset Email triggered to: ${email}`);
+        emailService.sendResetPasswordEmail(user.email, resetToken).catch(console.error);
+      }
     }
 
     res.json({ message: 'If that email exists, a reset link has been sent.' });
@@ -279,10 +337,12 @@ router.post('/forgot-password', async (req, res) => {
   }
 });
 
-// Reset Password
 router.post('/reset-password', async (req, res) => {
   try {
     const { token, newPassword } = req.body;
+    if (!token || typeof token !== 'string' || !newPassword || typeof newPassword !== 'string' || newPassword.length < 8) {
+      return res.status(400).json({ message: 'Valid token and new password (min 8 chars) are required.' });
+    }
 
     const user = await User.findOne({
       resetPasswordToken: token,
@@ -292,17 +352,17 @@ router.post('/reset-password', async (req, res) => {
     if (!user) {
       return res.status(400).json({ message: 'Password reset token is invalid or has expired.' });
     }
+    if (user.banned || user.deletedAt) {
+      return res.status(403).json({ message: 'Account is suspended or deleted.' });
+    }
 
     const salt = await bcrypt.genSalt(10);
     user.password = await bcrypt.hash(newPassword, salt);
     user.resetPasswordToken = null;
     user.resetPasswordExpires = null;
-    
-    // Clear tokens to force re-login
     user.refreshToken = null;
     await user.save();
 
-    // Send confirmation email
     emailService.sendPasswordChangedEmail(user.email).catch(console.error);
 
     res.json({ message: 'Password has been updated. Please log in.' });
@@ -311,10 +371,12 @@ router.post('/reset-password', async (req, res) => {
   }
 });
 
-// Verify Email
 router.post('/verify-email', async (req, res) => {
   try {
     const { token } = req.body;
+    if (!token || typeof token !== 'string') {
+      return res.status(400).json({ message: 'Verification token is required.' });
+    }
 
     const user = await User.findOne({ emailVerificationToken: token });
 
@@ -332,45 +394,59 @@ router.post('/verify-email', async (req, res) => {
   }
 });
 
-// OAuth Routes
+const requireOAuthProvider = (provider) => (req, res, next) => {
+  if (!passport.isProviderConfigured(provider)) {
+    return res.status(503).json({ message: `${provider} OAuth is not configured on this server` });
+  }
+  next();
+};
+
 const handleOAuthCallback = (req, res, next) => {
   passport.authenticate(req.params.provider, { session: false }, async (err, user, info) => {
+    const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:8080').replace(/\/$/, '');
     try {
-      const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:8080';
       if (err) return res.redirect(`${frontendUrl}/auth?error=oauth_failed`);
-      
+
       if (!user && info && info.message === 'linking_required') {
         const existingUser = await User.findOne({ email: info.email });
+        if (!existingUser || existingUser.banned || existingUser.deletedAt) {
+          return res.redirect(`${frontendUrl}/auth?error=oauth_failed`);
+        }
         existingUser.pendingLinkProvider = {
           provider: info.provider,
           id: info.providerId,
-          expiresAt: new Date(Date.now() + 15 * 60000) // 15 mins to link
+          expiresAt: new Date(Date.now() + 15 * 60000)
         };
         await existingUser.save();
-        return res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:8080'}/auth?error=linking_required&method=${info.existingMethod}`);
+        return res.redirect(`${frontendUrl}/auth?error=linking_required&method=${info.existingMethod}`);
       }
-      
+
       if (!user) return res.redirect(`${frontendUrl}/auth?error=oauth_failed`);
 
       if (user.deletedAt) {
         return res.redirect(`${frontendUrl}/auth?error=account_deleted`);
       }
 
-      // Check fingerprint for OAuth login
+      if (user.banned) {
+        return res.redirect(`${frontendUrl}/auth?error=account_banned`);
+      }
+
       const fp = fingerprintService.getDeviceFingerprint(req);
       if (!user.knownDevices) {
         user.knownDevices = [];
       }
-      const existingDevice = user.knownDevices.find(d => d.hash === fp.hash);
-      
+      const existingDevice = user.knownDevices.find((d) => d.hash === fp.hash);
+
       if (!existingDevice) {
         user.knownDevices.push({ ...fp, last_seen: new Date() });
         if (user.knownDevices.length > 5) {
           user.knownDevices.shift();
         }
         emailService.sendNewDeviceAlert(user.email, fp.os, fp.browser, fp.region).catch(console.error);
-        // We can't send a payload down a redirect easily. Could pass in a short-lived cookie.
-        res.cookie('new_device_alert', JSON.stringify({ browser: fp.browser, os: fp.os, region: fp.region }), { maxAge: 10000 });
+        res.cookie('new_device_alert', JSON.stringify({ browser: fp.browser, os: fp.os, region: fp.region }), {
+          maxAge: 10000,
+          sameSite: 'lax'
+        });
       } else {
         existingDevice.last_seen = new Date();
       }
@@ -378,25 +454,54 @@ const handleOAuthCallback = (req, res, next) => {
       const { accessToken, refreshToken } = generateTokens(user);
       user.refreshToken = refreshToken;
       await user.save();
-      
-      await AuthEvent.create({ userId: user._id, eventType: 'login_success', ipAddress: req.headers['x-forwarded-for'] || req.socket.remoteAddress, userAgent: req.headers['user-agent'] });
+
+      await AuthEvent.create({
+        userId: user._id,
+        eventType: 'login_success',
+        ipAddress: req.headers['x-forwarded-for'] || req.socket.remoteAddress,
+        userAgent: req.headers['user-agent']
+      });
 
       setCookies(res, accessToken, refreshToken);
-      res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:8080'}?token=${accessToken}`);
+      res.redirect(`${frontendUrl}/#token=${encodeURIComponent(accessToken)}`);
     } catch (e) {
-      console.error("[OAuth TryCatch Error]", e);
-      res.redirect(`${process.env.FRONTEND_URL || 'http://localhost:8080'}/auth?error=oauth_failed`);
+      console.error('[OAuth TryCatch Error]', e);
+      res.redirect(`${frontendUrl}/auth?error=oauth_failed`);
     }
   })(req, res, next);
 };
 
-router.get('/google', passport.authenticate('google', { scope: ['profile', 'email'] }));
-router.get('/google/callback', (req, res, next) => { req.params.provider = 'google'; next(); }, handleOAuthCallback);
+router.get('/google', requireOAuthProvider('google'), passport.authenticate('google', { scope: ['profile', 'email'] }));
+router.get(
+  '/google/callback',
+  requireOAuthProvider('google'),
+  (req, res, next) => {
+    req.params.provider = 'google';
+    next();
+  },
+  handleOAuthCallback
+);
 
-router.get('/github', passport.authenticate('github', { scope: ['user:email'] }));
-router.get('/github/callback', (req, res, next) => { req.params.provider = 'github'; next(); }, handleOAuthCallback);
+router.get('/github', requireOAuthProvider('github'), passport.authenticate('github', { scope: ['user:email'] }));
+router.get(
+  '/github/callback',
+  requireOAuthProvider('github'),
+  (req, res, next) => {
+    req.params.provider = 'github';
+    next();
+  },
+  handleOAuthCallback
+);
 
-router.get('/linkedin', passport.authenticate('linkedin'));
-router.get('/linkedin/callback', (req, res, next) => { req.params.provider = 'linkedin'; next(); }, handleOAuthCallback);
+router.get('/linkedin', requireOAuthProvider('linkedin'), passport.authenticate('linkedin'));
+router.get(
+  '/linkedin/callback',
+  requireOAuthProvider('linkedin'),
+  (req, res, next) => {
+    req.params.provider = 'linkedin';
+    next();
+  },
+  handleOAuthCallback
+);
 
 module.exports = router;

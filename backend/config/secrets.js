@@ -1,0 +1,74 @@
+const crypto = require('crypto');
+const logger = require('../utils/logger');
+
+const WEAK_SECRETS = new Set([
+  'your-secret-key',
+  'your-refresh-secret',
+  'keyboard cat',
+  'supersecret_antigravity_jwt_key_2026',
+  'secret',
+  'changeme',
+  'default_secret'
+]);
+
+const ephemeralFallbacks = new Map();
+
+function isDeployedEnv() {
+  const env = (process.env.NODE_ENV || '').toLowerCase();
+  return env === 'production' || env === 'staging';
+}
+
+function getOrValidateSecret(envKey) {
+  const raw = process.env[envKey];
+  const trimmed = typeof raw === 'string' ? raw.trim() : '';
+
+  if (isDeployedEnv()) {
+    if (!trimmed || WEAK_SECRETS.has(trimmed) || trimmed.length < 16) {
+      throw new Error(
+        `[SECURITY] Missing or weak ${envKey} in ${process.env.NODE_ENV} environment. Refusing to start.`
+      );
+    }
+    return trimmed;
+  }
+
+  if (trimmed && !WEAK_SECRETS.has(trimmed)) {
+    return trimmed;
+  }
+
+  if (!ephemeralFallbacks.has(envKey)) {
+    const generated = crypto.randomBytes(32).toString('hex');
+    ephemeralFallbacks.set(envKey, generated);
+    logger.warn(
+      `[SECURITY] ${envKey} is not set or uses a weak default; generated an ephemeral per-process secret for ${process.env.NODE_ENV || 'development'}.`
+    );
+  }
+  return ephemeralFallbacks.get(envKey);
+}
+
+function getJwtSecret() {
+  return getOrValidateSecret('JWT_SECRET');
+}
+
+function getJwtRefreshSecret() {
+  return getOrValidateSecret('JWT_REFRESH_SECRET');
+}
+
+function getSessionSecret() {
+  return getOrValidateSecret('SESSION_SECRET');
+}
+
+function validateDeploymentSecrets() {
+  if (isDeployedEnv()) {
+    getJwtSecret();
+    getJwtRefreshSecret();
+    getSessionSecret();
+  }
+}
+
+module.exports = {
+  isDeployedEnv,
+  getJwtSecret,
+  getJwtRefreshSecret,
+  getSessionSecret,
+  validateDeploymentSecrets
+};

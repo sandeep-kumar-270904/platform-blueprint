@@ -9,6 +9,7 @@ const jwt = require('jsonwebtoken');
 const sanitize = require('../middleware/sanitize');
 const { listingCreationLimiter, inquiryLimiter, reportLimiter } = require('../middleware/rateLimiter');
 const axios = require('axios');
+const { getJwtSecret } = require('../config/secrets');
 
 // Optional auth middleware
 const optionalAuth = (req, res, next) => {
@@ -19,7 +20,7 @@ const optionalAuth = (req, res, next) => {
   }
   if (!token) return next();
   try {
-    const decoded = jwt.verify(token, "supersecret_antigravity_jwt_key_2026" || 'your-secret-key');
+    const decoded = jwt.verify(token, getJwtSecret());
     req.user = { userId: decoded.id || decoded._id };
   } catch (err) {}
   next();

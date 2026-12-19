@@ -1,42 +1,46 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const { getJwtSecret } = require('../config/secrets');
 
-module.exports = async function (req, res, next) {
-  // Get token from header first, fallback to cookies
-  let token;
+function extractToken(req) {
   const authHeader = req.header('Authorization');
   if (authHeader && authHeader.startsWith('Bearer ')) {
     const extracted = authHeader.split(' ')[1];
-    if (extracted !== 'null' && extracted !== 'undefined') {
-      token = extracted;
+    if (extracted && extracted !== 'null' && extracted !== 'undefined') {
+      return extracted;
     }
   }
-  
-  if (!token) {
-    token = req.cookies?.accessToken;
-  }
+  return req.cookies?.accessToken || null;
+}
 
-  // Check if no token
+const authMiddleware = async function (req, res, next) {
+  const token = extractToken(req);
+
   if (!token) {
     return res.status(401).json({ message: 'No token, authorization denied' });
   }
 
-  // Verify token
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'your-secret-key');
-    
-    // Fetch user to check ban status and fresh role
+    const decoded = jwt.verify(token, getJwtSecret());
+
     const user = await User.findById(decoded.id || decoded._id);
     if (!user) {
       return res.status(401).json({ message: 'User no longer exists' });
     }
-    
-    req.user = { 
-      id: user._id.toString(), 
+    if (user.deletedAt) {
+      return res.status(403).json({ message: 'Account has been scheduled for deletion' });
+    }
+    if (user.banned) {
+      return res.status(403).json({ message: 'Account is suspended or banned' });
+    }
+
+    req.user = {
+      id: user._id.toString(),
       role: user.role,
-      banned: user.banned,
-      quizBanned: user.quizBanned,
-      adminRole: user.adminRole
+      banned: Boolean(user.banned),
+      quizBanned: Boolean(user.quizBanned),
+      community_suspended: Boolean(user.community_suspended),
+      adminRole: user.adminRole || null
     };
     if (user.role === 'recruiter' || user.role === 'admin') {
       req.user.recruiterProfile = user.recruiterProfile;
@@ -47,44 +51,35 @@ module.exports = async function (req, res, next) {
   }
 };
 
-module.exports.protect = module.exports;
+module.exports = authMiddleware;
+module.exports.protect = authMiddleware;
 
 module.exports.optionalAuth = async function (req, res, next) {
-  let token;
-  const authHeader = req.header('Authorization');
-  if (authHeader && authHeader.startsWith('Bearer ')) {
-    const extracted = authHeader.split(' ')[1];
-    if (extracted !== 'null' && extracted !== 'undefined') {
-      token = extracted;
-    }
-  }
-  
-  if (!token) {
-    token = req.cookies?.accessToken;
-  }
-
+  const token = extractToken(req);
   if (!token) {
     return next();
   }
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'your-secret-key');
+    const decoded = jwt.verify(token, getJwtSecret());
     const user = await User.findById(decoded.id || decoded._id);
-    if (user) {
-      req.user = { 
-        id: user._id.toString(), 
+    if (user && !user.banned && !user.deletedAt) {
+      req.user = {
+        id: user._id.toString(),
         role: user.role,
-        banned: user.banned
+        banned: false,
+        quizBanned: Boolean(user.quizBanned),
+        community_suspended: Boolean(user.community_suspended),
+        adminRole: user.adminRole || null
       };
     }
-    next();
   } catch (err) {
-    // If token is invalid, just proceed as unauthenticated
-    next();
+    // Invalid token falls back to unauthenticated
   }
+  next();
 };
 
-module.exports.admin = function(req, res, next) {
+module.exports.admin = function (req, res, next) {
   if (req.user && req.user.role === 'admin') {
     next();
   } else {

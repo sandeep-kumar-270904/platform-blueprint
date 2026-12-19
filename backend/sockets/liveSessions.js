@@ -3,6 +3,8 @@ const LiveSession = require('../models/LiveSession');
 const Quiz = require('../models/Quiz');
 const QuizAttempt = require('../models/QuizAttempt');
 const gamificationService = require('../services/gamificationService');
+const { getJwtSecret } = require('../config/secrets');
+const { isValidObjectId, isNonEmptyString } = require('./socketSecurity');
 
 const serializeQuizForTaking = (quiz) => {
   const qObj = quiz.toObject();
@@ -17,23 +19,37 @@ const serializeQuizForTaking = (quiz) => {
 const activeSockets = new Map();
 
 module.exports = (io, socket) => {
-  socket.on('joinSession', async ({ joinCode, token }) => {
+  socket.on('joinSession', async (payload = {}) => {
     try {
-      if (!token) {
+      const { joinCode, token } = payload || {};
+      if (!isNonEmptyString(joinCode, 32)) {
+        socket.emit('sessionError', { message: 'Valid join code is required' });
+        return;
+      }
+
+      let userId = socket.authUser?.id;
+      if (token) {
+        try {
+          const decoded = jwt.verify(token, getJwtSecret());
+          const tokenUserId = (decoded.id || decoded._id)?.toString();
+          if (userId && tokenUserId !== userId) {
+            socket.emit('sessionError', { message: 'Token identity mismatch' });
+            return;
+          }
+          userId = tokenUserId;
+        } catch (e) {
+          socket.emit('sessionError', { message: 'Invalid or expired token' });
+          return;
+        }
+      }
+
+      if (!userId || !isValidObjectId(userId)) {
         socket.emit('sessionError', { message: 'Authentication required' });
         return;
       }
-      let decoded;
-      try {
-        decoded = jwt.verify(token, process.env.JWT_SECRET);
-      } catch (e) {
-        socket.emit('sessionError', { message: 'Invalid or expired token' });
-        return;
-      }
-      const userId = decoded.id;
 
       const session = await LiveSession.findOne({ 
-        joinCode: joinCode.toUpperCase(),
+        joinCode: joinCode.trim().toUpperCase(),
         status: { $in: ['scheduled', 'waiting_room', 'in_progress'] }
       }).populate('participants.user', 'username full_name avatar');
 
@@ -138,9 +154,11 @@ module.exports = (io, socket) => {
     }
   });
 
-  socket.on('startSession', async ({ sessionId }) => {
+  socket.on('startSession', async (payload = {}) => {
     try {
-      const hostId = socket._userId;
+      const { sessionId } = payload || {};
+      const hostId = socket.authUser?.id || socket._userId;
+      if (!hostId || !isValidObjectId(sessionId)) return;
 
       const session = await LiveSession.findById(sessionId);
       if (!session) return;
@@ -174,9 +192,11 @@ module.exports = (io, socket) => {
     }
   });
 
-  socket.on('advanceQuestion', async ({ sessionId }) => {
+  socket.on('advanceQuestion', async (payload = {}) => {
     try {
-      const hostId = socket._userId;
+      const { sessionId } = payload || {};
+      const hostId = socket.authUser?.id || socket._userId;
+      if (!hostId || !isValidObjectId(sessionId)) return;
 
       const session = await LiveSession.findById(sessionId).populate('participants.user', 'username full_name');
       if (!session || session.hostedBy.toString() !== hostId) return;
@@ -296,9 +316,11 @@ module.exports = (io, socket) => {
     }
   });
 
-  socket.on('advanceSelfPaced', async ({ sessionId }) => {
+  socket.on('advanceSelfPaced', async (payload = {}) => {
     try {
-      const userId = socket._userId;
+      const { sessionId } = payload || {};
+      const userId = socket.authUser?.id || socket._userId;
+      if (!userId || !isValidObjectId(sessionId)) return;
 
       const session = await LiveSession.findById(sessionId).populate('participants.user', 'username full_name avatar');
       if (!session || session.pacingMode !== 'self') return;
@@ -380,9 +402,20 @@ module.exports = (io, socket) => {
     }
   });
 
-  socket.on('submitAnswer', async ({ sessionId, questionIndex, selectedOptionIndex }) => {
+  socket.on('submitAnswer', async (payload = {}) => {
     try {
-      const userId = socket._userId;
+      const { sessionId, questionIndex, selectedOptionIndex } = payload || {};
+      const userId = socket.authUser?.id || socket._userId;
+      if (
+        !userId ||
+        !isValidObjectId(sessionId) ||
+        !Number.isInteger(questionIndex) ||
+        questionIndex < 0 ||
+        !Number.isInteger(selectedOptionIndex) ||
+        selectedOptionIndex < 0
+      ) {
+        return;
+      }
 
       const session = await LiveSession.findById(sessionId).populate('participants.user', 'username full_name avatar');
       if (!session) return;
@@ -464,9 +497,11 @@ module.exports = (io, socket) => {
     }
   });
 
-  socket.on('kickParticipant', async ({ sessionId, targetUserId }) => {
+  socket.on('kickParticipant', async (payload = {}) => {
     try {
-      const hostId = socket._userId;
+      const { sessionId, targetUserId } = payload || {};
+      const hostId = socket.authUser?.id || socket._userId;
+      if (!hostId || !isValidObjectId(sessionId) || !isValidObjectId(targetUserId)) return;
 
       if (!socket._isHost) return;
       const session = await LiveSession.findById(sessionId);

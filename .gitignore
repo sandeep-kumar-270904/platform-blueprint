@@ -30,7 +30,9 @@ dist-ssr
 backend/node_modules/
 backend/dist/
 backend/uploads/
+backend/private_uploads/
 uploads/
+private_uploads/
 public/uploads/
 .user_uploaded/
 build/

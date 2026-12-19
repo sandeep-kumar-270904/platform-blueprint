@@ -60,9 +60,11 @@ exports.runApiSync = async (dataSourceId = null) => {
       if (failedCount === 0 && successCount > 0) {
         source.lastSyncStatus = 'success';
         source.lastSyncErrorDetail = null;
+        source.isStale = false;
       } else if (successCount > 0 && failedCount > 0) {
         source.lastSyncStatus = 'partial';
         source.lastSyncErrorDetail = `Partial failure. Failed: ${failedCount}. Details: ${errorDetails.slice(0, 5).join(' | ')}`;
+        source.isStale = false;
       } else {
         source.lastSyncStatus = 'failed';
         source.lastSyncErrorDetail = `Failed all. Details: ${errorDetails.slice(0, 5).join(' | ')}`;
@@ -90,6 +92,8 @@ exports.flagStaleDataSources = async () => {
     });
 
     for (const source of staleSources) {
+      source.isStale = true;
+      await source.save();
       await Scholarship.updateMany(
         { dataSourceId: source._id },
         { $set: { needsReview: true } }

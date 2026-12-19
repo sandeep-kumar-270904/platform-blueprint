@@ -29,12 +29,14 @@ const optionalAuth = async (req, res, next) => {
 
   if (token) {
     try {
-      const decoded = jwt.verify(token, process.env.JWT_SECRET || 'your-secret-key');
+      const { getJwtSecret } = require('../config/secrets');
+      const decoded = jwt.verify(token, getJwtSecret());
       const user = await User.findById(decoded.id || decoded._id);
-      if (user) {
+      if (user && !user.banned && !user.deletedAt) {
         req.user = { 
           id: user._id.toString(), 
-          role: user.role
+          role: user.role,
+          adminRole: user.adminRole || null
         };
       }
     } catch (err) {

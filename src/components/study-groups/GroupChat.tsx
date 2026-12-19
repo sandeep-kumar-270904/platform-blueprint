@@ -57,8 +57,11 @@ const GroupChat: React.FC<GroupChatProps> = ({ groupId }) => {
   useEffect(() => {
     if (!user) return;
     
-    // Connect to global socket (assuming backend runs on standard port or relative path)
-    const socket = io(); // Connects to host
+    const socketUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+    const socket = io(socketUrl, {
+      auth: { token: localStorage.getItem('token') },
+      withCredentials: true
+    });
     socketRef.current = socket;
 
     socket.on('connect', () => {
