@@ -98,31 +98,28 @@
   .type-display,
   .hero-headline {
     font-family: var(--font-display);
-    font-weight: 500;
-    font-variation-settings: "SOFT" 0, "WONK" 0;
-    font-size: clamp(2.5rem, 5.2vw, 4.25rem);
-    line-height: 1.06;
+    font-weight: 600;
+    font-size: clamp(1.75rem, 3.0vw, 2.5rem);
+    line-height: 1.12;
     letter-spacing: -0.03em;
     color: var(--text-primary);
-    text-wrap: balance;
   }
 
   .type-h1 {
     font-family: var(--font-sans);
     font-weight: 600;
-    font-size: 1.625rem;
-    line-height: 1.22;
-    letter-spacing: -0.022em;
+    font-size: 1.5rem;
+    line-height: 1.2;
+    letter-spacing: -0.025em;
     color: var(--text-primary);
   }
 
   .type-h2,
   .section-headline {
     font-family: var(--font-display);
-    font-weight: 500;
-    font-variation-settings: "SOFT" 0, "WONK" 0;
-    font-size: clamp(1.75rem, 3vw, 2.5rem);
-    line-height: 1.12;
+    font-weight: 600;
+    font-size: clamp(1.5rem, 2.4vw, 2rem);
+    line-height: 1.15;
     letter-spacing: -0.025em;
     color: var(--text-primary);
     text-wrap: balance;

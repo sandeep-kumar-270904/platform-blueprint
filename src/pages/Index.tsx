@@ -141,82 +141,85 @@ const Index = () => {
 
   const handleWatchDemo = () => {
     setIsDemoPlaying(true);
-    showcaseRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    showcaseRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   };
 
   return (
-    <div id="main-content" className="min-h-screen flex flex-col bg-background text-foreground">
+    <div
+      id="main-content"
+      className="min-h-screen flex flex-col bg-gradient-to-b from-[#F4FAFF] via-[#DCEEFF] via-25% via-[#EAF4FF] via-60% to-[#D6EAFE] dark:from-[#061126] dark:via-[#0B2046] dark:via-30% dark:to-[#07142C] text-[#0A1628] dark:text-[#F8FAFC]"
+    >
       <Header />
 
-      {/* Luminous Sky-Azure Hero + Embedded Demo Video Showcase (PayConnect Palette + Canopy Focus) */}
-      <section className="relative overflow-hidden border-b border-[#BBD9F8]/70 dark:border-[#1B3A70] bg-gradient-to-b from-[#F4FAFF] via-[#DCEEFF] via-45% to-[#7CB9F6] dark:from-[#061126] dark:via-[#0B2046] dark:via-50% dark:to-[#133873]">
+      {/* Luminous Sky-Azure Hero + Embedded Demo Video Showcase (Compact Top Spacing so Video Sits High) */}
+      <section className="relative overflow-hidden border-b border-[#BBD9F8]/60 dark:border-[#1B3A70]">
         {/* Ambient Radial Sky Blooms (subtle depth instead of plain flat blue) */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 h-[540px] w-[920px] rounded-full bg-[radial-gradient(circle,rgba(255,255,255,0.92)_0%,rgba(220,238,255,0.35)_55%,transparent_75%)] dark:bg-[radial-gradient(circle,rgba(56,189,248,0.16)_0%,rgba(37,99,235,0.08)_50%,transparent_75%)] blur-2xl"
+          className="pointer-events-none absolute -top-28 left-1/2 -translate-x-1/2 h-[480px] w-[900px] rounded-full bg-[radial-gradient(circle,rgba(255,255,255,0.92)_0%,rgba(220,238,255,0.35)_55%,transparent_75%)] dark:bg-[radial-gradient(circle,rgba(56,189,248,0.16)_0%,rgba(37,99,235,0.08)_50%,transparent_75%)] blur-2xl"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -bottom-24 right-[-10%] h-[420px] w-[640px] rounded-full bg-[radial-gradient(circle,rgba(147,197,253,0.45)_0%,transparent_70%)] dark:bg-[radial-gradient(circle,rgba(96,165,250,0.20)_0%,transparent_70%)] blur-3xl"
+          className="pointer-events-none absolute -bottom-24 right-[-10%] h-[400px] w-[620px] rounded-full bg-[radial-gradient(circle,rgba(147,197,253,0.45)_0%,transparent_70%)] dark:bg-[radial-gradient(circle,rgba(96,165,250,0.20)_0%,transparent_70%)] blur-3xl"
         />
 
-        <div className="container relative z-10 max-w-5xl mx-auto px-4 pt-16 pb-16 sm:pt-22 sm:pb-20 md:pt-24 md:pb-24 text-center">
+        <div className="container relative z-10 max-w-5xl mx-auto px-4 pt-8 pb-12 sm:pt-11 sm:pb-14 md:pt-12 md:pb-16 text-center">
           <motion.div
-            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 14 }}
+            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-            className="space-y-5"
+            className="space-y-3.5"
           >
             <div className="inline-flex items-center gap-2 rounded-full px-3.5 py-1 bg-white/80 dark:bg-[#0D234A]/85 backdrop-blur-md border border-[#C6E1FA] dark:border-[#244A88] shadow-xs text-xs font-medium text-[#0F3570] dark:text-[#93C5FD]">
               <Sparkles className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#60A5FA]" aria-hidden="true" />
               <span>Welcome to StudentHub</span>
             </div>
 
-            <DisplayHeading className="mx-auto max-w-3xl text-[#0A1628] dark:text-white tracking-tight">
+            <DisplayHeading className="mx-auto max-w-5xl lg:whitespace-nowrap text-[26px] sm:text-[34px] lg:text-[40px] xl:text-[44px] font-sans font-semibold tracking-[-0.03em] leading-[1.12] text-[#0A1628] dark:text-white">
               Everything you need for your student journey
             </DisplayHeading>
 
-            <p className="mx-auto max-w-xl text-base sm:text-lg text-[#3B5270] dark:text-[#B8D1EE] leading-relaxed font-normal">
+            <p className="mx-auto max-w-xl text-sm sm:text-base text-[#3B5270] dark:text-[#B8D1EE] leading-relaxed font-normal">
               Access peer study notes, track campus hackathons, prepare for placements, and connect with mentors and study groups in one unified workspace.
             </p>
 
             {/* Canopy-Inspired High-Contrast Demo CTA + Get Started */}
-            <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+            <div className="pt-1 flex flex-wrap items-center justify-center gap-3">
               <Button
                 type="button"
                 size="lg"
                 onClick={handleWatchDemo}
-                className="rounded-full px-7 h-11 text-sm font-medium bg-[#FF4438] hover:bg-[#E6362A] text-white shadow-[0_12px_30px_-8px_rgba(255,68,56,0.55)] transition-all hover:-translate-y-0.5"
+                className="rounded-full px-6 h-10 text-[13.5px] font-medium bg-[#FF4438] hover:bg-[#E6362A] text-white shadow-[0_10px_26px_-8px_rgba(255,68,56,0.55)] transition-all hover:-translate-y-0.5"
               >
-                <Play className="mr-2 h-4 w-4 fill-current" aria-hidden="true" />
+                <Play className="mr-2 h-3.5 w-3.5 fill-current" aria-hidden="true" />
                 {isDemoPlaying ? "Playing Demo" : "Watch Demo"}
               </Button>
 
               <Button
                 size="lg"
                 asChild
-                className="rounded-full px-7 h-11 text-sm font-medium bg-[#0B162B] hover:bg-[#17284A] text-white dark:bg-white dark:text-[#0B162B] dark:hover:bg-slate-100 shadow-sm transition-all"
+                className="rounded-full px-6 h-10 text-[13.5px] font-medium bg-[#0B162B] hover:bg-[#17284A] text-white dark:bg-white dark:text-[#0B162B] dark:hover:bg-slate-100 shadow-sm transition-all"
               >
                 <Link to={primaryHref}>
                   {primaryLabel}
-                  <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" />
+                  <ArrowRight className="ml-2 h-3.5 w-3.5" aria-hidden="true" />
                 </Link>
               </Button>
             </div>
           </motion.div>
 
-          {/* Elevated Rounded Showcase Stage (PayConnect Cobalt-on-Sky Aesthetic + Live Demo Video) */}
+          {/* Elevated Rounded Showcase Stage (Positioned High in Viewport + Live Demo Video) */}
           <motion.div
             ref={showcaseRef}
-            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 20 }}
+            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.55, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
-            className="mt-10 sm:mt-14 mx-auto max-w-4xl"
+            transition={{ duration: 0.5, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
+            className="mt-6 sm:mt-8 mx-auto max-w-4xl"
           >
-            <div className="rounded-[26px] p-2 sm:p-3 bg-white/60 dark:bg-[#0D2144]/75 backdrop-blur-xl border border-white/85 dark:border-[#294D8B]/80 shadow-[0_32px_90px_-20px_rgba(13,38,84,0.38)] dark:shadow-[0_32px_90px_-18px_rgba(0,0,0,0.75)]">
-              <div className="rounded-[20px] overflow-hidden bg-white dark:bg-[#081732] border border-[#CFE5FC] dark:border-[#1E3D75]">
+            <div className="rounded-[24px] p-2 sm:p-2.5 bg-white/65 dark:bg-[#0D2144]/75 backdrop-blur-xl border border-white/85 dark:border-[#294D8B]/80 shadow-[0_28px_80px_-20px_rgba(13,38,84,0.34)] dark:shadow-[0_28px_80px_-18px_rgba(0,0,0,0.75)]">
+              <div className="rounded-[18px] overflow-hidden bg-white dark:bg-[#081732] border border-[#CFE5FC] dark:border-[#1E3D75]">
                 {/* Crisp App Window Bar */}
-                <div className="flex items-center justify-between px-4 py-2.5 bg-[#F4F9FF] dark:bg-[#0B1D3D] border-b border-[#DCEBFC] dark:border-[#1B376B]">
+                <div className="flex items-center justify-between px-4 py-2 bg-[#F4F9FF] dark:bg-[#0B1D3D] border-b border-[#DCEBFC] dark:border-[#1B376B]">
                   <div className="flex items-center gap-2">
                     <span className="h-2.5 w-2.5 rounded-full bg-[#FF5F56]" />
                     <span className="h-2.5 w-2.5 rounded-full bg-[#FFBD2E]" />
@@ -252,7 +255,7 @@ const Index = () => {
                 {/* Stage Content: Interactive Cobalt Showcase Preview OR Live Embedded Drive Video */}
                 <div
                   className={`relative w-full bg-[#0A1F47] ${
-                    isDemoPlaying ? "aspect-video" : "min-h-[310px] sm:min-h-0 sm:aspect-video"
+                    isDemoPlaying ? "aspect-video" : "min-h-[300px] sm:min-h-0 sm:aspect-video"
                   }`}
                 >
                   <AnimatePresence mode="wait">
@@ -280,7 +283,7 @@ const Index = () => {
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
                         transition={{ duration: shouldReduceMotion ? 0.05 : 0.3 }}
-                        className="absolute inset-0 p-4 sm:p-6 md:p-8 flex flex-col justify-between text-left bg-gradient-to-br from-[#F7FBFF] via-[#E9F3FE] to-[#D4E9FC] dark:from-[#0A1935] dark:via-[#0D234A] dark:to-[#123167]"
+                        className="absolute inset-0 p-4 sm:p-6 md:p-7 flex flex-col justify-between text-left bg-gradient-to-br from-[#F7FBFF] via-[#E9F3FE] to-[#D4E9FC] dark:from-[#0A1935] dark:via-[#0D234A] dark:to-[#123167]"
                       >
                         {/* Top Showcase Strip */}
                         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl px-3.5 py-2 bg-white/85 dark:bg-[#08152E]/85 border border-[#CFE4FB] dark:border-[#22447E] shadow-xs">
@@ -304,7 +307,7 @@ const Index = () => {
                                 <p className="text-[11px] uppercase tracking-wider text-[#93C5FD] font-semibold">
                                   Platform Walkthrough
                                 </p>
-                                <h2 className="mt-1 font-display text-xl sm:text-2xl font-medium tracking-tight text-white">
+                                <h2 className="mt-1 font-sans text-xl sm:text-2xl font-semibold tracking-tight text-white">
                                   See StudentHub in action
                                 </h2>
                               </div>
@@ -384,14 +387,14 @@ const Index = () => {
         </div>
       </section>
 
-      {/* Core Modules Grid */}
-      <section className="py-20 md:py-24 bg-background">
+      {/* Core Modules Grid — Seamless Sky-Azure Palette */}
+      <section className="py-16 md:py-20 bg-transparent">
         <div className="container max-w-6xl mx-auto px-4">
-          <div className="max-w-2xl mb-12 space-y-3">
-            <SectionHeading as="h2">
+          <div className="max-w-2xl mb-10 space-y-2.5">
+            <SectionHeading as="h2" className="font-sans font-semibold tracking-[-0.025em] text-[#0A1628] dark:text-white">
               One coherent workspace across campus life
             </SectionHeading>
-            <p className="text-base text-muted-foreground leading-relaxed">
+            <p className="text-sm sm:text-base text-[#3B5270] dark:text-[#B8D1EE] leading-relaxed">
               Navigate directly between academics, interview prep, mentorship, events, and student services without juggling disconnected tools.
             </p>
           </div>
@@ -401,25 +404,25 @@ const Index = () => {
               <Link
                 key={mod.id}
                 to={mod.href}
-                className="group block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                className="group block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
               >
                 <Card
                   variant="interactive"
-                  className="h-full border-border bg-surface transition-all duration-200 group-hover:border-primary/40"
+                  className="h-full rounded-2xl border border-[#C6E0FA]/90 dark:border-[#1E3D75] bg-white/80 dark:bg-[#0B1E42]/80 backdrop-blur-md shadow-[0_8px_28px_-14px_rgba(15,53,112,0.16)] transition-all duration-200 group-hover:border-[#3B82F6] dark:group-hover:border-[#60A5FA] group-hover:bg-white/95 dark:group-hover:bg-[#0F2654]/90"
                 >
                   <CardContent className="p-6 flex flex-col h-full gap-4">
-                    <div className="h-10 w-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0 transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+                    <div className="h-10 w-10 rounded-xl bg-[#E1F0FE] dark:bg-[#143366] text-[#1D4ED8] dark:text-[#60A5FA] flex items-center justify-center shrink-0 transition-colors group-hover:bg-[#0F2F6B] group-hover:text-white dark:group-hover:bg-[#3B82F6]">
                       <mod.icon className="h-5 w-5" aria-hidden="true" />
                     </div>
                     <div className="space-y-1.5 flex-1">
-                      <h3 className="text-base font-semibold tracking-tight text-foreground">
+                      <h3 className="text-[15px] font-semibold tracking-[-0.015em] text-[#0A1628] dark:text-white">
                         {mod.title}
                       </h3>
-                      <p className="text-sm text-muted-foreground leading-relaxed">
+                      <p className="text-sm text-[#425A78] dark:text-[#AFC8E8] leading-relaxed">
                         {mod.description}
                       </p>
                     </div>
-                    <div className="pt-2 flex items-center text-xs font-medium text-primary">
+                    <div className="pt-2 flex items-center text-xs font-semibold text-[#1D4ED8] dark:text-[#60A5FA]">
                       <span>Open module</span>
                       <ArrowRight
                         className="ml-1.5 h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
@@ -434,12 +437,14 @@ const Index = () => {
         </div>
       </section>
 
-      {/* Calm 3-Step Workflow */}
-      <section className="py-20 md:py-24 bg-surface-muted/40 border-y border-border">
+      {/* Calm 3-Step Workflow — Cohesive Frosted Sky Band */}
+      <section className="py-16 md:py-20 bg-white/45 dark:bg-[#081734]/65 backdrop-blur-sm border-y border-[#BBD9F8]/70 dark:border-[#1B3A70]">
         <div className="container max-w-6xl mx-auto px-4">
-          <div className="max-w-2xl mb-12 space-y-3">
-            <SectionHeading as="h2">How StudentHub works</SectionHeading>
-            <p className="text-base text-muted-foreground leading-relaxed">
+          <div className="max-w-2xl mb-10 space-y-2.5">
+            <SectionHeading as="h2" className="font-sans font-semibold tracking-[-0.025em] text-[#0A1628] dark:text-white">
+              How StudentHub works
+            </SectionHeading>
+            <p className="text-sm sm:text-base text-[#3B5270] dark:text-[#B8D1EE] leading-relaxed">
               Structured around daily academic momentum rather than cluttered dashboards.
             </p>
           </div>
@@ -448,15 +453,15 @@ const Index = () => {
             {WORKFLOW_STEPS.map((item) => (
               <div
                 key={item.step}
-                className="rounded-xl border border-border bg-surface p-6 space-y-3"
+                className="rounded-2xl border border-[#C6E0FA] dark:border-[#1E3D75] bg-white/85 dark:bg-[#0B1E42]/85 backdrop-blur-md p-6 space-y-3 shadow-xs"
               >
-                <span className="inline-block font-mono text-xs font-medium text-primary">
+                <span className="inline-block font-mono text-xs font-semibold text-[#1D4ED8] dark:text-[#60A5FA]">
                   {item.step}
                 </span>
-                <h3 className="text-lg font-semibold tracking-tight text-foreground">
+                <h3 className="text-base font-semibold tracking-[-0.015em] text-[#0A1628] dark:text-white">
                   {item.title}
                 </h3>
-                <p className="text-sm text-muted-foreground leading-relaxed">
+                <p className="text-sm text-[#425A78] dark:text-[#AFC8E8] leading-relaxed">
                   {item.description}
                 </p>
               </div>
@@ -465,56 +470,60 @@ const Index = () => {
         </div>
       </section>
 
-      {/* FAQ */}
-      <section className="py-20 md:py-24 bg-background">
+      {/* FAQ — Cohesive Sky Surface */}
+      <section className="py-16 md:py-20 bg-transparent">
         <div className="container max-w-2xl mx-auto px-4">
-          <div className="text-center mb-10 space-y-2">
-            <SectionHeading as="h2">Frequently asked questions</SectionHeading>
-            <p className="text-sm sm:text-base text-muted-foreground">
+          <div className="text-center mb-8 space-y-2">
+            <SectionHeading as="h2" className="font-sans font-semibold tracking-[-0.025em] text-[#0A1628] dark:text-white">
+              Frequently asked questions
+            </SectionHeading>
+            <p className="text-sm sm:text-base text-[#3B5270] dark:text-[#B8D1EE]">
               Key details about access, accounts, and workspace modules.
             </p>
           </div>
 
-          <Accordion type="single" collapsible className="w-full">
-            <AccordionItem value="item-1">
-              <AccordionTrigger className="text-left text-base font-medium">
-                Is StudentHub free for students?
-              </AccordionTrigger>
-              <AccordionContent className="text-sm text-muted-foreground leading-relaxed">
-                Yes. Core student features including Notes Hub, Study Groups, Events, Quiz Hub, Resume Builder, and Placement Prep are free to use.
-              </AccordionContent>
-            </AccordionItem>
-            <AccordionItem value="item-2">
-              <AccordionTrigger className="text-left text-base font-medium">
-                Do I need a university email to start?
-              </AccordionTrigger>
-              <AccordionContent className="text-sm text-muted-foreground leading-relaxed">
-                You can browse public events and resources right away and register with any valid email address. Institutional verification unlocks campus-specific community trust badges.
-              </AccordionContent>
-            </AccordionItem>
-            <AccordionItem value="item-3">
-              <AccordionTrigger className="text-left text-base font-medium">
-                What can I manage from the Command Center?
-              </AccordionTrigger>
-              <AccordionContent className="text-sm text-muted-foreground leading-relaxed">
-                Once signed in, your dashboard aggregates recent modules, registered events, scheduled virtual classrooms, mentor bookings, placement readiness, and real-time notifications in one view.
-              </AccordionContent>
-            </AccordionItem>
-          </Accordion>
+          <div className="rounded-2xl bg-white/80 dark:bg-[#0B1E42]/80 backdrop-blur-md border border-[#C6E0FA] dark:border-[#1E3D75] px-6 py-2 shadow-xs">
+            <Accordion type="single" collapsible className="w-full">
+              <AccordionItem value="item-1">
+                <AccordionTrigger className="text-left text-[15px] font-medium text-[#0A1628] dark:text-white">
+                  Is StudentHub free for students?
+                </AccordionTrigger>
+                <AccordionContent className="text-sm text-[#425A78] dark:text-[#AFC8E8] leading-relaxed">
+                  Yes. Core student features including Notes Hub, Study Groups, Events, Quiz Hub, Resume Builder, and Placement Prep are free to use.
+                </AccordionContent>
+              </AccordionItem>
+              <AccordionItem value="item-2">
+                <AccordionTrigger className="text-left text-[15px] font-medium text-[#0A1628] dark:text-white">
+                  Do I need a university email to start?
+                </AccordionTrigger>
+                <AccordionContent className="text-sm text-[#425A78] dark:text-[#AFC8E8] leading-relaxed">
+                  You can browse public events and resources right away and register with any valid email address. Institutional verification unlocks campus-specific community trust badges.
+                </AccordionContent>
+              </AccordionItem>
+              <AccordionItem value="item-3" className="border-b-0">
+                <AccordionTrigger className="text-left text-[15px] font-medium text-[#0A1628] dark:text-white">
+                  What can I manage from the Command Center?
+                </AccordionTrigger>
+                <AccordionContent className="text-sm text-[#425A78] dark:text-[#AFC8E8] leading-relaxed">
+                  Once signed in, your dashboard aggregates recent modules, registered events, scheduled virtual classrooms, mentor bookings, placement readiness, and real-time notifications in one view.
+                </AccordionContent>
+              </AccordionItem>
+            </Accordion>
+          </div>
         </div>
       </section>
 
-      {/* Focused Bottom CTA Band */}
-      <section className="py-20 bg-[#0B0F17] text-white border-t border-border">
+      {/* Focused Bottom CTA Band — Deep PayConnect Cobalt */}
+      <section className="py-16 md:py-20 bg-gradient-to-br from-[#0F2F6B] via-[#0B224B] to-[#08193D] text-white border-t border-[#214685]">
         <div className="container max-w-5xl mx-auto px-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-8">
           <div className="space-y-3 max-w-xl">
-            <h2 className="font-display font-medium text-3xl sm:text-4xl tracking-tight leading-tight text-white">
+            <h2 className="font-sans font-semibold text-2xl sm:text-3xl tracking-[-0.025em] leading-tight text-white">
               Ready to organize your academic and career workflow?
             </h2>
-            <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
+            <p className="text-sm sm:text-base text-[#BFDBFE] leading-relaxed">
               Create your account to access collaborative study rooms, interview prep tools, mentors, and campus events.
             </p>
-            <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-slate-400">
+            <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-[#93C5FD]">
               <span className="inline-flex items-center gap-1.5">
                 <Lock className="h-3.5 w-3.5" aria-hidden="true" />
                 Protected student accounts
@@ -530,7 +539,7 @@ const Index = () => {
           <Button
             size="lg"
             asChild
-            className="rounded-full px-7 h-11 bg-white text-slate-950 hover:bg-slate-200 font-medium shrink-0"
+            className="rounded-full px-7 h-11 bg-white text-[#0A1628] hover:bg-[#E8F2FF] font-medium shrink-0"
           >
             <Link to={primaryHref}>
               {user ? "Go to Command Center" : "Create Account"}
@@ -540,66 +549,66 @@ const Index = () => {
         </div>
       </section>
 
-      {/* Clean Honest Footer */}
-      <footer className="border-t border-border bg-surface py-14">
+      {/* Clean Honest Footer — Integrated Sky / Navy Surface */}
+      <footer className="border-t border-[#BBD9F8]/70 dark:border-[#1B3A70] bg-[#EAF4FF]/85 dark:bg-[#061126] py-14">
         <div className="container max-w-6xl mx-auto px-4">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-10">
             <div className="col-span-2 md:col-span-1 space-y-3">
               <div className="flex items-center gap-2">
-                <div className="h-8 w-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
+                <div className="h-8 w-8 rounded-lg bg-[#E1F0FE] dark:bg-[#143366] text-[#1D4ED8] dark:text-[#60A5FA] flex items-center justify-center">
                   <GraduationCap className="h-4 w-4" aria-hidden="true" />
                 </div>
-                <span className="font-display font-medium text-lg tracking-tight text-foreground">
+                <span className="font-sans font-semibold text-base tracking-[-0.02em] text-[#0A1628] dark:text-white">
                   StudentHub
                 </span>
               </div>
-              <p className="text-xs text-muted-foreground leading-relaxed max-w-xs">
+              <p className="text-xs text-[#425A78] dark:text-[#9FC2EA] leading-relaxed max-w-xs">
                 Unified student workspace for collaborative learning, placement preparation, mentorship, and campus life.
               </p>
             </div>
 
             <div>
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-4">
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-[#3B5270] dark:text-[#93C5FD] mb-4">
                 Learning
               </h4>
-              <ul className="space-y-2.5 text-sm text-muted-foreground">
-                <li><Link to="/classrooms" className="hover:text-foreground transition-colors">Virtual Classrooms</Link></li>
-                <li><Link to="/study-groups" className="hover:text-foreground transition-colors">Study Groups</Link></li>
-                <li><Link to="/notes" className="hover:text-foreground transition-colors">Notes Hub</Link></li>
-                <li><Link to="/learning-resources" className="hover:text-foreground transition-colors">Resources & Paths</Link></li>
+              <ul className="space-y-2.5 text-sm text-[#425A78] dark:text-[#B8D1EE]">
+                <li><Link to="/classrooms" className="hover:text-[#0A1628] dark:hover:text-white transition-colors">Virtual Classrooms</Link></li>
+                <li><Link to="/study-groups" className="hover:text-[#0A1628] dark:hover:text-white transition-colors">Study Groups</Link></li>
+                <li><Link to="/notes" className="hover:text-[#0A1628] dark:hover:text-white transition-colors">Notes Hub</Link></li>
+                <li><Link to="/learning-resources" className="hover:text-[#0A1628] dark:hover:text-white transition-colors">Resources & Paths</Link></li>
               </ul>
             </div>
 
             <div>
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-4">
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-[#3B5270] dark:text-[#93C5FD] mb-4">
                 Career & Growth
               </h4>
-              <ul className="space-y-2.5 text-sm text-muted-foreground">
-                <li><Link to="/placement" className="hover:text-foreground transition-colors">Placement Hub</Link></li>
-                <li><Link to="/resume-builder" className="hover:text-foreground transition-colors">Resume Builder</Link></li>
-                <li><Link to="/events" className="hover:text-foreground transition-colors">Events & Hackathons</Link></li>
-                <li><Link to="/mentors" className="hover:text-foreground transition-colors">Mentors</Link></li>
+              <ul className="space-y-2.5 text-sm text-[#425A78] dark:text-[#B8D1EE]">
+                <li><Link to="/placement" className="hover:text-[#0A1628] dark:hover:text-white transition-colors">Placement Hub</Link></li>
+                <li><Link to="/resume-builder" className="hover:text-[#0A1628] dark:hover:text-white transition-colors">Resume Builder</Link></li>
+                <li><Link to="/events" className="hover:text-[#0A1628] dark:hover:text-white transition-colors">Events & Hackathons</Link></li>
+                <li><Link to="/mentors" className="hover:text-[#0A1628] dark:hover:text-white transition-colors">Mentors</Link></li>
               </ul>
             </div>
 
             <div>
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-4">
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-[#3B5270] dark:text-[#93C5FD] mb-4">
                 Services & Legal
               </h4>
-              <ul className="space-y-2.5 text-sm text-muted-foreground">
-                <li><Link to="/college-insights" className="hover:text-foreground transition-colors">College Insights</Link></li>
-                <li><Link to="/hostels" className="hover:text-foreground transition-colors">Hostels & Housing</Link></li>
-                <li><Link to="/privacy" className="hover:text-foreground transition-colors">Privacy Policy</Link></li>
-                <li><Link to="/terms" className="hover:text-foreground transition-colors">Terms of Service</Link></li>
+              <ul className="space-y-2.5 text-sm text-[#425A78] dark:text-[#B8D1EE]">
+                <li><Link to="/college-insights" className="hover:text-[#0A1628] dark:hover:text-white transition-colors">College Insights</Link></li>
+                <li><Link to="/hostels" className="hover:text-[#0A1628] dark:hover:text-white transition-colors">Hostels & Housing</Link></li>
+                <li><Link to="/privacy" className="hover:text-[#0A1628] dark:hover:text-white transition-colors">Privacy Policy</Link></li>
+                <li><Link to="/terms" className="hover:text-[#0A1628] dark:hover:text-white transition-colors">Terms of Service</Link></li>
               </ul>
             </div>
           </div>
 
-          <div className="mt-12 pt-6 border-t border-border flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-muted-foreground">
+          <div className="mt-12 pt-6 border-t border-[#C6E0FA]/70 dark:border-[#1B3A70] flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#425A78] dark:text-[#9FC2EA]">
             <p>© 2026 StudentHub. All rights reserved.</p>
             <div className="flex items-center gap-5">
-              <Link to="/privacy" className="hover:text-foreground transition-colors">Privacy</Link>
-              <Link to="/terms" className="hover:text-foreground transition-colors">Terms</Link>
+              <Link to="/privacy" className="hover:text-[#0A1628] dark:hover:text-white transition-colors">Privacy</Link>
+              <Link to="/terms" className="hover:text-[#0A1628] dark:hover:text-white transition-colors">Terms</Link>
             </div>
           </div>
         </div>

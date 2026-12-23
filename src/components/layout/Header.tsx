@@ -187,6 +187,8 @@ export const Header = () => {
       <header
         className={cn(
           "navbar transition-all duration-200",
+          location.pathname === "/" &&
+            "bg-[#F4FAFF]/80 dark:bg-[#061126]/80 backdrop-blur-md border-b border-[#C6E0FA]/60 dark:border-[#1B3A70]",
           isScrolled ? "py-0 shadow-sm" : "py-1"
         )}
       >
@@ -200,7 +202,7 @@ export const Header = () => {
               <div className="flex items-center justify-center h-8 w-8 rounded-lg bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
                 <GraduationCap className="h-5 w-5" aria-hidden="true" />
               </div>
-              <span className="font-display font-medium text-xl tracking-tight hidden sm:block text-foreground">
+              <span className="font-sans font-semibold text-lg tracking-[-0.02em] hidden sm:block text-foreground">
                 Student<span className="text-primary">Hub</span>
               </span>
             </Link>
@@ -238,7 +240,7 @@ export const Header = () => {
                     <NavigationMenuItem>
                       <NavigationMenuTrigger
                         className={cn(
-                          "text-sm font-medium h-9 bg-transparent px-2 transition-colors",
+                          "text-[13.5px] font-medium tracking-[-0.01em] h-9 bg-transparent px-2 transition-colors",
                           isActiveGroup
                             ? "text-primary font-semibold"
                             : "text-muted-foreground hover:text-foreground"

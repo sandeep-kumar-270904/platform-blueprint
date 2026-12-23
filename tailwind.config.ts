@@ -20,8 +20,8 @@ export default {
       fontFamily: {
         sans: ["var(--font-sans)", "Inter", "sans-serif"],
         inter: ["var(--font-sans)", "Inter", "sans-serif"],
-        display: ["var(--font-display)", "Fraunces", "serif"],
-        fraunces: ["var(--font-display)", "Fraunces", "serif"],
+        display: ["var(--font-display)", "Inter", "sans-serif"],
+        fraunces: ["Fraunces", "Georgia", "serif"],
         mono: ["var(--font-mono)", "monospace"],
       },
       colors: {
