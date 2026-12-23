@@ -304,12 +304,20 @@ const Auth = () => {
         </IconButton>
       </div>
 
-      {/* Anchored Bottom-Center Under "Welcome to StudentHub" -> Unfolds Smoothly In Place */}
+      {isPanelOpen && (
+        <div
+          onClick={closePanel}
+          aria-hidden="true"
+          className="fixed inset-0 z-10 bg-[#1F1814]/15 dark:bg-black/45 backdrop-blur-[3px]"
+        />
+      )}
+
+      {/* Pill sits under "Welcome to StudentHub"; Form unfolds smoothly at Dead Center (left-to-right & top-to-bottom) */}
       <main
-        className={`relative z-20 w-full px-4 sm:px-6 pt-2 pb-10 lg:p-0 flex flex-col items-center lg:fixed lg:w-auto ${
+        className={`z-20 w-full flex flex-col items-center justify-center ${
           isPanelOpen
-            ? "lg:bottom-8 lg:left-[62%] lg:-translate-x-1/2"
-            : "lg:bottom-8 lg:left-[62%] lg:-translate-x-1/2"
+            ? "fixed inset-0 p-4 sm:p-6 overflow-y-auto pointer-events-none"
+            : "relative px-4 sm:px-6 pt-2 pb-10 lg:p-0 lg:fixed lg:w-auto lg:bottom-8 lg:left-[62%] lg:-translate-x-1/2"
         }`}
       >
         {!isPanelOpen && (
@@ -330,7 +338,7 @@ const Auth = () => {
               ? { duration: 0.05 }
               : { layout: { duration: 0.58, ease: [0.16, 1, 0.3, 1] } }
           }
-          className={`bg-[#FFFDF9]/95 dark:bg-[#181310]/95 backdrop-blur-2xl border border-[#EEDCC8]/90 dark:border-[#3A2B22]/90 shadow-[0_24px_60px_-16px_rgba(124,45,18,0.25)] dark:shadow-[0_24px_60px_-14px_rgba(0,0,0,0.85)] transition-[box-shadow,padding,border-radius] duration-500 ${
+          className={`pointer-events-auto my-auto bg-[#FFFDF9]/95 dark:bg-[#181310]/95 backdrop-blur-2xl border border-[#EEDCC8]/90 dark:border-[#3A2B22]/90 shadow-[0_24px_60px_-16px_rgba(124,45,18,0.25)] dark:shadow-[0_24px_60px_-14px_rgba(0,0,0,0.85)] transition-[box-shadow,padding,border-radius] duration-500 ${
             isPanelOpen
               ? "w-full max-w-[420px] rounded-[28px] p-6 sm:p-7"
               : "w-fit rounded-full p-1"
