@@ -200,7 +200,7 @@ export const Header = () => {
               <div className="flex items-center justify-center h-8 w-8 rounded-lg bg-primary/10 text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
                 <GraduationCap className="h-5 w-5" aria-hidden="true" />
               </div>
-              <span className="text-xl font-bold tracking-tight hidden sm:block">
+              <span className="font-display font-medium text-xl tracking-tight hidden sm:block text-foreground">
                 Student<span className="text-primary">Hub</span>
               </span>
             </Link>
@@ -422,10 +422,10 @@ export const Header = () => {
               </div>
             ) : (
               <div className="hidden sm:flex items-center gap-2 pl-2 border-l border-border">
-                <Button variant="ghost" size="sm" asChild className="whitespace-nowrap">
+                <Button variant="ghost" size="sm" asChild className="whitespace-nowrap rounded-full px-3.5">
                   <Link to="/auth">Sign In</Link>
                 </Button>
-                <Button size="sm" asChild className="whitespace-nowrap">
+                <Button size="sm" asChild className="whitespace-nowrap rounded-full px-4">
                   <Link to="/auth?mode=signup">Get Started</Link>
                 </Button>
               </div>
