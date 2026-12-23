@@ -257,7 +257,7 @@ const Auth = () => {
     : "Access your classes, notes, events, and career workspace in one calm place.";
 
   return (
-    <div className="relative min-h-screen w-full overflow-x-hidden flex flex-col lg:flex-row lg:items-center lg:justify-end bg-[#FBF0E2] dark:bg-[#130E0A] text-[#1F1814] dark:text-[#FAF4EC]">
+    <div className="relative min-h-screen w-full overflow-x-hidden flex flex-col lg:items-end lg:justify-start bg-[#FBF0E2] dark:bg-[#130E0A] text-[#1F1814] dark:text-[#FAF4EC]">
       {/* Desktop Full-Bleed Background Illustration (top to bottom, left to right, zero seam/divider) */}
       <div
         aria-hidden="true"
@@ -306,156 +306,127 @@ const Auth = () => {
         </IconButton>
       </div>
 
-      {/* Default Clean Hero Launcher with Modern Rounded Action Buttons */}
-      <AnimatePresence>
+      {/* Anchored In-Place Surface: Rounded Pill Buttons -> Slow Top-to-Down Form Unfold */}
+      <main className="relative z-20 w-full lg:w-[440px] xl:w-[460px] lg:mr-10 xl:mr-20 px-4 sm:px-6 pt-2 pb-12 lg:pt-16 xl:pt-20 lg:pb-10 flex flex-col items-center lg:items-end">
         {!isPanelOpen && (
-          <motion.div
-            key="auth-launcher"
-            initial={
-              shouldReduceMotion
-                ? { opacity: 1 }
-                : { opacity: 0, y: 18, scale: 0.96 }
-            }
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={
-              shouldReduceMotion
-                ? { opacity: 0 }
-                : { opacity: 0, y: 12, scale: 0.96 }
-            }
-            transition={
-              shouldReduceMotion
-                ? { duration: 0.05 }
-                : { type: "spring", stiffness: 360, damping: 28 }
-            }
-            className="relative lg:fixed lg:bottom-8 lg:left-1/2 lg:-translate-x-1/2 z-20 w-full lg:w-auto px-5 sm:px-8 pt-3 pb-10 lg:p-0 flex flex-col items-center justify-center"
-          >
-            <div className="lg:hidden text-center mb-5 max-w-xs">
-              <h1 className="font-display font-medium text-2xl tracking-tight text-[#1F1814] dark:text-[#FAF4EC]">
-                Welcome to StudentHub
-              </h1>
-              <p className="mt-1.5 text-sm text-[#6E5A4C] dark:text-[#BFA999]">
-                Learn, connect, and grow in your calm campus workspace.
-              </p>
-            </div>
-
-            <div className="w-full max-w-[340px] lg:w-auto lg:max-w-none rounded-[26px] p-2 bg-[#FFFDF9]/85 dark:bg-[#1B1410]/85 backdrop-blur-xl border border-[#FFFDF9]/90 dark:border-[#3A2B22]/90 shadow-[0_22px_50px_-14px_rgba(124,45,18,0.28)] dark:shadow-[0_22px_50px_-12px_rgba(0,0,0,0.8)] grid grid-cols-2 lg:flex items-center gap-2">
-              <motion.button
-                type="button"
-                whileHover={shouldReduceMotion ? undefined : { y: -1, scale: 1.015 }}
-                whileTap={shouldReduceMotion ? undefined : { scale: 0.97 }}
-                transition={{ type: "spring", stiffness: 450, damping: 25 }}
-                onClick={() => openPanel("signin")}
-                className="inline-flex items-center justify-center gap-2 rounded-[20px] px-6 py-3 lg:px-7 lg:py-3 text-sm font-semibold bg-[#FAF3EB]/95 hover:bg-[#F2E2D0] text-[#1F1814] dark:bg-[#2A2019]/95 dark:hover:bg-[#38291F] dark:text-[#FAF4EC] border border-[#E7D6C4] dark:border-[#4A382B] shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
-              >
-                <LogIn className="h-4 w-4 text-[#EA580C] dark:text-[#FB923C]" aria-hidden="true" />
-                <span>Sign In</span>
-              </motion.button>
-
-              <motion.button
-                type="button"
-                whileHover={shouldReduceMotion ? undefined : { y: -1, scale: 1.015 }}
-                whileTap={shouldReduceMotion ? undefined : { scale: 0.97 }}
-                transition={{ type: "spring", stiffness: 450, damping: 25 }}
-                onClick={() => openPanel("signup")}
-                className="inline-flex items-center justify-center gap-2 rounded-[20px] px-6 py-3 lg:px-7 lg:py-3 text-sm font-semibold bg-[#EA580C] hover:bg-[#D44A07] dark:bg-[#F97316] dark:hover:bg-[#EA580C] text-white shadow-[0_10px_24px_-8px_rgba(234,88,12,0.65)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#EA580C]"
-              >
-                <UserPlus className="h-4 w-4" aria-hidden="true" />
-                <span>Sign Up</span>
-              </motion.button>
-            </div>
-          </motion.div>
+          <div className="lg:hidden text-center mb-4 max-w-xs">
+            <h1 className="font-display font-medium text-2xl tracking-tight text-[#1F1814] dark:text-[#FAF4EC]">
+              Welcome to StudentHub
+            </h1>
+            <p className="mt-1.5 text-sm text-[#6E5A4C] dark:text-[#BFA999]">
+              Learn, connect, and grow in your calm campus workspace.
+            </p>
+          </div>
         )}
-      </AnimatePresence>
 
-      {/* Seamless Motion Reveal Modal for Sign In / Sign Up */}
-      <AnimatePresence>
-        {isPanelOpen && (
-          <motion.div
-            key="auth-modal-layer"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: shouldReduceMotion ? 0.05 : 0.2, ease: "easeOut" }}
-            className="fixed inset-0 z-30 flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
-          >
-            <div
-              onClick={closePanel}
-              aria-hidden="true"
-              className="fixed inset-0 bg-[#1F1814]/30 dark:bg-black/65 backdrop-blur-[6px]"
-            />
+        <motion.div
+          layout={!shouldReduceMotion}
+          transition={
+            shouldReduceMotion
+              ? { duration: 0.05 }
+              : { layout: { duration: 0.65, ease: [0.16, 1, 0.3, 1] } }
+          }
+          className={`rounded-[28px] bg-[#FFFDF9]/95 dark:bg-[#1B1410]/95 backdrop-blur-2xl border border-[#EEDCC8]/90 dark:border-[#3A2B22]/90 shadow-[0_24px_60px_-16px_rgba(124,45,18,0.28)] dark:shadow-[0_24px_60px_-14px_rgba(0,0,0,0.85)] transition-[box-shadow,padding] duration-500 ${
+            isPanelOpen
+              ? "w-full max-w-[420px] p-6 sm:p-7"
+              : "w-full max-w-[310px] lg:w-auto lg:max-w-none p-2"
+          }`}
+        >
+          {/* Unified In-Place Top Bar: Sign In / Sign Up Rounded Buttons + Close when expanded */}
+          {!linkingState.required && (
+            <motion.div
+              layout="position"
+              className={`flex items-center gap-2 ${
+                isPanelOpen ? "justify-between" : "grid grid-cols-2 lg:flex justify-center"
+              }`}
+            >
+              {!isForgot ? (
+                <div
+                  role={isPanelOpen ? "tablist" : undefined}
+                  aria-label={isPanelOpen ? "Authentication mode" : undefined}
+                  className={
+                    isPanelOpen
+                      ? "inline-flex items-center rounded-full p-1 bg-[#F5E9DA]/90 dark:bg-[#271D16] border border-[#E7D6C4]/80 dark:border-[#3A2B22]"
+                      : "contents lg:inline-flex lg:items-center lg:gap-2"
+                  }
+                >
+                  {(["signin", "signup"] as const).map((tab) => {
+                    const selected = isPanelOpen && activeTab === tab;
+                    const label = tab === "signin" ? "Sign In" : "Sign Up";
 
-            <main className="relative z-10 my-auto w-full flex items-center justify-center pointer-events-none">
-              <motion.div
-                key="auth-dialog"
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="auth-dialog-title"
-                initial={
-                  shouldReduceMotion
-                    ? { opacity: 1 }
-                    : { opacity: 0, scale: 0.92, y: 24, filter: "blur(6px)" }
-                }
-                animate={{ opacity: 1, scale: 1, y: 0, filter: "blur(0px)" }}
-                exit={
-                  shouldReduceMotion
-                    ? { opacity: 0 }
-                    : { opacity: 0, scale: 0.94, y: 16, filter: "blur(4px)" }
-                }
-                transition={
-                  shouldReduceMotion
-                    ? { duration: 0.05 }
-                    : { type: "spring", stiffness: 360, damping: 28, mass: 0.85 }
-                }
-                className="pointer-events-auto w-full max-w-[430px] rounded-[28px] bg-[#FFFDF9]/95 dark:bg-[#1B1410]/95 backdrop-blur-2xl shadow-[0_28px_70px_-16px_rgba(124,45,18,0.32)] dark:shadow-[0_28px_70px_-14px_rgba(0,0,0,0.85)] border border-[#EEDCC8]/90 dark:border-[#3A2B22]/90 p-6 sm:p-8"
-              >
-                {/* Segmented Pill Switcher + Close Button */}
-                {!linkingState.required && (
-                  <div className="flex items-center justify-between gap-3 mb-5">
-                    {!isForgot ? (
-                      <div
-                        role="tablist"
-                        aria-label="Authentication mode"
-                        className="inline-flex items-center rounded-full p-1 bg-[#F5E9DA]/90 dark:bg-[#271D16] border border-[#E7D6C4]/80 dark:border-[#3A2B22]"
+                    if (!isPanelOpen) {
+                      const isPrimaryCta = tab === "signup";
+                      return (
+                        <motion.button
+                          key={tab}
+                          type="button"
+                          whileHover={shouldReduceMotion ? undefined : { y: -1 }}
+                          whileTap={shouldReduceMotion ? undefined : { scale: 0.98 }}
+                          transition={{ duration: 0.2 }}
+                          onClick={() => openPanel(tab)}
+                          className={`inline-flex items-center justify-center gap-2 rounded-[20px] px-5 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C] ${
+                            isPrimaryCta
+                              ? "bg-[#EA580C] hover:bg-[#D44A07] dark:bg-[#F97316] dark:hover:bg-[#EA580C] text-white shadow-[0_8px_20px_-6px_rgba(234,88,12,0.55)]"
+                              : "bg-[#FAF3EB]/95 hover:bg-[#F2E2D0] text-[#1F1814] dark:bg-[#2A2019]/95 dark:hover:bg-[#38291F] dark:text-[#FAF4EC] border border-[#E7D6C4] dark:border-[#4A382B]"
+                          }`}
+                        >
+                          {tab === "signin" ? (
+                            <LogIn
+                              className="h-4 w-4 text-[#EA580C] dark:text-[#FB923C]"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <UserPlus className="h-4 w-4" aria-hidden="true" />
+                          )}
+                          <span>{label}</span>
+                        </motion.button>
+                      );
+                    }
+
+                    return (
+                      <button
+                        key={tab}
+                        type="button"
+                        role="tab"
+                        aria-selected={selected}
+                        onClick={() => switchMode(tab)}
+                        className={`relative px-4 py-1.5 rounded-full text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C] ${
+                          selected
+                            ? "text-white"
+                            : "text-[#6E5A4C] dark:text-[#C9B7A8] hover:text-[#1F1814] dark:hover:text-[#FAF4EC]"
+                        }`}
                       >
-                        {(["signin", "signup"] as const).map((tab) => {
-                          const selected = activeTab === tab;
-                          return (
-                            <button
-                              key={tab}
-                              type="button"
-                              role="tab"
-                              aria-selected={selected}
-                              onClick={() => switchMode(tab)}
-                              className={`relative px-4 py-1.5 rounded-full text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C] ${
-                                selected
-                                  ? "text-white"
-                                  : "text-[#6E5A4C] dark:text-[#C9B7A8] hover:text-[#1F1814] dark:hover:text-[#FAF4EC]"
-                              }`}
-                            >
-                              {selected && (
-                                <motion.span
-                                  layoutId="auth-active-tab"
-                                  transition={
-                                    shouldReduceMotion
-                                      ? { duration: 0.05 }
-                                      : { type: "spring", stiffness: 420, damping: 32 }
-                                  }
-                                  className="absolute inset-0 rounded-full bg-[#EA580C] dark:bg-[#F97316] shadow-xs"
-                                />
-                              )}
-                              <span className="relative z-10">
-                                {tab === "signin" ? "Sign In" : "Sign Up"}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      <span className="text-xs font-semibold uppercase tracking-wider text-[#C2410C] dark:text-[#FB923C]">
-                        Password Recovery
-                      </span>
-                    )}
+                        {selected && (
+                          <motion.span
+                            layoutId="auth-active-tab"
+                            transition={
+                              shouldReduceMotion
+                                ? { duration: 0.05 }
+                                : { duration: 0.4, ease: [0.16, 1, 0.3, 1] }
+                            }
+                            className="absolute inset-0 rounded-full bg-[#EA580C] dark:bg-[#F97316] shadow-xs"
+                          />
+                        )}
+                        <span className="relative z-10">{label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <span className="text-xs font-semibold uppercase tracking-wider text-[#C2410C] dark:text-[#FB923C]">
+                  Password Recovery
+                </span>
+              )}
 
+              <AnimatePresence>
+                {isPanelOpen && (
+                  <motion.div
+                    key="auth-close-btn"
+                    initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, scale: 0.85 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.85 }}
+                    transition={{ duration: shouldReduceMotion ? 0.05 : 0.3, ease: "easeOut" }}
+                  >
                     <IconButton
                       label="Close authentication form"
                       onClick={closePanel}
@@ -463,8 +434,52 @@ const Auth = () => {
                     >
                       <X className="h-4 w-4" aria-hidden="true" />
                     </IconButton>
-                  </div>
+                  </motion.div>
                 )}
+              </AnimatePresence>
+            </motion.div>
+          )}
+
+          {/* Smooth Top-to-Down Unfolding Form Area Right In Place */}
+          <AnimatePresence initial={false}>
+            {isPanelOpen && (
+              <motion.div
+                key="auth-unfold-body"
+                role="region"
+                aria-label="Authentication form"
+                initial={
+                  shouldReduceMotion
+                    ? { opacity: 1 }
+                    : { opacity: 0, height: 0, clipPath: "inset(0% 0% 100% 0%)" }
+                }
+                animate={{ opacity: 1, height: "auto", clipPath: "inset(0% 0% 0% 0%)" }}
+                exit={
+                  shouldReduceMotion
+                    ? { opacity: 0 }
+                    : { opacity: 0, height: 0, clipPath: "inset(0% 0% 100% 0%)" }
+                }
+                transition={
+                  shouldReduceMotion
+                    ? { duration: 0.05 }
+                    : {
+                        height: { duration: 0.7, ease: [0.16, 1, 0.3, 1] },
+                        clipPath: { duration: 0.7, ease: [0.16, 1, 0.3, 1] },
+                        opacity: { duration: 0.45, ease: "easeOut" },
+                      }
+                }
+                className="overflow-hidden"
+              >
+                <motion.div
+                  initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: -12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
+                  transition={
+                    shouldReduceMotion
+                      ? { duration: 0.05 }
+                      : { duration: 0.6, delay: 0.08, ease: [0.16, 1, 0.3, 1] }
+                  }
+                  className={linkingState.required ? "" : "pt-5"}
+                >
 
                 {linkingState.required ? (
             <div className="text-center space-y-4 py-4">
@@ -847,11 +862,12 @@ const Auth = () => {
               )}
             </>
           )}
+                </motion.div>
               </motion.div>
-            </main>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            )}
+          </AnimatePresence>
+        </motion.div>
+      </main>
     </div>
   );
 };
