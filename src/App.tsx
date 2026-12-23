@@ -141,6 +141,7 @@ const AdminPlacementPanel = lazy(() => import("./pages/admin/AdminPlacementPanel
 const AdminSkillSwapPanel = lazy(() => import("./pages/admin/AdminSkillSwapPanel"));
 import { AuthProvider } from "./hooks/useAuth";
 import { GlobalSocketListener } from "./components/GlobalSocketListener";
+import { ShellRouterWrapper } from "./components/layout/AppShell";
 const CreatorDashboard = lazy(() => import("./pages/CreatorDashboard"));
 const CreatorAnalytics = lazy(() => import("./pages/CreatorAnalytics"));
 const Leaderboard = lazy(() => import("./pages/Leaderboard"));
@@ -206,8 +207,9 @@ const App = () => (
           <AnnouncementBanner />
           <MaintenanceModeWrapper>
             <ErrorBoundary>
-              <Suspense fallback={<div className="flex h-screen items-center justify-center"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div></div>}>
-              <Routes>
+              <ShellRouterWrapper>
+                <Suspense fallback={<div className="flex h-screen items-center justify-center"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div></div>}>
+                  <Routes>
             {/* Public Routes */}
           <Route path="/" element={<Index />} />
           <Route path="/onboarding" element={<ProtectedRoute><OnboardingFlow /></ProtectedRoute>} />
@@ -362,13 +364,11 @@ const App = () => (
           <Route path="/admin/repair" element={<ProtectedRoute><AdminRepairPanel /></ProtectedRoute>} />
           <Route path="/admin/salary-moderation" element={<ProtectedRoute><AdminSalaryModeration /></ProtectedRoute>} />
           <Route path="/admin/alumni" element={<ProtectedRoute><AdminAlumniPanel /></ProtectedRoute>} />
-          <Route path="/recruiter/verify" element={<ProtectedRoute><RecruiterVerify /></ProtectedRoute>} />
           <Route path="/daily-hacks" element={<ProtectedRoute><DailyHacks /></ProtectedRoute>} />
 
           <Route path="/hostels" element={<ProtectedRoute><Hostels /></ProtectedRoute>} />
           <Route path="/hostels/inquiries" element={<ProtectedRoute><HostelInquiries /></ProtectedRoute>} />
           <Route path="/hostels/saved" element={<ProtectedRoute><SavedHostels /></ProtectedRoute>} />
-          <Route path="/repair" element={<ProtectedRoute><Repair /></ProtectedRoute>} />
           <Route path="/founders-passport" element={<ProtectedRoute><FoundersPassport /></ProtectedRoute>} />
           <Route path="/profile" element={<ProtectedRoute><UserProfile /></ProtectedRoute>} />
           <Route path="/profile/:id" element={<UserProfile />} />
@@ -384,8 +384,9 @@ const App = () => (
         <Route path="/resume/workshops" element={<ResumeWorkshops />} />
         <Route path="/resume/workshops/:id" element={<WorkshopSession />} />
         <Route path="/resume/developer" element={<DeveloperSettings />} />
-      </Routes>
-              </Suspense>
+                  </Routes>
+                </Suspense>
+              </ShellRouterWrapper>
             </ErrorBoundary>
           </MaintenanceModeWrapper>
         </BrowserRouter>

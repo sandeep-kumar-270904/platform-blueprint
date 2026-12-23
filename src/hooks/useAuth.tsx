@@ -1,4 +1,5 @@
 import { useState, useEffect, createContext, useContext } from "react";
+import { clearAllRecentModulesStorage } from "@/hooks/useRecentModules";
 
 export interface User {
   id: string;
@@ -172,6 +173,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     }
     localStorage.removeItem("token");
     sessionStorage.removeItem("email_banner_dismissed");
+    clearAllRecentModulesStorage();
     setToken(null);
     setUser(null);
     await clearOfflineUserState();

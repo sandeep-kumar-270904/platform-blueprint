@@ -68,7 +68,7 @@ const Search = () => {
           <div className="mb-12">
             <h2 className="text-2xl font-bold mb-6">Quick Links</h2>
             <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-              <Card className="hover:shadow-md transition-shadow cursor-pointer flex flex-col h-full overflow-hidden border-primary/20 bg-primary/5" onClick={() => navigate('/roommates')}>
+              <Card className="hover:shadow-md transition-shadow cursor-pointer flex flex-col h-full overflow-hidden border-primary/20 bg-primary/5" onClick={() => navigate('/roommate-finder')}>
                 <CardContent className="p-6 flex flex-col flex-1 items-center text-center">
                   <div className="h-16 w-16 rounded-full bg-primary/10 flex items-center justify-center mb-4">
                     <UserPlus className="h-8 w-8 text-primary" />
@@ -83,7 +83,7 @@ const Search = () => {
                 </CardContent>
               </Card>
 
-              <Card className="hover:shadow-md transition-shadow cursor-pointer flex flex-col h-full overflow-hidden border-indigo-500/20 bg-indigo-500/5" onClick={() => navigate('/roommates/connections')}>
+              <Card className="hover:shadow-md transition-shadow cursor-pointer flex flex-col h-full overflow-hidden border-indigo-500/20 bg-indigo-500/5" onClick={() => navigate('/roommate-finder')}>
                 <CardContent className="p-6 flex flex-col flex-1 items-center text-center">
                   <div className="h-16 w-16 rounded-full bg-indigo-500/10 flex items-center justify-center mb-4">
                     <UsersRound className="h-8 w-8 text-indigo-500" />

@@ -16,7 +16,7 @@ export const RoommatesDashboardWidget = () => {
         </div>
         <div className="mt-auto w-full pt-2">
           <Button variant="outline" asChild className="w-full justify-between h-8 text-[13px]">
-            <Link to="/roommates">
+            <Link to="/roommate-finder">
               Find Roommates <ArrowRight className="h-4 w-4 ml-2" />
             </Link>
           </Button>
