@@ -223,33 +223,34 @@ const Auth = () => {
     : "Access your classes, notes, events, and career workspace in one calm place.";
 
   return (
-    <div className="relative min-h-screen w-full overflow-hidden flex flex-col bg-gradient-to-b from-[#DCEEFF] via-[#EEF6FF] to-[#F8FAFC] dark:from-[#0E1729] dark:via-[#0B1220] dark:to-[#0B0F17] text-foreground">
-      {/* Subtle atmospheric concentric arc behind the centered card */}
+    <div className="relative min-h-screen w-full overflow-x-hidden flex flex-col bg-gradient-to-br from-[#FFF6EB] via-[#FDF0E0] to-[#FAF3EA] dark:from-[#16100C] dark:via-[#120D0A] dark:to-[#0C0907] text-[#1F1814] dark:text-[#FAF4EC]">
+      {/* Subtle warm golden-hour ambient glows */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 flex justify-center overflow-hidden"
+        className="pointer-events-none fixed inset-0 overflow-hidden"
       >
-        <div className="h-[680px] w-[680px] rounded-full border border-white/80 dark:border-white/[0.06] bg-white/15 dark:bg-white/[0.015] blur-[0.5px]" />
+        <div className="absolute -top-28 -left-24 h-[420px] w-[420px] rounded-full bg-[#FB923C]/15 dark:bg-[#EA580C]/10 blur-3xl" />
+        <div className="absolute -bottom-32 right-0 h-[460px] w-[460px] rounded-full bg-[#F59E0B]/15 dark:bg-[#F97316]/10 blur-3xl" />
       </div>
 
       {/* Minimal Top Bar */}
-      <header className="relative z-10 w-full px-5 sm:px-8 h-16 flex items-center justify-between">
+      <header className="relative z-10 w-full max-w-6xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between">
         <Link
           to="/"
-          className="inline-flex items-center gap-2 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary group"
+          className="inline-flex items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C] group"
         >
-          <div className="h-8 w-8 rounded-lg bg-[#0F172A] dark:bg-primary text-white flex items-center justify-center shadow-xs transition-transform group-hover:scale-105">
-            <GraduationCap className="h-4 w-4" aria-hidden="true" />
+          <div className="h-9 w-9 rounded-xl bg-[#EA580C] dark:bg-[#F97316] text-white flex items-center justify-center shadow-sm transition-transform group-hover:scale-105">
+            <GraduationCap className="h-4.5 w-4.5" aria-hidden="true" />
           </div>
-          <span className="font-display font-medium text-lg tracking-tight text-foreground">
-            StudentHub
+          <span className="font-display font-semibold text-lg tracking-tight text-[#1F1814] dark:text-[#FAF4EC]">
+            Student<span className="text-[#EA580C] dark:text-[#FB923C]">Hub</span>
           </span>
         </Link>
 
         <IconButton
           label={isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
           onClick={toggleTheme}
-          className="bg-surface/70 backdrop-blur-sm border border-border/60 text-muted-foreground hover:text-foreground"
+          className="bg-[#FFFDF9]/85 dark:bg-[#241B16]/85 backdrop-blur-sm border border-[#EEDCC8] dark:border-[#3A2B22] text-[#6E5A4C] dark:text-[#C9B7A8] hover:text-[#1F1814] dark:hover:text-[#FAF4EC]"
         >
           {isDarkMode ? (
             <Sun className="h-4 w-4" aria-hidden="true" />
@@ -259,29 +260,67 @@ const Auth = () => {
         </IconButton>
       </header>
 
-      {/* Centered Clean Card */}
-      <main className="relative z-10 flex-1 flex items-center justify-center px-4 py-8 sm:py-12">
-        <motion.div
-          initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-          className="w-full max-w-[420px] rounded-3xl border border-white/90 dark:border-white/10 bg-gradient-to-b from-[#EAF5FF]/95 via-white/95 to-white dark:from-[#162033]/95 dark:via-[#111827]/95 dark:to-[#111827] shadow-[0_20px_50px_-15px_rgba(15,23,42,0.12)] dark:shadow-[0_24px_60px_-15px_rgba(0,0,0,0.65)] backdrop-blur-xl p-7 sm:p-8"
-        >
+      {/* Main Split Campus Showcase + Sign In / Sign Up Card */}
+      <main className="relative z-10 flex-1 w-full max-w-6xl mx-auto flex items-center justify-center px-4 sm:px-8 py-6 lg:py-10">
+        <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center">
+          {/* Campus Illustration Showcase */}
+          <motion.section
+            aria-label="StudentHub campus welcome showcase"
+            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
+            className="lg:col-span-7 flex flex-col gap-3"
+          >
+            <div className="rounded-3xl overflow-hidden border border-[#EEDCC8] dark:border-[#3A2B22] bg-[#FDF2E5] dark:bg-[#1D1612] shadow-[0_24px_60px_-22px_rgba(154,52,18,0.22)] dark:shadow-[0_24px_60px_-18px_rgba(0,0,0,0.75)]">
+              <img
+                src="/auth-campus-hero.jpg"
+                alt="Welcome to StudentHub — Learn, Connect, Grow campus illustration"
+                className="w-full h-auto block object-cover"
+              />
+              <div className="hidden sm:flex items-center justify-between gap-4 px-6 py-3.5 bg-gradient-to-r from-[#FFF7EC] via-[#FFFDF9] to-[#FFF4E4] dark:from-[#211813] dark:via-[#1D1612] dark:to-[#241A14] border-t border-[#EEDCC8] dark:border-[#3A2B22]">
+                <p className="text-xs sm:text-sm font-medium text-[#4A3B31] dark:text-[#E7D8CB]">
+                  Together for a better campus life —{" "}
+                  <span className="text-[#C2410C] dark:text-[#FB923C] font-semibold">
+                    Build. Learn. Belong.
+                  </span>
+                </p>
+                <div className="flex items-center gap-2 shrink-0 text-[11px] font-medium text-[#7C6657] dark:text-[#BFA999]">
+                  <span className="px-2.5 py-1 rounded-full bg-[#FFF0DD] dark:bg-[#2F2117] border border-[#FAD7B4] dark:border-[#523422] text-[#C2410C] dark:text-[#FB923C]">
+                    Resources
+                  </span>
+                  <span className="px-2.5 py-1 rounded-full bg-[#FFF0DD] dark:bg-[#2F2117] border border-[#FAD7B4] dark:border-[#523422] text-[#C2410C] dark:text-[#FB923C]">
+                    Opportunities
+                  </span>
+                  <span className="px-2.5 py-1 rounded-full bg-[#FFF0DD] dark:bg-[#2F2117] border border-[#FAD7B4] dark:border-[#523422] text-[#C2410C] dark:text-[#FB923C]">
+                    Events
+                  </span>
+                </div>
+              </div>
+            </div>
+          </motion.section>
+
+          {/* Clean Warm Auth Card */}
+          <motion.div
+            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.25, delay: 0.05, ease: [0.16, 1, 0.3, 1] }}
+            className="lg:col-span-5 w-full max-w-[430px] mx-auto rounded-3xl border border-[#EEDCC8] dark:border-[#3A2B22] bg-[#FFFDF9]/95 dark:bg-[#1D1612]/95 shadow-[0_24px_56px_-18px_rgba(124,45,18,0.18)] dark:shadow-[0_24px_60px_-15px_rgba(0,0,0,0.7)] backdrop-blur-xl p-6 sm:p-7"
+          >
           {linkingState.required ? (
             <div className="text-center space-y-4 py-4">
-              <div className="mx-auto h-12 w-12 rounded-xl bg-surface border border-border shadow-xs flex items-center justify-center">
-                <LogIn className="h-5 w-5 text-primary" aria-hidden="true" />
+              <div className="mx-auto h-12 w-12 rounded-xl bg-[#FFF1E2] dark:bg-[#2E1E14] border border-[#FAD7B4] dark:border-[#523422] shadow-xs flex items-center justify-center">
+                <LogIn className="h-5 w-5 text-[#EA580C] dark:text-[#FB923C]" aria-hidden="true" />
               </div>
-              <h1 className="text-xl font-semibold tracking-tight text-foreground">
+              <h1 className="text-xl font-semibold tracking-tight text-[#1F1814] dark:text-[#FAF4EC]">
                 Account linking required
               </h1>
-              <p className="text-sm text-muted-foreground">
+              <p className="text-sm text-[#6E5A4C] dark:text-[#BFA999]">
                 Sign in with your email and password first to link your{" "}
                 {linkingState.method || "social"} login.
               </p>
               <Button
                 type="button"
-                className="w-full rounded-xl h-11"
+                className="w-full rounded-xl h-11 bg-[#EA580C] hover:bg-[#DC4B08] text-white"
                 onClick={() => setLinkingState({ required: false, method: null })}
               >
                 Continue to Sign in
@@ -290,14 +329,14 @@ const Auth = () => {
           ) : (
             <>
               {/* Elevated Icon Badge + Title */}
-              <div className="text-center mb-7">
-                <div className="mx-auto mb-5 h-12 w-12 rounded-xl bg-surface dark:bg-surface-elevated border border-border/80 shadow-sm flex items-center justify-center text-foreground">
+              <div className="text-center mb-5">
+                <div className="mx-auto mb-3.5 h-11 w-11 rounded-xl bg-[#FFF1E2] dark:bg-[#2E1E14] border border-[#FAD7B4] dark:border-[#523422] shadow-xs flex items-center justify-center text-[#EA580C] dark:text-[#FB923C]">
                   <BadgeIcon className="h-5 w-5" aria-hidden="true" />
                 </div>
-                <h1 className="font-display font-medium text-2xl sm:text-[26px] tracking-tight text-foreground leading-tight">
+                <h1 className="font-display font-medium text-2xl sm:text-[26px] tracking-tight text-[#1F1814] dark:text-[#FAF4EC] leading-tight">
                   {headingText}
                 </h1>
-                <p className="mt-2 text-sm text-muted-foreground leading-relaxed max-w-[320px] mx-auto">
+                <p className="mt-2 text-sm text-[#6E5A4C] dark:text-[#BFA999] leading-relaxed max-w-[330px] mx-auto">
                   {subtitleText}
                 </p>
               </div>
@@ -320,9 +359,9 @@ const Auth = () => {
                     <label htmlFor="auth-fullname" className="sr-only">
                       Full Name
                     </label>
-                    <div className="relative flex items-center rounded-xl bg-surface-muted/80 dark:bg-surface-muted/60 border border-border/70 focus-within:bg-surface focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20 transition-all">
+                    <div className="relative flex items-center rounded-xl bg-[#FAF3EB] dark:bg-[#261D17] border border-[#E7D6C4] dark:border-[#3E2E24] focus-within:bg-[#FFFDF9] dark:focus-within:bg-[#2B211B] focus-within:border-[#EA580C] dark:focus-within:border-[#FB923C] focus-within:ring-2 focus-within:ring-[#EA580C]/20 transition-all">
                       <User
-                        className="ml-3.5 h-4 w-4 text-muted-foreground shrink-0"
+                        className="ml-3.5 h-4 w-4 text-[#8A7566] dark:text-[#9E8B7E] shrink-0"
                         aria-hidden="true"
                       />
                       <input
@@ -333,7 +372,7 @@ const Auth = () => {
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
                         required={isSignUp}
-                        className="w-full h-11 bg-transparent px-3 text-sm text-foreground placeholder:text-muted-foreground outline-none"
+                        className="w-full h-11 bg-transparent px-3 text-sm text-[#1F1814] dark:text-[#FAF4EC] placeholder:text-[#8A7566] dark:placeholder:text-[#9E8B7E] outline-none"
                       />
                     </div>
                   </div>
@@ -345,14 +384,14 @@ const Auth = () => {
                     Email address
                   </label>
                   <div
-                    className={`relative flex items-center rounded-xl bg-surface-muted/80 dark:bg-surface-muted/60 border transition-all focus-within:bg-surface focus-within:ring-2 ${
+                    className={`relative flex items-center rounded-xl bg-[#FAF3EB] dark:bg-[#261D17] border transition-all focus-within:bg-[#FFFDF9] dark:focus-within:bg-[#2B211B] focus-within:ring-2 ${
                       emailError
                         ? "border-[var(--status-error-fg)] focus-within:border-[var(--status-error-fg)] focus-within:ring-error/20"
-                        : "border-border/70 focus-within:border-primary focus-within:ring-primary/20"
+                        : "border-[#E7D6C4] dark:border-[#3E2E24] focus-within:border-[#EA580C] dark:focus-within:border-[#FB923C] focus-within:ring-[#EA580C]/20"
                     }`}
                   >
                     <Mail
-                      className="ml-3.5 h-4 w-4 text-muted-foreground shrink-0"
+                      className="ml-3.5 h-4 w-4 text-[#8A7566] dark:text-[#9E8B7E] shrink-0"
                       aria-hidden="true"
                     />
                     <input
@@ -368,7 +407,7 @@ const Auth = () => {
                       onBlur={handleEmailBlur}
                       aria-invalid={emailError || undefined}
                       required
-                      className="w-full h-11 bg-transparent px-3 pr-9 text-sm text-foreground placeholder:text-muted-foreground outline-none"
+                      className="w-full h-11 bg-transparent px-3 pr-9 text-sm text-[#1F1814] dark:text-[#FAF4EC] placeholder:text-[#8A7566] dark:placeholder:text-[#9E8B7E] outline-none"
                     />
                     {isEmailValid && email.length > 0 && (
                       <Check
@@ -394,9 +433,9 @@ const Auth = () => {
                     <label htmlFor="auth-password" className="sr-only">
                       Password
                     </label>
-                    <div className="relative flex items-center rounded-xl bg-surface-muted/80 dark:bg-surface-muted/60 border border-border/70 focus-within:bg-surface focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20 transition-all">
+                    <div className="relative flex items-center rounded-xl bg-[#FAF3EB] dark:bg-[#261D17] border border-[#E7D6C4] dark:border-[#3E2E24] focus-within:bg-[#FFFDF9] dark:focus-within:bg-[#2B211B] focus-within:border-[#EA580C] dark:focus-within:border-[#FB923C] focus-within:ring-2 focus-within:ring-[#EA580C]/20 transition-all">
                       <Lock
-                        className="ml-3.5 h-4 w-4 text-muted-foreground shrink-0"
+                        className="ml-3.5 h-4 w-4 text-[#8A7566] dark:text-[#9E8B7E] shrink-0"
                         aria-hidden="true"
                       />
                       <input
@@ -407,13 +446,13 @@ const Auth = () => {
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         required
-                        className="w-full h-11 bg-transparent px-3 pr-10 text-sm text-foreground placeholder:text-muted-foreground outline-none"
+                        className="w-full h-11 bg-transparent px-3 pr-10 text-sm text-[#1F1814] dark:text-[#FAF4EC] placeholder:text-[#8A7566] dark:placeholder:text-[#9E8B7E] outline-none"
                       />
                       <button
                         type="button"
                         aria-label={showPassword ? "Hide password" : "Show password"}
                         onClick={() => setShowPassword(!showPassword)}
-                        className="mr-2.5 p-1.5 text-muted-foreground hover:text-foreground rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors"
+                        className="mr-2.5 p-1.5 text-[#8A7566] dark:text-[#9E8B7E] hover:text-[#1F1814] dark:hover:text-[#FAF4EC] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C] transition-colors"
                       >
                         {showPassword ? (
                           <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -429,7 +468,7 @@ const Auth = () => {
                         <button
                           type="button"
                           onClick={() => switchMode("forgot")}
-                          className="text-xs font-medium text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded px-1"
+                          className="text-xs font-medium text-[#7C6657] dark:text-[#BFA999] hover:text-[#C2410C] dark:hover:text-[#FB923C] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C] rounded px-1"
                         >
                           Forgot password?
                         </button>
@@ -465,7 +504,7 @@ const Auth = () => {
                 {/* Terms Consent & Turnstile (Sign Up) */}
                 {isSignUp && (
                   <div className="pt-1 space-y-2">
-                    <label className="flex items-start gap-2.5 cursor-pointer select-none text-xs text-muted-foreground leading-snug">
+                    <label className="flex items-start gap-2.5 cursor-pointer select-none text-xs text-[#6E5A4C] dark:text-[#BFA999] leading-snug">
                       <input
                         id="consent"
                         type="checkbox"
@@ -474,20 +513,20 @@ const Auth = () => {
                           setConsent(e.target.checked);
                           if (e.target.checked) setConsentError(false);
                         }}
-                        className="mt-0.5 h-4 w-4 rounded border-border accent-primary cursor-pointer shrink-0"
+                        className="mt-0.5 h-4 w-4 rounded border-[#E7D6C4] accent-[#EA580C] cursor-pointer shrink-0"
                       />
                       <span>
                         I agree to the{" "}
                         <Link
                           to="/terms"
-                          className="text-foreground font-medium underline underline-offset-2 hover:text-primary"
+                          className="text-[#1F1814] dark:text-[#FAF4EC] font-medium underline underline-offset-2 hover:text-[#EA580C]"
                         >
                           Terms
                         </Link>{" "}
                         and{" "}
                         <Link
                           to="/privacy"
-                          className="text-foreground font-medium underline underline-offset-2 hover:text-primary"
+                          className="text-[#1F1814] dark:text-[#FAF4EC] font-medium underline underline-offset-2 hover:text-[#EA580C]"
                         >
                           Privacy Policy
                         </Link>
@@ -514,7 +553,7 @@ const Auth = () => {
                   <Button
                     type="submit"
                     disabled={formLoading}
-                    className="w-full h-11 rounded-xl bg-[#0F172A] hover:bg-[#1E293B] text-white dark:bg-primary dark:hover:bg-primary-hover dark:text-primary-foreground font-medium text-sm shadow-sm transition-all"
+                    className="w-full h-11 rounded-xl bg-[#EA580C] hover:bg-[#D44A07] text-white dark:bg-[#F97316] dark:hover:bg-[#EA580C] font-medium text-sm shadow-sm transition-all"
                   >
                     {formLoading ? (
                       <span className="inline-flex items-center gap-2">
@@ -542,7 +581,7 @@ const Auth = () => {
                     <button
                       type="button"
                       onClick={() => switchMode("signin")}
-                      className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors"
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-[#7C6657] dark:text-[#BFA999] hover:text-[#1F1814] dark:hover:text-[#FAF4EC] transition-colors"
                     >
                       <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                       Back to sign in
@@ -554,10 +593,10 @@ const Auth = () => {
               {/* Social OAuth Providers + Mode Switch */}
               {!isForgot && (
                 <>
-                  <div className="my-5 flex items-center gap-3">
-                    <div className="flex-1 border-t border-dotted border-border" />
-                    <span className="text-xs text-muted-foreground">Or sign in with</span>
-                    <div className="flex-1 border-t border-dotted border-border" />
+                  <div className="my-4 flex items-center gap-3">
+                    <div className="flex-1 border-t border-dotted border-[#E7D6C4] dark:border-[#3E2E24]" />
+                    <span className="text-xs text-[#8A7566] dark:text-[#9E8B7E]">Or sign in with</span>
+                    <div className="flex-1 border-t border-dotted border-[#E7D6C4] dark:border-[#3E2E24]" />
                   </div>
 
                   <div className="grid grid-cols-3 gap-2.5">
@@ -572,7 +611,7 @@ const Auth = () => {
                         id: "github",
                         label: "Continue with GitHub",
                         icon: SiGithub,
-                        colorClass: "text-foreground",
+                        colorClass: "text-[#1F1814] dark:text-[#FAF4EC]",
                       },
                       {
                         id: "linkedin",
@@ -586,7 +625,7 @@ const Auth = () => {
                         type="button"
                         aria-label={provider.label}
                         onClick={() => handleSocialLogin(provider.id)}
-                        className="h-11 rounded-xl bg-surface dark:bg-surface-muted/70 border border-border/80 shadow-xs hover:bg-muted/60 hover:border-border-strong flex items-center justify-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                        className="h-11 rounded-xl bg-[#FFFDF9] dark:bg-[#241B16] border border-[#E7D6C4] dark:border-[#3E2E24] shadow-xs hover:bg-[#FAF1E6] dark:hover:bg-[#2F231C] flex items-center justify-center transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
                       >
                         <provider.icon
                           className={`h-[18px] w-[18px] ${provider.colorClass}`}
@@ -596,14 +635,14 @@ const Auth = () => {
                     ))}
                   </div>
 
-                  <p className="mt-6 text-center text-xs text-muted-foreground">
+                  <p className="mt-4 text-center text-xs text-[#6E5A4C] dark:text-[#BFA999]">
                     {isSignIn ? (
                       <>
                         Don&apos;t have an account?{" "}
                         <button
                           type="button"
                           onClick={() => switchMode("signup")}
-                          className="font-semibold text-foreground hover:text-primary hover:underline underline-offset-2"
+                          className="font-semibold text-[#C2410C] dark:text-[#FB923C] hover:underline underline-offset-2"
                         >
                           Create one
                         </button>
@@ -614,7 +653,7 @@ const Auth = () => {
                         <button
                           type="button"
                           onClick={() => switchMode("signin")}
-                          className="font-semibold text-foreground hover:text-primary hover:underline underline-offset-2"
+                          className="font-semibold text-[#C2410C] dark:text-[#FB923C] hover:underline underline-offset-2"
                         >
                           Sign in
                         </button>
@@ -625,7 +664,8 @@ const Auth = () => {
               )}
             </>
           )}
-        </motion.div>
+          </motion.div>
+        </div>
       </main>
     </div>
   );

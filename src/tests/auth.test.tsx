@@ -44,6 +44,8 @@ describe("Auth Page Interactive UI", () => {
     );
 
     expect(screen.getByRole("heading", { name: /sign in with email/i })).toBeTruthy();
+    const heroImg = screen.getByAltText(/welcome to studenthub/i) as HTMLImageElement;
+    expect(heroImg.getAttribute("src")).toBe("/auth-campus-hero.jpg");
     const emailInput = screen.getByLabelText(/email address/i) as HTMLInputElement;
     const passwordInput = screen.getByLabelText(/^password$/i) as HTMLInputElement;
     expect(emailInput.type).toBe("email");
