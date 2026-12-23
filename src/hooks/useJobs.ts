@@ -31,9 +31,13 @@ export const useJobs = (filters: any = {}) => {
   const [jobs, setJobs] = useState<JobRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [total, setTotal] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
 
   const fetchJobs = useCallback(async () => {
     setLoading(true);
+    setError(null);
+    setUnavailable(false);
     try {
       // Build query string manually
       const params = new URLSearchParams();
@@ -49,9 +53,17 @@ export const useJobs = (filters: any = {}) => {
         const data = await res.json();
         setJobs(data.jobs || []);
         setTotal(data.total || 0);
+      } else if (res.status === 404 || res.status === 501 || res.status === 503) {
+        setJobs([]);
+        setTotal(0);
+        setUnavailable(true);
+        setError('Jobs service is not currently enabled on this server.');
+      } else {
+        setError(`Failed to load jobs (${res.status}).`);
       }
     } catch (err) {
       console.error(err);
+      setError('Unable to reach the jobs service.');
     } finally {
       setLoading(false);
     }
@@ -86,5 +98,5 @@ export const useJobs = (filters: any = {}) => {
     }
   }
 
-  return { jobs, total, loading, refetch: fetchJobs, postJob };
+  return { jobs, total, loading, error, unavailable, refetch: fetchJobs, postJob };
 };

@@ -1,41 +1,86 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Header } from '@/components/layout/Header';
 import { useJobs } from '@/hooks/useJobs';
 import { JobCard } from '@/components/JobCard';
-import { Loader2 } from 'lucide-react';
-import { Input } from '@/components/ui/input';
+import { SectionHeader } from '@/components/ui/section-header';
+import { SearchInput } from '@/components/ui/search-input';
+import { EmptyState, ErrorState } from '@/components/ui/EmptyState';
+import { SkeletonList } from '@/components/ui/skeleton';
+import { Button } from '@/components/ui/button';
+import { Briefcase, ArrowRight } from 'lucide-react';
 
 const JobsPortal = () => {
   const [search, setSearch] = useState('');
-  const { jobs, loading } = useJobs({ search });
+  const { jobs, loading, error, unavailable, refetch } = useJobs({ search });
 
   return (
-    <div className="min-h-screen bg-[var(--canvas)] flex flex-col">
+    <div className="min-h-screen bg-background flex flex-col">
       <Header />
-      <div className="container mx-auto px-4 py-8 flex-1">
+      <main id="main-content" className="container mx-auto px-4 py-8 flex-1">
         <div className="max-w-4xl mx-auto space-y-6">
-          <div className="flex flex-col gap-2 border-b pb-4">
-            <h1 className="text-3xl font-bold text-[var(--foreground)]">Job Portal</h1>
-            <p className="text-muted-foreground">Discover internships, entry-level roles, and career opportunities.</p>
-          </div>
+          <SectionHeader
+            as="h1"
+            eyebrow="Opportunities"
+            title="Jobs & Internships"
+            description="Discover internships, entry-level roles, and career opportunities aligned with your profile."
+            breadcrumbs={[
+              { label: 'Career Path', href: '/career-path' },
+              { label: 'Jobs Portal' },
+            ]}
+            actions={
+              <Button variant="outline" size="sm" asChild>
+                <Link to="/placement/dashboard">
+                  Placement Workspace
+                  <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
+                </Link>
+              </Button>
+            }
+          />
 
-          <div className="flex gap-4">
-            <Input 
-              placeholder="Search by job title, company, or skills..." 
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="max-w-md bg-[var(--surface)]"
-            />
-          </div>
+          {!unavailable && (
+            <div className="flex flex-col sm:flex-row gap-3">
+              <SearchInput
+                placeholder="Search by job title, company, or skills..."
+                value={search}
+                onChange={setSearch}
+                containerClassName="max-w-md"
+                aria-label="Search jobs and internships"
+              />
+            </div>
+          )}
 
           {loading ? (
-            <div className="flex justify-center p-12">
-              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-            </div>
+            <SkeletonList rows={4} />
+          ) : unavailable ? (
+            <EmptyState
+              variant="offline"
+              icon={Briefcase}
+              title="Jobs Portal Temporarily Unavailable"
+              description="The live jobs feed (/api/jobs) is not currently enabled on this server. You can continue building your resume, preparing for interviews, or tracking college applications."
+              actionLabel="Go to Career Path"
+              onAction={() => { window.location.assign('/career-path'); }}
+              secondaryActionLabel="Open Resume Builder"
+              onSecondaryAction={() => { window.location.assign('/resume-builder'); }}
+            />
+          ) : error ? (
+            <ErrorState
+              title="Unable to load job opportunities"
+              description={error}
+              onRetry={refetch}
+            />
           ) : jobs.length === 0 ? (
-            <div className="text-center p-12 bg-[var(--surface)] rounded-lg border border-dashed text-muted-foreground">
-              No jobs found matching your criteria.
-            </div>
+            <EmptyState
+              icon={Briefcase}
+              title="No matching roles found"
+              description={
+                search
+                  ? `No open positions matched "${search}". Try clearing your search filter.`
+                  : 'There are currently no open positions posted.'
+              }
+              actionLabel={search ? 'Clear search' : undefined}
+              onAction={search ? () => setSearch('') : undefined}
+            />
           ) : (
             <div className="space-y-4">
               {jobs.map(job => (
@@ -44,7 +89,7 @@ const JobsPortal = () => {
             </div>
           )}
         </div>
-      </div>
+      </main>
     </div>
   );
 };

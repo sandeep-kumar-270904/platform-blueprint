@@ -8,10 +8,14 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, Dialog
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { SectionHeader } from "@/components/ui/section-header";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { SkeletonList } from "@/components/ui/skeleton";
+import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
-import { Plus, Trash2, Calendar, FileText } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Plus, Trash2, Calendar, GraduationCap } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
 import api from "@/lib/api";
 
 const STATUSES = ['Planning to Apply', 'Applied', 'Waitlisted', 'Accepted', 'Rejected', 'Enrolled'];
@@ -26,8 +30,11 @@ const STATUS_COLORS: Record<string, string> = {
 
 const ApplicationTracker = () => {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [applications, setApplications] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   // Edit Modal State
   const [editApp, setEditApp] = useState<any>(null);
@@ -47,7 +54,7 @@ const ApplicationTracker = () => {
     setLoading(true);
     try {
       const res = await api.get('/college-applications');
-      setApplications(res.data);
+      setApplications(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
       toast.error('Failed to load applications');
     } finally {
@@ -87,14 +94,22 @@ const ApplicationTracker = () => {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this application?')) return;
+  const handleDelete = (id: string) => {
+    setDeleteId(id);
+  };
+
+  const confirmDelete = async () => {
+    if (!deleteId) return;
+    setDeleting(true);
     try {
-      await api.delete(`/college-applications/${id}`);
-      setApplications(prev => prev.filter(a => a._id !== id));
+      await api.delete(`/college-applications/${deleteId}`);
+      setApplications(prev => prev.filter(a => a._id !== deleteId));
       toast.success('Application deleted');
+      setDeleteId(null);
     } catch (err) {
       toast.error('Failed to delete application');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -110,9 +125,10 @@ const ApplicationTracker = () => {
   }
 
   // Group applications by status
+  const safeApplications = Array.isArray(applications) ? applications : [];
   const groupedApps: Record<string, any[]> = {};
   STATUSES.forEach(s => groupedApps[s] = []);
-  applications.forEach(app => {
+  safeApplications.forEach(app => {
     if (groupedApps[app.status]) {
       groupedApps[app.status].push(app);
     } else {
@@ -124,27 +140,42 @@ const ApplicationTracker = () => {
     <div className="min-h-screen bg-background pb-12">
       <Header />
       
-      <div className="container mx-auto px-4 py-8 max-w-7xl">
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
-          <div>
-            <h1 className="text-4xl font-extrabold tracking-tight">Application Tracker</h1>
-            <p className="text-muted-foreground mt-2">Manage and track all your college applications in one place.</p>
-          </div>
-          <Link to="/college-insights">
-            <Button><Plus className="mr-2 h-4 w-4" /> Add College</Button>
-          </Link>
-        </div>
+      <main id="main-content" className="container mx-auto px-4 py-8 max-w-7xl space-y-6">
+        <SectionHeader
+          as="h1"
+          eyebrow="Higher Education & Admissions"
+          title="College Application Tracker"
+          description="Track admissions statuses, key deadlines, and application notes across target universities."
+          actions={
+            <Button size="sm" asChild>
+              <Link to="/college-insights">
+                <Plus className="mr-1.5 h-4 w-4" /> Add College
+              </Link>
+            </Button>
+          }
+        />
+
+        <ConfirmationDialog
+          open={Boolean(deleteId)}
+          onOpenChange={(open) => !open && setDeleteId(null)}
+          variant="destructive"
+          title="Delete College Application"
+          description="Remove this college application from your tracker? Saved notes for this entry will be removed."
+          confirmLabel="Delete"
+          isLoading={deleting}
+          onConfirm={confirmDelete}
+        />
 
         {loading ? (
-          <div className="text-center py-12">Loading tracker...</div>
+          <SkeletonList rows={4} />
         ) : applications.length === 0 ? (
-          <div className="text-center py-20 border-2 border-dashed border-border rounded-xl">
-            <h3 className="text-2xl font-bold mb-2">No Applications Yet</h3>
-            <p className="text-muted-foreground mb-6">Start exploring colleges to add them to your tracker.</p>
-            <Link to="/college-insights">
-              <Button>Explore Colleges</Button>
-            </Link>
-          </div>
+          <EmptyState
+            icon={GraduationCap}
+            title="No College Applications Tracked"
+            description="Browse colleges and universities in College Insights to add them to your admissions pipeline."
+            actionLabel="Explore Colleges"
+            onAction={() => navigate('/college-insights')}
+          />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-6">
             {STATUSES.map(statusCol => (
@@ -220,7 +251,7 @@ const ApplicationTracker = () => {
             ))}
           </div>
         )}
-      </div>
+      </main>
 
       <Dialog open={!!editApp} onOpenChange={(open) => !open && setEditApp(null)}>
         <DialogContent className="sm:max-w-[425px]">

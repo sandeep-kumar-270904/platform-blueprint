@@ -1,13 +1,16 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Header } from '@/components/layout/Header';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, ExternalLink, Save, Loader2, Sparkles } from 'lucide-react';
+import { ExternalLink, Save, Loader2, Sparkles, Copy, Globe } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
+import { SectionHeader } from '@/components/ui/section-header';
+import { ErrorState } from '@/components/ui/EmptyState';
+import { SkeletonCard } from '@/components/ui/skeleton';
 import api from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/hooks/useAuth';
@@ -17,22 +20,21 @@ export const PortfolioEditorPage = () => {
   const { toast } = useToast();
   const { user } = useAuth();
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [portfolio, setPortfolio] = useState<any>(null);
   const [resumes, setResumes] = useState<any[]>([]);
 
-  useEffect(() => {
-    fetchData();
-  }, []);
-
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
     try {
       const [resumesRes, portfolioRes] = await Promise.all([
         api.get('/resumes'),
-        api.get('/portfolios/my-portfolio').catch(e => {
+        api.get('/portfolios/my-portfolio').catch((e) => {
           if (e.response?.status === 404) return { data: null };
           throw e;
-        })
+        }),
       ]);
       setResumes(resumesRes.data);
       if (portfolioRes.data) {
@@ -40,176 +42,206 @@ export const PortfolioEditorPage = () => {
       } else {
         setPortfolio({
           slug: user?.name?.toLowerCase().replace(/[^a-z0-9]/g, '-') || '',
-          syncMode: 'independent',
+          syncMode: resumesRes.data.length > 0 ? 'sync-from-resume' : 'independent',
           theme: 'modern',
           isPublished: false,
-          resumeId: resumesRes.data.length > 0 ? resumesRes.data[0]._id : ''
+          resumeId: resumesRes.data.length > 0 ? resumesRes.data[0]._id : '',
         });
       }
-    } catch (error) {
-      toast({ title: 'Error', description: 'Failed to load portfolio data', variant: 'destructive' });
+    } catch {
+      setError('Failed to load portfolio settings. Verify your session and try again.');
     } finally {
       setLoading(false);
     }
-  };
+  }, [user?.name]);
 
-  
-  const handlePullNarrative = async (blockIndex: number) => {
-    try {
-      const token = localStorage.getItem('token');
-      // If we don't have the draft loaded, we can fetch the resume narrative
-      const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/resumes/${portfolio?.resumeId}`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      const data = await res.json();
-      if (data.narrativeDraft) {
-        updateCustomBlock(blockIndex, 'richTextContent', data.narrativeDraft);
-        toast.success("Draft pulled from Resume Narrative");
-      } else {
-        toast("No narrative draft found on the linked resume.");
-      }
-    } catch (e) {
-      toast.error("Failed to pull narrative");
-    }
-  };
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
 
   const handleSave = async () => {
+    if (!portfolio) return;
     setSaving(true);
     try {
       const res = await api.post('/portfolios/my-portfolio', portfolio);
       setPortfolio(res.data);
-      toast({ title: 'Success', description: 'Portfolio saved successfully' });
+      toast({ title: 'Saved', description: 'Portfolio settings saved successfully.' });
     } catch (error: any) {
-      toast({ title: 'Error', description: error.response?.data?.message || 'Failed to save', variant: 'destructive' });
+      toast({
+        title: 'Error',
+        description: error.response?.data?.message || 'Failed to save portfolio.',
+        variant: 'destructive',
+      });
     } finally {
       setSaving(false);
     }
   };
 
-  if (loading) return <div className="flex h-screen items-center justify-center"><Loader2 className="h-8 w-8 animate-spin" /></div>;
+  const handleCopyUrl = async () => {
+    if (!portfolio?.slug) return;
+    const shareUrl = `${window.location.origin}/portfolio/${portfolio.slug}`;
+    await navigator.clipboard.writeText(shareUrl);
+    toast({ title: 'Link copied', description: shareUrl });
+  };
 
   return (
     <div className="min-h-screen bg-background">
       <Header />
-      <div className="container mx-auto px-4 py-8 max-w-4xl">
-        <div className="flex justify-between items-center mb-6">
-          <Button variant="ghost" onClick={() => navigate('/resume-builder')} className="gap-2">
-            <ArrowLeft className="h-4 w-4" /> Back to Hub
-          </Button>
-          <div className="flex gap-2">
-            {portfolio.isPublished && (
-              <Button variant="outline" onClick={() => window.open(`/portfolio/${portfolio.slug}`, '_blank')} className="gap-2">
-                <ExternalLink className="h-4 w-4" /> View Live
-              </Button>
-            )}
-            <Button onClick={handleSave} disabled={saving} className="gap-2">
-              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-              Save Portfolio
-            </Button>
+      <main id="main-content" className="container mx-auto px-4 py-8 max-w-4xl space-y-6">
+        <SectionHeader
+          as="h1"
+          eyebrow="Resume Studio"
+          title="Portfolio Settings"
+          description="Publish your live student portfolio and sync experience and projects directly from any resume."
+          breadcrumbs={[
+            { label: 'Resume Studio', href: '/resume-builder' },
+            { label: 'Portfolio Editor' },
+          ]}
+          actions={
+            portfolio && (
+              <div className="flex flex-wrap items-center gap-2">
+                {portfolio.isPublished && portfolio.slug && (
+                  <>
+                    <Button variant="outline" size="sm" onClick={handleCopyUrl} className="gap-1.5">
+                      <Copy className="h-3.5 w-3.5" /> Copy URL
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => window.open(`/portfolio/${portfolio.slug}`, '_blank')}
+                      className="gap-1.5"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" /> View Live
+                    </Button>
+                  </>
+                )}
+                <Button size="sm" onClick={handleSave} disabled={saving} className="gap-1.5">
+                  {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+                  Save Portfolio
+                </Button>
+              </div>
+            )
+          }
+        />
+
+        {loading ? (
+          <div className="space-y-4">
+            <SkeletonCard />
+            <SkeletonCard />
           </div>
-        </div>
-
-        <div className="grid gap-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Portfolio Settings</CardTitle>
-              <CardDescription>Configure your public presence</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex items-center justify-between p-4 border rounded-lg bg-muted/50">
-                <div>
-                  <h4 className="font-semibold">Publish Portfolio</h4>
-                  <p className="text-sm text-muted-foreground">Make your portfolio visible to everyone</p>
-                </div>
-                <Switch 
-                  checked={portfolio.isPublished} 
-                  onCheckedChange={v => setPortfolio({ ...portfolio, isPublished: v })} 
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label>Custom Slug URL</Label>
-                <div className="flex items-center gap-2">
-                  <span className="text-muted-foreground">studenthub.com/portfolio/</span>
-                  <Input 
-                    value={portfolio.slug} 
-                    onChange={e => setPortfolio({ ...portfolio, slug: e.target.value })} 
-                    placeholder="your-name"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <Label>Theme</Label>
-                <Select value={portfolio.theme} onValueChange={v => setPortfolio({ ...portfolio, theme: v })}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="modern">Modern Professional</SelectItem>
-                    <SelectItem value="creative">Creative Bold</SelectItem>
-                    <SelectItem value="minimal">Minimalist</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Content Synchronization</CardTitle>
-              <CardDescription>How should your portfolio content be managed?</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <Label>Sync Mode</Label>
-                <Select value={portfolio.syncMode} onValueChange={v => setPortfolio({ ...portfolio, syncMode: v })}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="sync-from-resume">Sync from Resume (Auto-updates)</SelectItem>
-                    <SelectItem value="independent">Independent (Manual editing)</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              {portfolio.syncMode === 'sync-from-resume' && (
-                <div className="space-y-2 bg-blue-50/50 p-4 rounded-md border border-blue-100">
-                  <Label>Source Resume</Label>
-                  <Select value={portfolio.resumeId} onValueChange={v => setPortfolio({ ...portfolio, resumeId: v })}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select a resume to sync from" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {resumes.map(r => (
-                        <SelectItem key={r._id} value={r._id}>{r.title}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <p className="text-sm text-blue-700 mt-2 flex items-center gap-1">
-                    <Sparkles className="h-4 w-4" />
-                    When you update this resume, your portfolio will automatically reflect the changes.
-                  </p>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-          
-          {portfolio.syncMode === 'independent' && (
+        ) : error ? (
+          <ErrorState title="Unable to load portfolio" description={error} onRetry={fetchData} />
+        ) : (
+          <div className="grid gap-6">
             <Card>
               <CardHeader>
-                <CardTitle>Independent Content Editor</CardTitle>
-                <CardDescription>Manually add blocks and sections</CardDescription>
+                <CardTitle>Publishing & Public URL</CardTitle>
+                <CardDescription>Control public visibility, custom path slug, and presentation theme.</CardDescription>
               </CardHeader>
-              <CardContent>
-                <p className="text-sm text-muted-foreground italic">Content editor modules go here...</p>
-                {/* Simplified for time, usually would include a rich text editor or array mapping for custom sections */}
+              <CardContent className="space-y-5">
+                <div className="flex items-center justify-between p-4 border border-border rounded-lg bg-surface-muted/40">
+                  <div>
+                    <h4 className="font-semibold text-sm flex items-center gap-2">
+                      <Globe className="h-4 w-4 text-primary" />
+                      Publish Portfolio
+                    </h4>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      Allow anyone with your custom link to view your portfolio.
+                    </p>
+                  </div>
+                  <Switch
+                    aria-label="Publish Portfolio"
+                    checked={portfolio.isPublished}
+                    onCheckedChange={(v) => setPortfolio({ ...portfolio, isPublished: v })}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="portfolio-slug">Custom Slug URL</Label>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs sm:text-sm text-muted-foreground shrink-0">/portfolio/</span>
+                    <Input
+                      id="portfolio-slug"
+                      value={portfolio.slug}
+                      onChange={(e) => setPortfolio({ ...portfolio, slug: e.target.value })}
+                      placeholder="your-name"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="portfolio-theme">Visual Theme</Label>
+                  <Select value={portfolio.theme} onValueChange={(v) => setPortfolio({ ...portfolio, theme: v })}>
+                    <SelectTrigger id="portfolio-theme">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="modern">Modern Professional</SelectItem>
+                      <SelectItem value="creative">Warm Editorial</SelectItem>
+                      <SelectItem value="minimal">Clean Minimalist</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </CardContent>
             </Card>
-          )}
-        </div>
-      </div>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Content Synchronization</CardTitle>
+                <CardDescription>Choose whether your portfolio mirrors a Resume Studio document.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="portfolio-sync-mode">Sync Mode</Label>
+                  <Select value={portfolio.syncMode} onValueChange={(v) => setPortfolio({ ...portfolio, syncMode: v })}>
+                    <SelectTrigger id="portfolio-sync-mode">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="sync-from-resume">Sync from Resume (Auto-updates)</SelectItem>
+                      <SelectItem value="independent">Independent Profile</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {portfolio.syncMode === 'sync-from-resume' && (
+                  <div className="space-y-2.5 bg-info-subtle p-4 rounded-lg border border-info-border">
+                    <Label htmlFor="portfolio-source-resume">Source Resume</Label>
+                    <Select value={portfolio.resumeId} onValueChange={(v) => setPortfolio({ ...portfolio, resumeId: v })}>
+                      <SelectTrigger id="portfolio-source-resume">
+                        <SelectValue placeholder="Select a resume to sync from" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {resumes.map((r) => (
+                          <SelectItem key={r._id} value={r._id}>
+                            {r.title}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs text-info flex items-center gap-1.5">
+                      <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                      Updates saved to the linked resume automatically appear on your public portfolio page.
+                    </p>
+                  </div>
+                )}
+
+                {portfolio.syncMode === 'independent' && (
+                  <div className="p-4 rounded-lg border border-border bg-surface-muted/40 text-sm text-muted-foreground space-y-2">
+                    <p>
+                      Independent mode publishes your portfolio slug and header without binding to a resume document.
+                      For full experience and project blocks, select <strong>Sync from Resume</strong> above.
+                    </p>
+                    <Button variant="link" className="px-0 h-auto" onClick={() => navigate('/resume-builder')}>
+                      Edit source resumes in Resume Studio
+                    </Button>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+        )}
+      </main>
     </div>
   );
 };

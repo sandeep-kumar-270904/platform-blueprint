@@ -1,135 +1,216 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { Header } from '@/components/layout/Header';
-import { UnifiedSearchBar, MOCK_SEARCH_DATA } from '@/components/placement/UnifiedSearchBar';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { UnifiedSearchBar } from '@/components/placement/UnifiedSearchBar';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Search, Building2, Code, FileText, Users, MessageSquare, ArrowLeft } from 'lucide-react';
+import { SectionHeader } from '@/components/ui/section-header';
+import { EmptyState, ErrorState } from '@/components/ui/EmptyState';
+import { SkeletonList } from '@/components/ui/skeleton';
+import { Search, Building2, Code, FileText, Users, MessageSquare, ArrowRight } from 'lucide-react';
 
-const ICONS = {
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+
+interface SearchResultItem {
+  _id: string;
+  moduleType: string;
+  referenceId: string;
+  title: string;
+  description?: string;
+  matchTags?: string[];
+  companyTags?: string[];
+}
+
+const ICONS: Record<string, typeof Search> = {
   company: Building2,
   dsa: Code,
   interview: FileText,
   aptitude: FileText,
   group: Users,
   qa: MessageSquare,
-  referrer: Users
+  referrer: Users,
+  mock_interviewer: Users,
 };
 
-const TYPE_LABELS = {
+const TYPE_LABELS: Record<string, string> = {
   all: 'All Results',
   company: 'Companies',
   dsa: 'DSA Problems',
   interview: 'Interview Prep',
-  aptitude: 'Aptitude Topics',
+  aptitude: 'Assessments & Topics',
   group: 'Study Groups',
   qa: 'Q&A',
-  referrer: 'Referrers'
+  referrer: 'Referrers',
+  mock_interviewer: 'Mentors',
+};
+
+const resolveItemRoute = (item: SearchResultItem): string => {
+  switch (item.moduleType) {
+    case 'company':
+    case 'interview':
+      return item.referenceId ? `/placement/interview-prep/${item.referenceId}` : '/placement/interview-prep';
+    case 'dsa':
+      return '/placement/dsa';
+    case 'group':
+      return item.referenceId ? `/placement/study-groups/${item.referenceId}` : '/study-groups';
+    case 'qa':
+      return item.referenceId ? `/placement/doubt-solving/${item.referenceId}` : '/placement/doubt-solving';
+    case 'mock_interviewer':
+      return '/placement/mock-interviews';
+    case 'aptitude':
+      return '/assessments';
+    default:
+      return '/placement/dashboard';
+  }
 };
 
 export default function PlacementSearch() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const query = searchParams.get('q') || '';
+  const query = (searchParams.get('q') || '').trim();
   const [activeTab, setActiveTab] = useState('all');
+  const [results, setResults] = useState<SearchResultItem[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const searchLower = query.toLowerCase().trim();
-  let results = [];
-  if (searchLower) {
-    results = MOCK_SEARCH_DATA.filter(item => 
-      item.title.toLowerCase().includes(searchLower) || 
-      item.matchTags.some(tag => tag.includes(searchLower))
-    );
-  }
+  const runSearch = useCallback(async () => {
+    if (query.length < 2) {
+      setResults([]);
+      setError(null);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const token = localStorage.getItem('token') || '';
+      const res = await fetch(`${API_URL}/api/placement-search?q=${encodeURIComponent(query)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) {
+        throw new Error('Unable to search placement index right now.');
+      }
+      const data = await res.json();
+      setResults(Array.isArray(data) ? data : []);
+    } catch (err: any) {
+      setError(err?.message || 'Failed to execute placement search.');
+    } finally {
+      setLoading(false);
+    }
+  }, [query]);
 
-  // Calculate counts for tabs
+  useEffect(() => {
+    setActiveTab('all');
+    runSearch();
+  }, [runSearch]);
+
   const counts = results.reduce((acc, item) => {
-    acc[item.type] = (acc[item.type] || 0) + 1;
+    acc[item.moduleType] = (acc[item.moduleType] || 0) + 1;
     acc.all = (acc.all || 0) + 1;
     return acc;
   }, { all: 0 } as Record<string, number>);
 
-  const displayResults = activeTab === 'all' ? results : results.filter(r => r.type === activeTab);
+  const displayResults = activeTab === 'all' ? results : results.filter(r => r.moduleType === activeTab);
 
   return (
     <div className="min-h-screen bg-background">
       <Header />
-      
-      <main className="container mx-auto px-4 py-8 mt-16 max-w-7xl">
-        <Button variant="ghost" className="mb-6 -ml-4" onClick={() => navigate('/placement/dashboard')}>
-          <ArrowLeft className="w-4 h-4 mr-2" /> Back to Dashboard
-        </Button>
 
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight mb-2">Search Results</h1>
-            <p className="text-muted-foreground">Showing results for <span className="font-semibold text-foreground">"{query}"</span></p>
-          </div>
-          <div className="w-full md:w-auto flex-1 max-w-md">
-            <UnifiedSearchBar />
-          </div>
+      <main id="main-content" className="container mx-auto px-4 py-8 max-w-6xl space-y-6">
+        <SectionHeader
+          as="h1"
+          eyebrow="Placement Search"
+          title="Search Placement Workspace"
+          description={
+            query
+              ? `Showing live index matches for "${query}" across companies, DSA, study groups, and Q&A.`
+              : 'Enter at least 2 characters to search companies, DSA problems, study groups, and Q&A.'
+          }
+          breadcrumbs={[
+            { label: 'Placement Hub', href: '/placement' },
+            { label: 'Dashboard', href: '/placement/dashboard' },
+            { label: 'Search' },
+          ]}
+        />
+
+        <div className="max-w-xl">
+          <UnifiedSearchBar />
         </div>
 
-        {results.length > 0 ? (
-          <div className="flex flex-col lg:flex-row gap-8">
-            {/* Sidebar / Filters */}
-            <div className="w-full lg:w-64 shrink-0">
-              <div className="sticky top-24">
-                <h3 className="font-semibold mb-4">Filter by Type</h3>
-                <div className="flex flex-col gap-1">
-                  {Object.entries(TYPE_LABELS).map(([key, label]) => {
-                    const count = counts[key] || 0;
-                    if (key !== 'all' && count === 0) return null;
-                    
-                    return (
-                      <Button
-                        key={key}
-                        variant={activeTab === key ? "secondary" : "ghost"}
-                        className="justify-between w-full"
-                        onClick={() => setActiveTab(key)}
-                      >
-                        <span>{label}</span>
-                        <Badge variant="secondary" className="ml-2">{count}</Badge>
-                      </Button>
-                    );
-                  })}
-                </div>
+        {loading ? (
+          <SkeletonList rows={5} />
+        ) : error ? (
+          <ErrorState
+            title="Search unavailable"
+            description={error}
+            onRetry={runSearch}
+          />
+        ) : query.length < 2 ? (
+          <EmptyState
+            icon={Search}
+            title="Start typing to search"
+            description="Search for target companies, algorithm topics, mock mentors, or peer Q&A threads."
+          />
+        ) : results.length > 0 ? (
+          <div className="flex flex-col lg:flex-row gap-6">
+            <div className="w-full lg:w-60 shrink-0">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
+                Filter by Category
+              </h2>
+              <div className="flex lg:flex-col gap-1.5 overflow-x-auto pb-1">
+                {Object.entries(TYPE_LABELS).map(([key, label]) => {
+                  const count = counts[key] || 0;
+                  if (key !== 'all' && count === 0) return null;
+
+                  return (
+                    <Button
+                      key={key}
+                      variant={activeTab === key ? 'secondary' : 'ghost'}
+                      size="sm"
+                      className="justify-between shrink-0"
+                      onClick={() => setActiveTab(key)}
+                    >
+                      <span>{label}</span>
+                      <Badge variant="outline" className="ml-2 type-numeric">
+                        {count}
+                      </Badge>
+                    </Button>
+                  );
+                })}
               </div>
             </div>
 
-            {/* Results List */}
-            <div className="flex-1 space-y-4">
-              {displayResults.map(item => {
-                const Icon = ICONS[item.type as keyof typeof ICONS] || Search;
+            <div className="flex-1 space-y-3">
+              {displayResults.map((item) => {
+                const Icon = ICONS[item.moduleType] || Search;
+                const targetUrl = resolveItemRoute(item);
                 return (
-                  <Card key={item.id} className="hover:border-primary/50 transition-colors cursor-pointer group">
+                  <Card key={item._id} variant="interactive" className="group">
                     <CardContent className="p-4 flex gap-4 items-start">
-                      <div className="mt-1 bg-muted p-2 rounded-md group-hover:bg-primary/10 transition-colors">
-                        <Icon className="w-5 h-5 text-muted-foreground group-hover:text-primary transition-colors" />
+                      <div className="mt-0.5 bg-surface-muted p-2 rounded-lg text-muted-foreground group-hover:text-primary transition-colors">
+                        <Icon className="w-4 h-4" aria-hidden="true" />
                       </div>
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2 mb-1">
-                          <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                            {TYPE_LABELS[item.type as keyof typeof TYPE_LABELS]}
-                          </span>
-                        </div>
-                        <h3 className="text-lg font-semibold text-foreground group-hover:text-primary transition-colors">
-                          {item.title}
-                        </h3>
-                        <p className="text-sm text-muted-foreground mt-1">{item.blurb}</p>
-                        
-                        <div className="flex gap-2 mt-3">
-                          {item.matchTags.slice(0, 3).map(tag => (
-                            <Badge key={tag} variant="outline" className="text-xs font-normal text-muted-foreground">
-                              {tag}
-                            </Badge>
-                          ))}
-                        </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-0.5">
+                          {TYPE_LABELS[item.moduleType] || item.moduleType}
+                        </p>
+                        <h3 className="text-base font-semibold text-foreground truncate">{item.title}</h3>
+                        {item.description && (
+                          <p className="text-sm text-muted-foreground mt-1 line-clamp-2">{item.description}</p>
+                        )}
+                        {(item.matchTags?.length || item.companyTags?.length) ? (
+                          <div className="flex flex-wrap gap-1.5 mt-2.5">
+                            {[...(item.companyTags || []), ...(item.matchTags || [])].slice(0, 4).map((tag) => (
+                              <Badge key={tag} variant="outline" className="text-[11px] font-normal">
+                                {tag}
+                              </Badge>
+                            ))}
+                          </div>
+                        ) : null}
                       </div>
-                      <Button variant="ghost" size="sm" className="opacity-0 group-hover:opacity-100 transition-opacity">
-                        View
+                      <Button variant="ghost" size="sm" onClick={() => navigate(targetUrl)} className="shrink-0">
+                        Open
+                        <ArrowRight className="w-3.5 h-3.5 ml-1" />
                       </Button>
                     </CardContent>
                   </Card>
@@ -138,29 +219,15 @@ export default function PlacementSearch() {
             </div>
           </div>
         ) : (
-          <div className="flex flex-col items-center justify-center py-24 text-center max-w-md mx-auto">
-            <div className="bg-muted w-16 h-16 rounded-full flex items-center justify-center mb-6">
-              <Search className="w-8 h-8 text-muted-foreground" />
-            </div>
-            <h2 className="text-2xl font-bold mb-2">No results found</h2>
-            <p className="text-muted-foreground mb-8">
-              We couldn't find anything matching <span className="font-semibold text-foreground">"{query}"</span>. 
-              Try checking your spelling or using more general terms.
-            </p>
-            
-            <Card className="w-full bg-gradient-to-br from-primary/5 to-background border-primary/20">
-              <CardContent className="p-6">
-                <MessageSquare className="w-8 h-8 text-primary mx-auto mb-3" />
-                <h3 className="font-bold text-lg mb-2">Still stuck?</h3>
-                <p className="text-sm text-muted-foreground mb-4">
-                  Ask the community or alumni network directly. Someone has likely solved this before.
-                </p>
-                <Button className="w-full" onClick={() => navigate('/placement/doubt-solving')}>
-                  Go to Doubt Solving
-                </Button>
-              </CardContent>
-            </Card>
-          </div>
+          <EmptyState
+            icon={Search}
+            title="No matching items found"
+            description={`No indexed items matched "${query}". You can ask peers directly in Doubt Solving.`}
+            actionLabel="Go to Doubt Solving"
+            onAction={() => navigate('/placement/doubt-solving')}
+            secondaryActionLabel="Explore Companies"
+            onSecondaryAction={() => navigate('/placement/interview-prep')}
+          />
         )}
       </main>
     </div>

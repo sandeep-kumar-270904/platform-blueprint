@@ -54,7 +54,7 @@ export const useInterviewCompanies = (search: string, type: string) => {
   return useQuery({
     queryKey: ['interview-companies', search, type],
     queryFn: async () => {
-      const token = localStorage.getItem('accessToken');
+      const token = (localStorage.getItem('token') || localStorage.getItem('accessToken'));
       const params = new URLSearchParams({ search, type });
       const res = await axios.get(`${API_URL}/api/interview-prep/companies?${params}`, {
         headers: { Authorization: `Bearer ${token}` }
@@ -68,7 +68,7 @@ export const useCompanyDetail = (id: string) => {
   return useQuery({
     queryKey: ['company-prep', id],
     queryFn: async () => {
-      const token = localStorage.getItem('accessToken');
+      const token = (localStorage.getItem('token') || localStorage.getItem('accessToken'));
       const res = await axios.get(`${API_URL}/api/interview-prep/companies/${id}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
@@ -82,7 +82,7 @@ export const useCompanyExperiences = (id: string) => {
   return useQuery({
     queryKey: ['company-experiences', id],
     queryFn: async () => {
-      const token = localStorage.getItem('accessToken');
+      const token = (localStorage.getItem('token') || localStorage.getItem('accessToken'));
       const res = await axios.get(`${API_URL}/api/interview-prep/companies/${id}/experiences`, {
         headers: { Authorization: `Bearer ${token}` }
       });
@@ -96,7 +96,7 @@ export const useInterviewProgress = (companyId: string) => {
   return useQuery({
     queryKey: ['interview-progress', companyId],
     queryFn: async () => {
-      const token = localStorage.getItem('accessToken');
+      const token = (localStorage.getItem('token') || localStorage.getItem('accessToken'));
       const res = await axios.get(`${API_URL}/api/interview-prep/progress/${companyId}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
@@ -110,7 +110,7 @@ export const useToggleInterviewProgress = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ companyId, type, questionId, reviewed }: { companyId: string; type: 'tech'|'hr'; questionId: string; reviewed: boolean }) => {
-      const token = localStorage.getItem('accessToken');
+      const token = (localStorage.getItem('token') || localStorage.getItem('accessToken'));
       const res = await axios.post(`${API_URL}/api/interview-prep/progress/${companyId}/toggle`, 
         { type, questionId, reviewed },
         { headers: { Authorization: `Bearer ${token}` } }
@@ -147,7 +147,7 @@ export const useSubmitExperience = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ companyId, data }: { companyId: string, data: any }) => {
-      const token = localStorage.getItem('accessToken');
+      const token = (localStorage.getItem('token') || localStorage.getItem('accessToken'));
       const res = await axios.post(`${API_URL}/api/interview-prep/companies/${companyId}/experiences`, data, {
         headers: { Authorization: `Bearer ${token}` }
       });

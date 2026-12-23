@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { Header } from "@/components/layout/Header";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -6,18 +6,20 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Loader2, FileText, Download, Upload, Target, ExternalLink } from "lucide-react";
-import { useAuth } from "@/hooks/useAuth";
+import { SectionHeader } from "@/components/ui/section-header";
+import { EmptyState, ErrorState } from "@/components/ui/EmptyState";
+import { SkeletonCard } from "@/components/ui/skeleton";
+import { Badge, StatusBadge } from "@/components/ui/badge";
+import { Loader2, FileText, Download, Upload } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { Badge } from "@/components/ui/badge";
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
 const PlacementResources = () => {
-  const { user } = useAuth();
   const { toast } = useToast();
   const [resources, setResources] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [showUpload, setShowUpload] = useState(false);
   const [filterCategory, setFilterCategory] = useState("All");
@@ -26,32 +28,35 @@ const PlacementResources = () => {
     title: "",
     description: "",
     category: "General",
-    file: null as File | null
+    file: null as File | null,
   });
 
-  useEffect(() => {
-    fetchResources();
-  }, []);
-
-  const fetchResources = async () => {
+  const fetchResources = useCallback(async () => {
+    setLoading(true);
+    setError(null);
     try {
       const res = await fetch(`${API_URL}/api/placement-resources`, {
-        headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+        headers: { Authorization: `Bearer ${localStorage.getItem("token") || ""}` },
       });
-      if (res.ok) {
-        setResources(await res.json());
+      if (!res.ok) {
+        throw new Error("Unable to load placement resources.");
       }
-    } catch (e) {
-      console.error(e);
+      setResources(await res.json());
+    } catch (e: any) {
+      setError(e?.message || "Failed to fetch resources.");
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    fetchResources();
+  }, [fetchResources]);
 
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.file) {
-      toast({ title: "Error", description: "Please select a file.", variant: "destructive" });
+      toast({ title: "Missing file", description: "Please select a document to upload.", variant: "destructive" });
       return;
     }
 
@@ -65,18 +70,18 @@ const PlacementResources = () => {
     try {
       const res = await fetch(`${API_URL}/api/placement-resources`, {
         method: "POST",
-        headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` },
-        body: data
+        headers: { Authorization: `Bearer ${localStorage.getItem("token") || ""}` },
+        body: data,
       });
 
-      if (res.ok) {
-        toast({ title: "Success", description: "Resource uploaded successfully!" });
-        setShowUpload(false);
-        setFormData({ title: "", description: "", category: "General", file: null });
-        fetchResources();
-      } else {
-        throw new Error("Failed to upload");
+      if (!res.ok) {
+        throw new Error("Failed to upload resource");
       }
+
+      toast({ title: "Uploaded", description: "Resource shared successfully." });
+      setShowUpload(false);
+      setFormData({ title: "", description: "", category: "General", file: null });
+      fetchResources();
     } catch (err: any) {
       toast({ title: "Error", description: err.message, variant: "destructive" });
     } finally {
@@ -84,44 +89,59 @@ const PlacementResources = () => {
     }
   };
 
-  const filteredResources = filterCategory === "All" ? resources : resources.filter(r => r.category === filterCategory);
+  const filteredResources =
+    filterCategory === "All" ? resources : resources.filter((r) => r.category === filterCategory);
 
   return (
     <div className="min-h-screen bg-background">
       <Header />
-      <div className="container mx-auto px-4 py-8">
-        <div className="flex justify-between items-center mb-8">
-          <div>
-            <h1 className="text-3xl font-bold flex items-center gap-2">
-              <Target className="text-primary w-8 h-8" />
-              Placement Resources
-            </h1>
-            <p className="text-muted-foreground mt-2">
-              Combined view of official and community-uploaded study materials.
-            </p>
-          </div>
-          <Button onClick={() => setShowUpload(!showUpload)}>
-            <Upload className="w-4 h-4 mr-2" /> Upload Resource
-          </Button>
-        </div>
+
+      <main id="main-content" className="container mx-auto px-4 py-8 max-w-6xl space-y-6">
+        <SectionHeader
+          as="h1"
+          eyebrow="Placement Preparation"
+          title="Placement Resource Library"
+          description="Official placement handbooks and verified peer study guides organized by topic."
+          breadcrumbs={[
+            { label: "Placement Hub", href: "/placement" },
+            { label: "Resources" },
+          ]}
+          actions={
+            <Button size="sm" onClick={() => setShowUpload((s) => !s)}>
+              <Upload className="w-4 h-4 mr-1.5" />
+              {showUpload ? "Close Upload" : "Upload Resource"}
+            </Button>
+          }
+        />
 
         {showUpload && (
-          <Card className="mb-8 border-primary/20 bg-primary/5">
+          <Card>
             <CardHeader>
-              <CardTitle>Share a Resource</CardTitle>
-              <CardDescription>Upload PDFs or documents to help your peers prepare.</CardDescription>
+              <CardTitle>Share a Study Resource</CardTitle>
+              <CardDescription>Upload PDFs or prep documents to help peers prepare.</CardDescription>
             </CardHeader>
             <CardContent>
               <form onSubmit={handleUpload} className="space-y-4">
                 <div className="grid md:grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label>Title</Label>
-                    <Input required value={formData.title} onChange={e => setFormData({ ...formData, title: e.target.value })} placeholder="e.g. Google Interview Guide" />
+                  <div className="space-y-1.5">
+                    <Label htmlFor="resource-title">Title</Label>
+                    <Input
+                      id="resource-title"
+                      required
+                      value={formData.title}
+                      onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                      placeholder="e.g. System Design Interview Notes"
+                    />
                   </div>
-                  <div className="space-y-2">
-                    <Label>Category</Label>
-                    <Select value={formData.category} onValueChange={v => setFormData({ ...formData, category: v })}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="resource-category">Category</Label>
+                    <Select
+                      value={formData.category}
+                      onValueChange={(v) => setFormData({ ...formData, category: v })}
+                    >
+                      <SelectTrigger id="resource-category">
+                        <SelectValue />
+                      </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="DSA">DSA</SelectItem>
                         <SelectItem value="Aptitude">Aptitude</SelectItem>
@@ -132,16 +152,29 @@ const PlacementResources = () => {
                     </Select>
                   </div>
                 </div>
-                <div className="space-y-2">
-                  <Label>Description</Label>
-                  <Textarea required value={formData.description} onChange={e => setFormData({ ...formData, description: e.target.value })} placeholder="What does this resource contain?" />
+                <div className="space-y-1.5">
+                  <Label htmlFor="resource-desc">Description</Label>
+                  <Textarea
+                    id="resource-desc"
+                    required
+                    value={formData.description}
+                    onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                    placeholder="Briefly summarize what this guide covers..."
+                  />
                 </div>
-                <div className="space-y-2">
-                  <Label>File (PDF/DOC)</Label>
-                  <Input type="file" required onChange={e => setFormData({ ...formData, file: e.target.files?.[0] || null })} />
+                <div className="space-y-1.5">
+                  <Label htmlFor="resource-file">Document (PDF / DOC)</Label>
+                  <Input
+                    id="resource-file"
+                    type="file"
+                    required
+                    onChange={(e) => setFormData({ ...formData, file: e.target.files?.[0] || null })}
+                  />
                 </div>
                 <div className="flex justify-end gap-2">
-                  <Button type="button" variant="ghost" onClick={() => setShowUpload(false)}>Cancel</Button>
+                  <Button type="button" variant="ghost" onClick={() => setShowUpload(false)}>
+                    Cancel
+                  </Button>
                   <Button type="submit" disabled={uploading}>
                     {uploading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
                     Upload
@@ -152,54 +185,75 @@ const PlacementResources = () => {
           </Card>
         )}
 
-        <div className="mb-6 flex gap-2 overflow-x-auto pb-2">
-          {["All", "DSA", "Aptitude", "HR", "Company Specific", "General"].map(cat => (
-            <Badge 
-              key={cat} 
-              variant={filterCategory === cat ? "default" : "outline"} 
-              className="cursor-pointer text-sm py-1 px-3"
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {["All", "DSA", "Aptitude", "HR", "Company Specific", "General"].map((cat) => (
+            <Button
+              key={cat}
+              type="button"
+              size="sm"
+              variant={filterCategory === cat ? "default" : "outline"}
               onClick={() => setFilterCategory(cat)}
             >
               {cat}
-            </Badge>
+            </Button>
           ))}
         </div>
 
         {loading ? (
-          <div className="flex justify-center py-12"><Loader2 className="w-8 h-8 animate-spin" /></div>
-        ) : filteredResources.length === 0 ? (
-          <div className="text-center py-12 border rounded-lg bg-muted/10">
-            <FileText className="w-12 h-12 mx-auto text-muted-foreground opacity-50 mb-4" />
-            <p className="text-muted-foreground font-medium">No resources found in this category.</p>
-            <p className="text-sm text-muted-foreground mt-1">Be the first to upload one!</p>
+          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
+            <SkeletonCard />
+            <SkeletonCard />
+            <SkeletonCard />
           </div>
+        ) : error ? (
+          <ErrorState title="Failed to load resources" description={error} onRetry={fetchResources} />
+        ) : filteredResources.length === 0 ? (
+          <EmptyState
+            icon={FileText}
+            title="No resources in this category"
+            description="Upload a study document or switch categories to view shared guides."
+            actionLabel={filterCategory !== "All" ? "Show all categories" : "Upload Resource"}
+            onAction={
+              filterCategory !== "All" ? () => setFilterCategory("All") : () => setShowUpload(true)
+            }
+          />
         ) : (
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
             {filteredResources.map((res: any) => (
-              <Card key={res._id} className="hover:shadow-md transition-shadow flex flex-col">
+              <Card key={res._id} variant="interactive" className="flex flex-col">
                 <CardHeader className="pb-3">
-                  <div className="flex justify-between items-start mb-2">
-                    <Badge variant={res.isAdminUpload ? "default" : "secondary"}>
-                      {res.category}
-                    </Badge>
-                    {res.isAdminUpload && <Badge variant="outline" className="bg-amber-100 text-amber-800 border-amber-200">Official</Badge>}
+                  <div className="flex justify-between items-start gap-2 mb-2">
+                    <Badge variant={res.isAdminUpload ? "default" : "secondary"}>{res.category}</Badge>
+                    {res.isAdminUpload && <StatusBadge status="info" label="Official" />}
                   </div>
-                  <CardTitle className="text-lg line-clamp-2" title={res.title}>{res.title}</CardTitle>
+                  <CardTitle className="text-base line-clamp-2" title={res.title}>
+                    {res.title}
+                  </CardTitle>
                   <CardDescription className="line-clamp-2 mt-1">{res.description}</CardDescription>
                 </CardHeader>
-                <CardContent className="mt-auto pt-4 border-t flex items-center justify-between">
-                  <div className="text-xs text-muted-foreground flex items-center gap-2">
-                    <div className="w-6 h-6 rounded-full bg-muted flex items-center justify-center overflow-hidden">
+                <CardContent className="mt-auto pt-3 border-t border-border flex items-center justify-between gap-2">
+                  <div className="text-xs text-muted-foreground flex items-center gap-2 min-w-0">
+                    <div className="w-6 h-6 rounded-full bg-surface-muted border border-border flex items-center justify-center overflow-hidden shrink-0">
                       {res.uploadedBy?.avatar_url ? (
-                        <img src={`${API_URL}${res.uploadedBy.avatar_url}`} alt="avatar" className="w-full h-full object-cover" />
+                        <img
+                          src={`${API_URL}${res.uploadedBy.avatar_url}`}
+                          alt={res.uploadedBy?.full_name || "Uploader"}
+                          className="w-full h-full object-cover"
+                        />
                       ) : (
-                        <span>{res.uploadedBy?.full_name?.charAt(0) || '?'}</span>
+                        <span>{res.uploadedBy?.full_name?.charAt(0) || "?"}</span>
                       )}
                     </div>
-                    <span>By {res.uploadedBy?.full_name || 'Anonymous'}</span>
+                    <span className="truncate">By {res.uploadedBy?.full_name || "Anonymous"}</span>
                   </div>
                   <Button size="sm" variant="ghost" asChild>
-                    <a href={`${API_URL}${res.fileUrl}`} target="_blank" rel="noreferrer" download>
+                    <a
+                      href={`${API_URL}${res.fileUrl}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      download
+                      aria-label={`Download ${res.title}`}
+                    >
                       <Download className="w-4 h-4" />
                     </a>
                   </Button>
@@ -208,7 +262,7 @@ const PlacementResources = () => {
             ))}
           </div>
         )}
-      </div>
+      </main>
     </div>
   );
 };

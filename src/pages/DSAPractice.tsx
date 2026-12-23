@@ -1,26 +1,33 @@
 import { useState } from "react";
 import { Header } from "@/components/layout/Header";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
+import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
+import { SectionHeader } from "@/components/ui/section-header";
+import { SearchInput } from "@/components/ui/search-input";
+import { SimplePagination } from "@/components/ui/pagination";
+import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
+import { EmptyState, ErrorState } from "@/components/ui/EmptyState";
+import { SkeletonList } from "@/components/ui/skeleton";
 import { useDSAProblems, useDSAProgress, useDSAMetadata, useToggleSolve, useResetDSAProgress } from "@/hooks/useDSA";
-import { Loader2, Search, ExternalLink, RefreshCw, AlertTriangle, ArrowLeft } from "lucide-react";
-import { useNavigate } from "react-router-dom";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Code, ExternalLink, RefreshCw } from "lucide-react";
 
 const DSAPractice = () => {
-  const navigate = useNavigate();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [difficulty, setDifficulty] = useState("");
   const [topic, setTopic] = useState("");
   const [company, setCompany] = useState("");
 
-  const { data: problemsData, isLoading: problemsLoading } = useDSAProblems(page, search, difficulty, topic, company);
+  const {
+    data: problemsData,
+    isLoading: problemsLoading,
+    isError: problemsError,
+    refetch: refetchProblems,
+  } = useDSAProblems(page, search, difficulty, topic, company);
   const { data: progressData, isLoading: progressLoading } = useDSAProgress();
   const { data: metadata } = useDSAMetadata();
   const { mutate: toggleSolve } = useToggleSolve();
@@ -28,12 +35,16 @@ const DSAPractice = () => {
 
   const [isResetOpen, setIsResetOpen] = useState(false);
 
-  const getDifficultyColor = (diff: string) => {
+  const getDifficultyStatus = (diff: string) => {
     switch (diff.toLowerCase()) {
-      case 'easy': return 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400 border-green-200 dark:border-green-800';
-      case 'medium': return 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400 border-yellow-200 dark:border-yellow-800';
-      case 'hard': return 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400 border-red-200 dark:border-red-800';
-      default: return 'bg-secondary text-secondary-foreground';
+      case "easy":
+        return "success" as const;
+      case "medium":
+        return "warning" as const;
+      case "hard":
+        return "error" as const;
+      default:
+        return "neutral" as const;
     }
   };
 
@@ -45,82 +56,87 @@ const DSAPractice = () => {
 
   const handleReset = () => {
     resetProgress(undefined, {
-      onSuccess: () => setIsResetOpen(false)
+      onSuccess: () => setIsResetOpen(false),
     });
   };
 
-  const percentComplete = progressData && progressData.totalProblems > 0 
-    ? Math.round((progressData.solved_problems.length / progressData.totalProblems) * 100) 
-    : 0;
+  const solvedCount = progressData?.solved_problems.length || 0;
+  const totalCount = progressData?.totalProblems || 0;
+  const percentComplete = totalCount > 0 ? Math.round((solvedCount / totalCount) * 100) : 0;
 
   return (
     <div className="min-h-screen bg-background">
       <Header />
-      
-      <main className="container mx-auto px-4 py-8 md:py-12 max-w-5xl">
-        <div className="flex items-center gap-4 mb-8">
-          <Button variant="ghost" size="icon" onClick={() => navigate('/placement')}>
-            <ArrowLeft className="h-5 w-5" />
-          </Button>
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight">DSA Practice</h1>
-            <p className="text-muted-foreground mt-1">Curated data structures and algorithms problems for interviews.</p>
-          </div>
-        </div>
+
+      <main id="main-content" className="container mx-auto px-4 py-8 max-w-5xl space-y-6">
+        <SectionHeader
+          as="h1"
+          eyebrow="Placement Preparation"
+          title="DSA Practice"
+          description="Curated data structures and algorithms problem set filtered by topic, difficulty, and target company."
+          breadcrumbs={[
+            { label: "Placement Hub", href: "/placement" },
+            { label: "DSA Practice" },
+          ]}
+          actions={
+            <Button
+              variant="outline"
+              size="sm"
+              className="text-destructive hover:bg-destructive/10"
+              onClick={() => setIsResetOpen(true)}
+              disabled={solvedCount === 0}
+            >
+              <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+              Reset Progress
+            </Button>
+          }
+        />
+
+        <ConfirmationDialog
+          open={isResetOpen}
+          onOpenChange={setIsResetOpen}
+          variant="destructive"
+          title="Reset DSA Progress"
+          description="Are you sure you want to reset your DSA progress? This will unmark all solved problems and cannot be undone."
+          confirmLabel="Yes, Reset Progress"
+          isLoading={isResetting}
+          onConfirm={handleReset}
+        />
 
         {/* Progress Bar Section */}
-        <Card className="p-6 mb-8 border-primary/20 bg-primary/5">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4">
+        <Card className="p-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
             <div>
-              <h2 className="text-lg font-semibold">Your Progress</h2>
-              <p className="text-sm text-muted-foreground">
-                {progressLoading ? <Loader2 className="h-3 w-3 animate-spin inline" /> : progressData?.solved_problems.length || 0} / {progressData?.totalProblems || 0} problems solved
+              <h2 className="text-base font-semibold">Completion Progress</h2>
+              <p className="text-sm text-muted-foreground type-numeric">
+                {progressLoading ? "Calculating..." : `${solvedCount} of ${totalCount} problems solved`}
               </p>
             </div>
-            <div className="flex items-center gap-4">
-              <span className="text-2xl font-bold text-primary">{percentComplete}%</span>
-              <Dialog open={isResetOpen} onOpenChange={setIsResetOpen}>
-                <DialogTrigger asChild>
-                  <Button variant="outline" size="sm" className="text-destructive hover:bg-destructive/10">
-                    <RefreshCw className="mr-2 h-3 w-3" /> Reset
-                  </Button>
-                </DialogTrigger>
-                <DialogContent>
-                  <DialogHeader>
-                    <DialogTitle className="flex items-center text-destructive">
-                      <AlertTriangle className="mr-2 h-5 w-5" /> Reset Progress
-                    </DialogTitle>
-                    <DialogDescription>
-                      Are you sure you want to reset your DSA progress? This will unmark all solved problems and cannot be undone.
-                    </DialogDescription>
-                  </DialogHeader>
-                  <DialogFooter>
-                    <Button variant="outline" onClick={() => setIsResetOpen(false)}>Cancel</Button>
-                    <Button variant="destructive" onClick={handleReset} disabled={isResetting}>
-                      {isResetting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : 'Yes, Reset Progress'}
-                    </Button>
-                  </DialogFooter>
-                </DialogContent>
-              </Dialog>
-            </div>
+            <span className="text-2xl font-bold type-numeric text-primary">{percentComplete}%</span>
           </div>
-          <Progress value={percentComplete} className="h-3" />
+          <Progress value={percentComplete} className="h-2.5" />
         </Card>
 
         {/* Filters */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input 
-              placeholder="Search problems..." 
-              value={search}
-              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-              className="pl-9"
-            />
-          </div>
-          
-          <Select value={difficulty} onValueChange={(v) => { setDifficulty(v === "all" ? "" : v); setPage(1); }}>
-            <SelectTrigger>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <SearchInput
+            placeholder="Search problems..."
+            value={search}
+            onChange={(val) => {
+              setSearch(val);
+              setPage(1);
+            }}
+            aria-label="Search DSA problems"
+          />
+
+          <Select
+            value={difficulty || "all"}
+            onValueChange={(v) => {
+              setDifficulty(v === "all" ? "" : v);
+              setPage(1);
+            }}
+          >
+            <SelectTrigger aria-label="Filter by difficulty">
               <SelectValue placeholder="Difficulty" />
             </SelectTrigger>
             <SelectContent>
@@ -131,83 +147,136 @@ const DSAPractice = () => {
             </SelectContent>
           </Select>
 
-          <Select value={topic} onValueChange={(v) => { setTopic(v === "all" ? "" : v); setPage(1); }}>
-            <SelectTrigger>
+          <Select
+            value={topic || "all"}
+            onValueChange={(v) => {
+              setTopic(v === "all" ? "" : v);
+              setPage(1);
+            }}
+          >
+            <SelectTrigger aria-label="Filter by topic">
               <SelectValue placeholder="Topic" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All Topics</SelectItem>
-              {metadata?.topics.map(t => (
-                <SelectItem key={t} value={t}>{t}</SelectItem>
+              {metadata?.topics.map((t) => (
+                <SelectItem key={t} value={t}>
+                  {t}
+                </SelectItem>
               ))}
             </SelectContent>
           </Select>
 
-          <Select value={company} onValueChange={(v) => { setCompany(v === "all" ? "" : v); setPage(1); }}>
-            <SelectTrigger>
+          <Select
+            value={company || "all"}
+            onValueChange={(v) => {
+              setCompany(v === "all" ? "" : v);
+              setPage(1);
+            }}
+          >
+            <SelectTrigger aria-label="Filter by company">
               <SelectValue placeholder="Company" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All Companies</SelectItem>
-              {metadata?.companies.map(c => (
-                <SelectItem key={c} value={c}>{c}</SelectItem>
+              {metadata?.companies.map((c) => (
+                <SelectItem key={c} value={c}>
+                  {c}
+                </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </div>
 
         {/* Problem List */}
-        <div className="border rounded-lg bg-card">
-          <div className="grid grid-cols-[40px_1fr_100px_100px_100px] gap-4 p-4 border-b bg-muted/50 font-medium text-sm text-muted-foreground">
-            <div className="flex justify-center">Status</div>
-            <div>Problem</div>
-            <div className="hidden sm:block">Difficulty</div>
-            <div className="hidden sm:block">Topic</div>
-            <div className="hidden md:flex justify-end">Action</div>
-          </div>
+        {problemsLoading ? (
+          <SkeletonList rows={6} />
+        ) : problemsError ? (
+          <ErrorState
+            title="Unable to load DSA problems"
+            description="Check your connection or sign-in status and try again."
+            onRetry={() => refetchProblems()}
+          />
+        ) : !problemsData?.problems?.length ? (
+          <EmptyState
+            icon={Code}
+            title="No problems match your filters"
+            description="Try clearing the search query or selecting a broader topic or company filter."
+            actionLabel={search || difficulty || topic || company ? "Clear filters" : undefined}
+            onAction={
+              search || difficulty || topic || company
+                ? () => {
+                    setSearch("");
+                    setDifficulty("");
+                    setTopic("");
+                    setCompany("");
+                    setPage(1);
+                  }
+                : undefined
+            }
+          />
+        ) : (
+          <div className="border border-border rounded-xl bg-card overflow-hidden">
+            <div className="grid grid-cols-[44px_1fr_auto] sm:grid-cols-[44px_1fr_110px_130px_70px] gap-4 px-4 py-3 border-b border-border bg-surface-muted/50 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <div className="flex justify-center">Done</div>
+              <div>Problem</div>
+              <div className="hidden sm:block">Difficulty</div>
+              <div className="hidden sm:block">Topic</div>
+              <div className="hidden sm:flex justify-end">Link</div>
+            </div>
 
-          {problemsLoading ? (
-            <div className="flex justify-center items-center p-12">
-              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-            </div>
-          ) : problemsData?.problems.length === 0 ? (
-            <div className="text-center p-12 text-muted-foreground">
-              No problems found matching your filters.
-            </div>
-          ) : (
-            <div className="divide-y">
-              {problemsData?.problems.map((problem) => {
+            <div className="divide-y divide-border">
+              {problemsData.problems.map((problem) => {
                 const solved = isSolved(problem._id);
                 return (
-                  <div key={problem._id} className={`grid grid-cols-[40px_1fr_auto] sm:grid-cols-[40px_1fr_100px_100px_100px] gap-4 p-4 items-center hover:bg-secondary/20 transition-colors ${solved ? 'opacity-70' : ''}`}>
+                  <div
+                    key={problem._id}
+                    className={`grid grid-cols-[44px_1fr_auto] sm:grid-cols-[44px_1fr_110px_130px_70px] gap-4 px-4 py-3.5 items-center hover:bg-surface-muted/40 transition-colors ${
+                      solved ? "opacity-75" : ""
+                    }`}
+                  >
                     <div className="flex justify-center">
-                      <Checkbox 
-                        checked={solved} 
-                        onCheckedChange={(c) => handleToggle(problem._id, c as boolean)}
+                      <Checkbox
+                        checked={solved}
+                        aria-label={`Mark ${problem.title} as solved`}
+                        onCheckedChange={(c) => handleToggle(problem._id, Boolean(c))}
                         className="h-5 w-5 rounded-md"
                       />
                     </div>
-                    <div>
-                      <div className={`font-medium ${solved ? 'line-through text-muted-foreground' : ''}`}>{problem.title}</div>
-                      <div className="flex flex-wrap gap-1 mt-1 sm:hidden">
-                        <Badge variant="outline" className={`text-[10px] ${getDifficultyColor(problem.difficulty)}`}>{problem.difficulty}</Badge>
-                        <Badge variant="outline" className="text-[10px]">{problem.topic}</Badge>
+                    <div className="min-w-0">
+                      <div className={`font-medium text-sm ${solved ? "line-through text-muted-foreground" : "text-foreground"}`}>
+                        {problem.title}
                       </div>
-                      <div className="flex flex-wrap gap-1 mt-2">
-                        {problem.companies.map(c => (
-                          <Badge key={c} variant="secondary" className="text-[10px] bg-secondary/50">{c}</Badge>
-                        ))}
+                      <div className="flex flex-wrap gap-1.5 mt-1 sm:hidden">
+                        <StatusBadge status={getDifficultyStatus(problem.difficulty)} label={problem.difficulty} />
+                        <Badge variant="outline" className="text-[11px]">
+                          {problem.topic}
+                        </Badge>
                       </div>
+                      {problem.companies?.length > 0 && (
+                        <div className="flex flex-wrap gap-1 mt-1.5">
+                          {problem.companies.map((c) => (
+                            <Badge key={c} variant="secondary" className="text-[11px] font-normal">
+                              {c}
+                            </Badge>
+                          ))}
+                        </div>
+                      )}
                     </div>
                     <div className="hidden sm:block">
-                      <Badge variant="outline" className={`${getDifficultyColor(problem.difficulty)}`}>{problem.difficulty}</Badge>
+                      <StatusBadge status={getDifficultyStatus(problem.difficulty)} label={problem.difficulty} />
                     </div>
-                    <div className="hidden sm:block text-sm text-muted-foreground">
+                    <div className="hidden sm:block text-sm text-muted-foreground truncate">
                       {problem.topic}
                     </div>
-                    <div className="hidden sm:flex justify-end">
+                    <div className="flex justify-end">
                       <Button variant="ghost" size="icon" asChild>
-                        <a href={problem.link} target="_blank" rel="noopener noreferrer">
+                        <a
+                          href={problem.link}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`Open ${problem.title} problem link`}
+                        >
                           <ExternalLink className="h-4 w-4" />
                         </a>
                       </Button>
@@ -216,32 +285,17 @@ const DSAPractice = () => {
                 );
               })}
             </div>
-          )}
-        </div>
-
-        {/* Pagination */}
-        {problemsData && problemsData.totalPages > 1 && (
-          <div className="flex justify-center items-center gap-4 mt-8">
-            <Button 
-              variant="outline" 
-              disabled={page === 1}
-              onClick={() => setPage(p => p - 1)}
-            >
-              Previous
-            </Button>
-            <span className="text-sm text-muted-foreground">
-              Page {page} of {problemsData.totalPages}
-            </span>
-            <Button 
-              variant="outline" 
-              disabled={page === problemsData.totalPages}
-              onClick={() => setPage(p => p + 1)}
-            >
-              Next
-            </Button>
           </div>
         )}
 
+        {problemsData && problemsData.totalPages > 1 && (
+          <SimplePagination
+            currentPage={page}
+            totalPages={problemsData.totalPages}
+            onPageChange={setPage}
+            className="pt-2"
+          />
+        )}
       </main>
     </div>
   );

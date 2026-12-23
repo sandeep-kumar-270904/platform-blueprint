@@ -23,7 +23,7 @@ export const useDSAProblems = (page: number, search: string, difficulty: string,
   return useQuery<DSAProblemsResponse>({
     queryKey: ['dsa-problems', page, search, difficulty, topic, company],
     queryFn: async () => {
-      const token = localStorage.getItem('accessToken');
+      const token = (localStorage.getItem('token') || localStorage.getItem('accessToken'));
       const params = new URLSearchParams({
         page: page.toString(),
         limit: '20',
@@ -44,7 +44,7 @@ export const useDSAProgress = () => {
   return useQuery({
     queryKey: ['dsa-progress'],
     queryFn: async () => {
-      const token = localStorage.getItem('accessToken');
+      const token = (localStorage.getItem('token') || localStorage.getItem('accessToken'));
       const res = await axios.get(`${API_URL}/api/dsa/progress`, {
         headers: { Authorization: `Bearer ${token}` }
       });
@@ -57,7 +57,7 @@ export const useDSAMetadata = () => {
   return useQuery({
     queryKey: ['dsa-metadata'],
     queryFn: async () => {
-      const token = localStorage.getItem('accessToken');
+      const token = (localStorage.getItem('token') || localStorage.getItem('accessToken'));
       const res = await axios.get(`${API_URL}/api/dsa/metadata`, {
         headers: { Authorization: `Bearer ${token}` }
       });
@@ -70,7 +70,7 @@ export const useToggleSolve = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, solved }: { id: string; solved: boolean }) => {
-      const token = localStorage.getItem('accessToken');
+      const token = (localStorage.getItem('token') || localStorage.getItem('accessToken'));
       const res = await axios.post(`${API_URL}/api/dsa/problems/${id}/solve`, { solved }, {
         headers: { Authorization: `Bearer ${token}` }
       });
@@ -105,7 +105,7 @@ export const useResetDSAProgress = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () => {
-      const token = localStorage.getItem('accessToken');
+      const token = (localStorage.getItem('token') || localStorage.getItem('accessToken'));
       await axios.post(`${API_URL}/api/dsa/progress/reset`, {}, {
         headers: { Authorization: `Bearer ${token}` }
       });

@@ -3,7 +3,10 @@ import { useParams, useNavigate } from "react-router-dom";
 import { Header } from "@/components/layout/Header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { Badge, StatusBadge } from "@/components/ui/badge";
+import { SectionHeader } from "@/components/ui/section-header";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { SkeletonCard, SkeletonList } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -86,46 +89,76 @@ const CompanyPrepDetail = () => {
   const progressPercent = totalQuestions > 0 ? Math.round((totalReviewed / totalQuestions) * 100) : 0;
 
   if (companyLoading) {
-    return <div className="min-h-screen bg-background flex justify-center pt-24"><Loader2 className="h-8 w-8 animate-spin" /></div>;
+    return (
+      <div className="min-h-screen bg-background">
+        <Header />
+        <main id="main-content" className="container mx-auto px-4 py-8 max-w-5xl space-y-6">
+          <SkeletonCard />
+          <SkeletonList rows={4} />
+        </main>
+      </div>
+    );
   }
 
   if (!company) {
-    return <div className="min-h-screen bg-background flex justify-center pt-24">Company not found.</div>;
+    return (
+      <div className="min-h-screen bg-background">
+        <Header />
+        <main id="main-content" className="container mx-auto px-4 py-12 max-w-3xl">
+          <EmptyState
+            icon={Building}
+            title="Company guide not found"
+            description="This company interview guide could not be found or may have been removed."
+            actionLabel="Back to Interview Prep"
+            onAction={() => navigate('/placement/interview-prep')}
+          />
+        </main>
+      </div>
+    );
   }
 
   return (
     <div className="min-h-screen bg-background">
       <Header />
-      
-      <main className="container mx-auto px-4 py-8 md:py-12 max-w-5xl">
-        {/* Header Section */}
-        <div className="flex flex-col md:flex-row md:items-start justify-between gap-6 mb-8">
-          <div className="flex items-start gap-4">
-            <Button variant="ghost" size="icon" className="mt-1" onClick={() => navigate('/placement/interview-prep')}>
-              <ArrowLeft className="h-5 w-5" />
-            </Button>
-            <Avatar className="h-16 w-16 border bg-white mt-1">
+
+      <main id="main-content" className="container mx-auto px-4 py-8 max-w-5xl space-y-6">
+        <SectionHeader
+          as="h1"
+          eyebrow="Company Interview Guide"
+          title={`${company.name} Interview Guide`}
+          breadcrumbs={[
+            { label: 'Placement Hub', href: '/placement' },
+            { label: 'Interview Prep', href: '/placement/interview-prep' },
+            { label: company.name },
+          ]}
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="secondary">{company.companyType}</Badge>
+              <Badge variant="outline">{experiences?.length || 0} Experiences</Badge>
+            </div>
+          }
+        />
+
+        {/* Header Meta & Progress Card */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5">
+            <Avatar className="h-14 w-14 border border-border bg-white">
               <AvatarImage src={company.logoUrl} className="object-contain p-2" />
               <AvatarFallback>{company.name.charAt(0)}</AvatarFallback>
             </Avatar>
-            <div>
-              <h1 className="text-3xl font-bold tracking-tight">{company.name} Interview Guide</h1>
-              <div className="flex flex-wrap gap-2 mt-2">
-                <Badge variant="secondary">{company.companyType}</Badge>
-                <Badge variant="outline">{experiences?.length || 0} Experiences</Badge>
-              </div>
-            </div>
+            <p className="text-sm text-muted-foreground max-w-xl">
+              Review high-yield technical questions, behavioral guidance, peer interview debriefs, and timed OA simulations.
+            </p>
           </div>
-          
-          {/* Progress Card Mini */}
-          <Card className="w-full md:w-64 shrink-0 bg-primary/5 border-primary/20">
+
+          <Card className="w-full md:w-64 shrink-0">
             <CardContent className="p-4">
               <div className="flex justify-between items-end mb-2">
-                <span className="text-sm font-medium">Your Progress</span>
-                <span className="text-xl font-bold text-primary">{totalReviewed}/{totalQuestions}</span>
+                <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Checklist Progress</span>
+                <span className="text-lg font-bold type-numeric text-primary">{totalReviewed}/{totalQuestions}</span>
               </div>
               <Progress value={progressPercent} className="h-2" />
-              <p className="text-xs text-muted-foreground mt-2 text-right">questions reviewed</p>
+              <p className="text-xs text-muted-foreground mt-1.5 text-right type-numeric">{progressPercent}% reviewed</p>
             </CardContent>
           </Card>
         </div>
@@ -296,16 +329,23 @@ const CompanyPrepDetail = () => {
                         <span>{new Date(exp.createdAt).toLocaleDateString()}</span>
                       </div>
                     </div>
-                    <Badge variant="outline" className={
-                      exp.outcome === 'Offered' ? 'border-green-500 text-green-600 bg-green-50 dark:bg-green-950/20' : 
-                      exp.outcome === 'Rejected' ? 'border-red-500 text-red-600 bg-red-50 dark:bg-red-950/20' : 
-                      'border-yellow-500 text-yellow-600 bg-yellow-50 dark:bg-yellow-950/20'
-                    }>
-                      {exp.outcome === 'Offered' && <CheckCircle className="w-3 h-3 mr-1"/>}
-                      {exp.outcome === 'Rejected' && <XCircle className="w-3 h-3 mr-1"/>}
-                      {exp.outcome === 'Waitlisted' && <Clock className="w-3 h-3 mr-1"/>}
-                      {exp.outcome}
-                    </Badge>
+                    <StatusBadge
+                      status={
+                        exp.outcome === 'Offered'
+                          ? 'success'
+                          : exp.outcome === 'Rejected'
+                          ? 'error'
+                          : 'warning'
+                      }
+                      icon={
+                        exp.outcome === 'Offered'
+                          ? CheckCircle
+                          : exp.outcome === 'Rejected'
+                          ? XCircle
+                          : Clock
+                      }
+                      label={exp.outcome}
+                    />
                   </div>
                   <CardContent className="p-6">
                     <div className="space-y-6">

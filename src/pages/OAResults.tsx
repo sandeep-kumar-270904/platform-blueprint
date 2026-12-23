@@ -3,7 +3,10 @@ import { useParams, useNavigate, Link } from "react-router-dom";
 import { Header } from "@/components/layout/Header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { Loader2, ArrowLeft, CheckCircle, XCircle, Clock } from "lucide-react";
+import { SectionHeader } from "@/components/ui/section-header";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { SkeletonCard } from "@/components/ui/skeleton";
+import { CheckCircle, XCircle, FileWarning } from "lucide-react";
 import axios from "axios";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
@@ -31,42 +34,72 @@ export const OAResults = () => {
     fetchResults();
   }, [id]);
 
-  if (loading) return <div className="min-h-screen flex items-center justify-center"><Loader2 className="w-10 h-10 animate-spin" /></div>;
-  if (!result) return <div className="p-8">Result not found.</div>;
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-background">
+        <Header />
+        <main id="main-content" className="container mx-auto px-4 py-8 max-w-4xl space-y-6">
+          <SkeletonCard />
+          <SkeletonCard />
+        </main>
+      </div>
+    );
+  }
+  if (!result) {
+    return (
+      <div className="min-h-screen bg-background">
+        <Header />
+        <main id="main-content" className="container mx-auto px-4 py-12 max-w-3xl">
+          <EmptyState
+            icon={FileWarning}
+            title="OA Result not found"
+            description="We could not locate this assessment attempt or you do not have access to it."
+            actionLabel="Back to Interview Prep"
+            onAction={() => navigate('/placement/interview-prep')}
+          />
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background">
       <Header />
-      <main className="container mx-auto px-4 py-8 max-w-4xl">
-        <Button variant="ghost" onClick={() => navigate(-1)} className="mb-4">
-          <ArrowLeft className="w-4 h-4 mr-2" /> Back
-        </Button>
+      <main id="main-content" className="container mx-auto px-4 py-8 max-w-4xl space-y-6">
+        <SectionHeader
+          as="h1"
+          eyebrow="Online Assessment"
+          title="Simulation Results"
+          description={result.oaDefinition?.name || "Assessment performance and section review."}
+          breadcrumbs={[
+            { label: 'Placement Hub', href: '/placement' },
+            { label: 'Interview Prep', href: '/placement/interview-prep' },
+            { label: 'OA Results' },
+          ]}
+        />
 
-        <Card className="mb-8 border-primary/20 bg-primary/5">
-          <CardContent className="p-8 text-center">
-            <h1 className="text-3xl font-bold mb-2">Simulation Complete</h1>
-            <p className="text-muted-foreground mb-6">{result.oaDefinition?.name}</p>
-            
-            <div className="flex justify-center gap-12">
+        <Card>
+          <CardContent className="p-6 text-center">
+            <div className="flex flex-wrap justify-center gap-10">
               <div>
-                <p className="text-sm text-muted-foreground uppercase tracking-wider">Score</p>
-                <p className="text-4xl font-black text-primary">{result.overallScore} / {result.maxScore}</p>
+                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Auto-Scored Points</p>
+                <p className="text-3xl font-bold type-numeric text-primary mt-1">{result.overallScore} / {result.maxScore}</p>
               </div>
               <div>
-                <p className="text-sm text-muted-foreground uppercase tracking-wider">Time Taken</p>
-                <p className="text-4xl font-black">{Math.floor(result.timeSpentSeconds / 60)}m {result.timeSpentSeconds % 60}s</p>
+                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Time Taken</p>
+                <p className="text-3xl font-bold type-numeric mt-1">{Math.floor(result.timeSpentSeconds / 60)}m {result.timeSpentSeconds % 60}s</p>
               </div>
             </div>
 
             {result.tabSwitches > 0 && (
-              <div className="mt-6 p-3 bg-red-500/10 text-red-500 rounded text-sm max-w-md mx-auto">
-                <strong>Warning:</strong> You switched tabs {result.tabSwitches} times. In a real OA, this could lead to disqualification.
+              <div className="mt-5 p-3 bg-error-subtle border border-error-border text-error rounded-lg text-sm max-w-md mx-auto">
+                <strong>Proctoring Notice:</strong> Tab focus changed {result.tabSwitches} times during the simulation.
               </div>
             )}
           </CardContent>
         </Card>
 
-        <h2 className="text-2xl font-bold mb-6">Section Breakdown & Review</h2>
+        <h2 className="text-lg font-semibold">Section Breakdown & Review</h2>
         <div className="space-y-6">
           {result.sections.map((sec: any, sIdx: number) => (
             <Card key={sIdx}>

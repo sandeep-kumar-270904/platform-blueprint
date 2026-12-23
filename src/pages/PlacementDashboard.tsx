@@ -1,10 +1,14 @@
 import React, { useRef } from 'react';
 import { Header } from '@/components/layout/Header';
 import { PlacementNotificationBell } from '@/components/placement/PlacementNotificationBell';
-import { ScrollReveal } from '@/components/animations/ScrollReveal';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { Button } from '@/components/ui/button';
+import { SectionHeader } from '@/components/ui/section-header';
+import { StatCard } from '@/components/ui/stat-card';
+import { StatusBadge } from '@/components/ui/badge';
+import { EmptyState, ErrorState } from '@/components/ui/EmptyState';
+import { SkeletonCard, SkeletonList } from '@/components/ui/skeleton';
 import { ActivityHeatmap } from '@/components/placement/ActivityHeatmap';
 import { TargetCompaniesWidget } from '@/components/placement/TargetCompaniesWidget';
 import { useProgressDashboard } from '@/hooks/useProgressDashboard';
@@ -59,31 +63,52 @@ export default function PlacementDashboard() {
     }
   };
 
-  if (isLoading || isOnboardingLoading) return <div className="min-h-screen bg-background flex items-center justify-center">Loading dashboard...</div>;
-  if (isError || !progress) return <div className="min-h-screen bg-background flex items-center justify-center">Failed to load progress</div>;
+  if (isLoading || isOnboardingLoading) {
+    return (
+      <div className="min-h-screen bg-background">
+        <Header />
+        <main id="main-content" className="container mx-auto px-4 py-8 max-w-7xl space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <SkeletonCard />
+            <SkeletonCard />
+            <SkeletonCard />
+          </div>
+          <SkeletonList rows={3} />
+        </main>
+      </div>
+    );
+  }
+  if (isError || !progress) {
+    return (
+      <div className="min-h-screen bg-background">
+        <Header />
+        <main id="main-content" className="container mx-auto px-4 py-8 max-w-4xl">
+          <ErrorState
+            title="Unable to load placement dashboard"
+            description="Make sure you are signed in and the backend server is reachable."
+            onRetry={() => queryClient.invalidateQueries({ queryKey: ['progress-dashboard'] })}
+          />
+        </main>
+      </div>
+    );
+  }
 
   // Zero Activity State (Get Started) - Only if onboarding is complete and they STILL haven't done anything
   if (progress.overallReadiness === 0 && progress.history.length === 0 && onboardingData?.has_completed) {
     return (
       <div className="min-h-screen bg-background">
         <Header />
-        <div className="container mx-auto px-4 py-8 mt-16 flex flex-col items-center justify-center min-h-[70vh] text-center">
-          <div className="bg-primary/10 p-6 rounded-full mb-6">
-            <Target className="w-16 h-16 text-primary" />
-          </div>
-          <h1 className="text-4xl font-bold tracking-tight mb-4">Get Started with Placement Prep</h1>
-          <p className="text-xl text-muted-foreground max-w-2xl mx-auto mb-8">
-            Your dashboard is empty because you haven't started your preparation journey yet. Solve DSA problems, review interview questions, or book mock interviews to see your progress here!
-          </p>
-          <div className="flex gap-4">
-            <Button size="lg" asChild>
-              <Link to="/placement/dsa">Practice DSA</Link>
-            </Button>
-            <Button size="lg" variant="outline" asChild>
-              <Link to="/placement/interview-prep">Explore Companies</Link>
-            </Button>
-          </div>
-        </div>
+        <main id="main-content" className="container mx-auto px-4 py-12 max-w-3xl">
+          <EmptyState
+            icon={Target}
+            title="Get Started with Placement Prep"
+            description="Your placement dashboard fills automatically as you solve DSA problems, review company interview guides, or complete mock interviews."
+            actionLabel="Practice DSA"
+            onAction={() => { window.location.assign('/placement/dsa'); }}
+            secondaryActionLabel="Explore Companies"
+            onSecondaryAction={() => { window.location.assign('/placement/interview-prep'); }}
+          />
+        </main>
       </div>
     );
   }
@@ -144,12 +169,31 @@ export default function PlacementDashboard() {
         onSkip={handleWizardComplete} 
       />
 
-      {/* Add the custom bell explicitly near the top since this page has its own context */}
-      <div className="fixed top-4 right-20 z-50 mt-1">
-        <PlacementNotificationBell />
-      </div>
+      <main id="main-content" className="container mx-auto px-4 py-8 max-w-7xl space-y-6">
+        <SectionHeader
+          as="h1"
+          eyebrow="Career & Placement"
+          title="Placement Command Center"
+          description="Track coding readiness, company preparation, mock interviews, and peer prep sessions in one workspace."
+          breadcrumbs={[
+            { label: 'Placement Hub', href: '/placement' },
+            { label: 'Dashboard' },
+          ]}
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <PlacementNotificationBell />
+              <Button onClick={handleExport} variant="outline" size="sm" className="gap-2">
+                <Download className="w-4 h-4" />
+                Export Summary
+              </Button>
+            </div>
+          }
+        />
 
-      <main className="container mx-auto px-4 py-8 mt-16 max-w-7xl">
+        <div className="max-w-xl">
+          <UnifiedSearchBar />
+        </div>
+
         <PlacementGamificationWidget />
         
         <Tabs defaultValue="overview" className="w-full">
@@ -162,28 +206,12 @@ export default function PlacementDashboard() {
           </TabsList>
           
           <TabsContent value="overview" className="space-y-6">
-        
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight mb-2">Placement Preparation</h1>
-            <p className="text-muted-foreground">Your comprehensive guide to cracking tech interviews.</p>
-          </div>
-          <div className="w-full md:w-auto flex-1 max-w-xl">
-            <UnifiedSearchBar />
-          </div>
-          <Button onClick={handleExport} variant="outline" className="flex gap-2">
-            <Download className="w-4 h-4" /> Export Summary
-          </Button>
-        </div>
-
         {onboardingData?.has_completed && onboardingData.active_plan && (
-          <div className="mb-8">
-            <ScrollReveal>
-              <PlacementPrepPlanWidget 
-                planData={onboardingData.active_plan} 
-                onAdjustPlan={() => setShowWizard(true)} 
-              />
-            </ScrollReveal>
+          <div className="mb-4">
+            <PlacementPrepPlanWidget
+              planData={onboardingData.active_plan}
+              onAdjustPlan={() => setShowWizard(true)}
+            />
           </div>
         )}
 
@@ -191,173 +219,147 @@ export default function PlacementDashboard() {
         <div ref={dashboardRef} className="space-y-6 bg-background p-4 -m-4 rounded-xl">
           
           {/* Top Summary Area */}
-          <ScrollReveal>
-            <Card className="bg-gradient-to-r from-primary/10 via-background to-background border-primary/20">
-              <CardContent className="p-8 flex flex-col md:flex-row items-center gap-8">
-                <div className="flex-1">
-                  <h2 className="text-2xl font-bold mb-2">Overall Placement Readiness</h2>
-                  <p className="text-muted-foreground mb-4">Combines your activity across DSA, Interview Prep, and Mock Interviews based on minimum target thresholds.</p>
-                  <div className="flex items-center gap-4">
-                    <Progress value={progress.overallReadiness} className="h-4 w-full" />
-                    <span className="text-3xl font-extrabold text-primary">{progress.overallReadiness}%</span>
-                  </div>
+          <Card>
+            <CardContent className="p-6 flex flex-col md:flex-row items-start md:items-center gap-6">
+              <div className="flex-1 w-full">
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <h2 className="text-lg font-semibold">Overall Placement Readiness</h2>
+                  <StatusBadge
+                    status={progress.overallReadiness >= 70 ? 'success' : progress.overallReadiness >= 40 ? 'info' : 'neutral'}
+                    label={`${progress.overallReadiness}% Ready`}
+                  />
                 </div>
-              </CardContent>
-            </Card>
-          </ScrollReveal>
+                <p className="text-sm text-muted-foreground mb-4">
+                  Weighted from your live activity across DSA practice, company interview preparation, and scheduled mock interviews.
+                </p>
+                <div className="flex items-center gap-4">
+                  <Progress value={progress.overallReadiness} className="h-3 w-full" />
+                  <span className="text-2xl font-bold type-numeric text-primary shrink-0">{progress.overallReadiness}%</span>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
 
           {/* Three Individual Progress Cards */}
-          <ScrollReveal delay={0.1}>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <Card>
-                <CardHeader className="pb-2">
-                  <CardTitle className="flex items-center gap-2 text-lg">
-                    <Code className="w-5 h-5 text-blue-500" /> DSA Practice
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="text-3xl font-bold mb-2">{progress.dsaStats.totalSolved} <span className="text-sm font-normal text-muted-foreground">solved</span></div>
-                  <div className="flex justify-between text-sm mt-4">
-                    <div className="text-green-500 font-medium">Easy: {progress.dsaStats.easy}</div>
-                    <div className="text-yellow-500 font-medium">Medium: {progress.dsaStats.medium}</div>
-                    <div className="text-red-500 font-medium">Hard: {progress.dsaStats.hard}</div>
-                  </div>
-                </CardContent>
-              </Card>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <StatCard
+              label="DSA Solved"
+              value={progress.dsaStats.totalSolved}
+              icon={Code}
+              helper={`Easy ${progress.dsaStats.easy} · Medium ${progress.dsaStats.medium} · Hard ${progress.dsaStats.hard}`}
+              href="/placement/dsa"
+            />
+            <StatCard
+              label="Interview Prep Readiness"
+              value={`${progress.interviewPrepStats.targetReadiness}%`}
+              icon={Target}
+              helper={`${progress.interviewPrepStats.itemsReviewed} items across ${progress.interviewPrepStats.companiesTargeted} companies`}
+              href="/placement/interview-prep"
+            />
+            <StatCard
+              label="Mock Interviews"
+              value={progress.mockStats.completed}
+              icon={Video}
+              helper={`${progress.mockStats.upcoming} upcoming scheduled`}
+              href="/placement/mock-interviews"
+            />
 
-              <Card>
-                <CardHeader className="pb-2">
-                  <CardTitle className="flex items-center gap-2 text-lg">
-                    <Target className="w-5 h-5 text-purple-500" /> Interview Prep
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="text-3xl font-bold mb-2">
-                    {progress.interviewPrepStats.targetReadiness}% <span className="text-sm font-normal text-muted-foreground">readiness</span>
-                  </div>
-                  <div className="text-sm text-muted-foreground mt-4">
-                    {progress.interviewPrepStats.itemsReviewed} items reviewed across {progress.interviewPrepStats.companiesTargeted} target companies.
-                  </div>
-                </CardContent>
-              </Card>
+            <Card variant="interactive">
+              <CardHeader className="pb-2">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Brain className="w-4 h-4 text-primary" /> Skill Assessments & OAs
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-sm text-muted-foreground mb-4">
+                  Test your technical fundamentals and practice timed Online Assessments per company.
+                </p>
+                <Button variant="outline" className="w-full justify-between" asChild>
+                  <Link to="/assessments">
+                    Open Assessments <ArrowRight className="w-4 h-4 ml-2" />
+                  </Link>
+                </Button>
+              </CardContent>
+            </Card>
 
-              <Card>
-                <CardHeader className="pb-2">
-                  <CardTitle className="flex items-center gap-2 text-lg">
-                    <Video className="w-5 h-5 text-pink-500" /> Mock Interviews
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="text-3xl font-bold mb-2">
-                    {progress.mockStats.completed} <span className="text-sm font-normal text-muted-foreground">completed</span>
-                  </div>
-                  <div className="text-sm text-muted-foreground mt-4">
-                    {progress.mockStats.upcoming} upcoming sessions scheduled.
-                  </div>
-                </CardContent>
-              </Card>
-              
-              <Card className="md:col-span-3 lg:col-span-1 bg-gradient-to-r from-background to-blue-50 dark:to-blue-900/10 border-blue-100 dark:border-blue-900/30">
-                <CardHeader className="pb-2">
-                  <CardTitle className="flex items-center gap-2 text-lg">
-                    <Brain className="w-5 h-5 text-blue-500" /> Aptitude & Reasoning
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-sm text-muted-foreground mb-4">
-                    Master Quantitative, Logical, and Verbal concepts for initial screening rounds.
-                  </p>
-                  <Button variant="outline" className="w-full justify-between border-blue-200 dark:border-blue-800 hover:bg-blue-50 dark:hover:bg-blue-900/20" asChild>
-                    <Link to="/placement/aptitude">
-                      Practice Now <ArrowRight className="w-4 h-4 ml-2" />
-                    </Link>
-                  </Button>
-                </CardContent>
-              </Card>
+            <Card variant="interactive">
+              <CardHeader className="pb-2">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <MessageSquare className="w-4 h-4 text-primary" /> GD & Communication
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-sm text-muted-foreground mb-4">
+                  Browse structured topics, run timed speaking practice, and join group discussions.
+                </p>
+                <Button variant="outline" className="w-full justify-between" asChild>
+                  <Link to="/placement/group-discussion">
+                    Start Prep <ArrowRight className="w-4 h-4 ml-2" />
+                  </Link>
+                </Button>
+              </CardContent>
+            </Card>
 
-              <Card className="md:col-span-3 lg:col-span-2 bg-gradient-to-r from-background to-indigo-50 dark:to-indigo-900/10 border-indigo-100 dark:border-indigo-900/30">
-                <CardHeader className="pb-2">
-                  <CardTitle className="flex items-center gap-2 text-lg">
-                    <MessageSquare className="w-5 h-5 text-indigo-500" /> GD & Communication
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="flex flex-col md:flex-row gap-4 items-start md:items-center justify-between">
-                  <p className="text-sm text-muted-foreground max-w-sm">
-                    Master group discussions with our topics library, self-practice mode, and study group peer sessions.
-                  </p>
-                  <Button variant="default" className="whitespace-nowrap w-full md:w-auto" asChild>
-                    <Link to="/placement/group-discussion">
-                      Start Prep <ArrowRight className="w-4 h-4 ml-2" />
-                    </Link>
-                  </Button>
-                </CardContent>
-              </Card>
-              <Card className="md:col-span-3 lg:col-span-2 bg-gradient-to-r from-background to-teal-50 dark:to-teal-900/10 border-teal-100 dark:border-teal-900/30">
-                <CardHeader className="pb-2">
-                  <CardTitle className="flex items-center gap-2 text-lg">
-                    <HelpCircle className="w-5 h-5 text-teal-500" /> Doubt Solving
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="flex flex-col md:flex-row gap-4 items-start md:items-center justify-between">
-                  <p className="text-sm text-muted-foreground max-w-sm">
-                    Stuck on a problem? Ask questions, share snippets, and get help from verified seniors and alumni.
-                  </p>
-                  <Button variant="default" className="whitespace-nowrap w-full md:w-auto" asChild>
-                    <Link to="/placement/doubt-solving">
-                      Ask a Senior <ArrowRight className="w-4 h-4 ml-2" />
-                    </Link>
-                  </Button>
-                </CardContent>
-              </Card>
-            </div>
-          </ScrollReveal>
+            <Card variant="interactive">
+              <CardHeader className="pb-2">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <HelpCircle className="w-4 h-4 text-primary" /> Doubt Solving
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-sm text-muted-foreground mb-4">
+                  Ask questions, share code snippets, and get answers from peers and seniors.
+                </p>
+                <Button variant="outline" className="w-full justify-between" asChild>
+                  <Link to="/placement/doubt-solving">
+                    Ask a Senior <ArrowRight className="w-4 h-4 ml-2" />
+                  </Link>
+                </Button>
+              </CardContent>
+            </Card>
+          </div>
 
           {/* Middle Row: Heatmap & Targets */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6" id="targets">
-            <ScrollReveal delay={0.2}>
-              <ActivityHeatmap 
-                history={history} 
-                currentStreak={currentStreak}
-                longestStreak={longestStreak}
-              />
-            </ScrollReveal>
-            <ScrollReveal delay={0.3}>
-              <TargetCompaniesWidget />
-            </ScrollReveal>
+            <ActivityHeatmap
+              history={history}
+              currentStreak={currentStreak}
+              longestStreak={longestStreak}
+            />
+            <TargetCompaniesWidget />
           </div>
           
         </div>
         {/* End of Exportable Area */}
 
         {/* Focus Areas Panel */}
-        <ScrollReveal delay={0.4}>
-          <div className="mt-12">
-            <h2 className="text-xl font-bold mb-6 flex items-center gap-2">
-              <AlertCircle className="w-6 h-6 text-yellow-500" /> Focus Areas
+        <div className="pt-4">
+            <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">
+              <AlertCircle className="w-5 h-5 text-warning" /> Focus Areas
             </h2>
             {focusAreas.length === 0 ? (
-              <Card className="bg-green-500/10 border-green-500/20">
-                <CardContent className="p-6 text-center text-green-700 dark:text-green-400">
-                  You're doing great! Keep up the consistent progress across all modules.
+              <Card className="bg-success-subtle border-success-border">
+                <CardContent className="p-5 text-sm text-success">
+                  You're maintaining balanced progress across active modules. Keep up the consistent streak.
                 </CardContent>
               </Card>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {focusAreas.map((area, idx) => (
-                  <Card key={idx} className="border-l-4 border-l-yellow-500">
+                  <Card key={idx} className="border-l-4 border-l-warning">
                     <CardHeader className="pb-2">
-                      <CardTitle className="text-lg">{area.title}</CardTitle>
+                      <CardTitle className="text-base">{area.title}</CardTitle>
                       <CardDescription>{area.desc}</CardDescription>
                     </CardHeader>
                     <CardContent>
                       {area.link.startsWith('#') ? (
-                        <Button variant="secondary" className="w-full justify-between" onClick={() => {
+                        <Button variant="secondary" size="sm" className="w-full justify-between" onClick={() => {
                           document.getElementById(area.link.substring(1))?.scrollIntoView({ behavior: 'smooth' });
                         }}>
                           {area.btnText} <ArrowRight className="w-4 h-4" />
                         </Button>
                       ) : (
-                        <Button variant="secondary" className="w-full justify-between" asChild>
+                        <Button variant="secondary" size="sm" className="w-full justify-between" asChild>
                           <Link to={area.link}>
                             {area.btnText} <ArrowRight className="w-4 h-4" />
                           </Link>
@@ -369,7 +371,6 @@ export default function PlacementDashboard() {
               </div>
             )}
           </div>
-        </ScrollReveal>
     </TabsContent>
 
     <TabsContent value="rewards" className="space-y-6">

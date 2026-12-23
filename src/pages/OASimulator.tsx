@@ -188,26 +188,34 @@ export const OASimulator = () => {
         </div>
       </div>
 
-      <div className="flex-1 flex overflow-hidden">
+      <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
         {/* Left Side: Question */}
-        <div className="w-1/3 border-r p-6 overflow-y-auto">
-          <h2 className="text-xl font-bold mb-4">{currentQ.title || currentQ.questionText}</h2>
+        <div className="w-full md:w-1/3 border-b md:border-b-0 md:border-r border-border p-6 overflow-y-auto">
+          <h2 className="text-lg font-semibold mb-4">{currentQ.title || currentQ.questionText}</h2>
           
           {isAptitude ? (
-            <div className="space-y-4 mt-6">
-              {currentQ.options?.map((opt: string, i: number) => (
-                <div 
-                  key={i} 
-                  className={`p-4 border rounded cursor-pointer transition-colors ${section.aptitudeResponses[currentQuestionIdx].selectedAnswer === i ? 'bg-primary/20 border-primary' : 'hover:bg-muted'}`}
-                  onClick={() => {
-                    const newAttempt = {...attempt};
-                    newAttempt.sections[currentSectionIdx].aptitudeResponses[currentQuestionIdx].selectedAnswer = i;
-                    setAttempt(newAttempt);
-                  }}
-                >
-                  {opt}
-                </div>
-              ))}
+            <div className="space-y-3 mt-4" role="radiogroup" aria-label="Assessment answer options">
+              {currentQ.options?.map((opt: string, i: number) => {
+                const selected = section.aptitudeResponses[currentQuestionIdx].selectedAnswer === i;
+                return (
+                  <button
+                    key={i}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    className={`w-full text-left p-3.5 border rounded-lg cursor-pointer transition-colors text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                      selected ? 'bg-primary/15 border-primary font-medium' : 'border-border hover:bg-surface-muted'
+                    }`}
+                    onClick={() => {
+                      const newAttempt = {...attempt};
+                      newAttempt.sections[currentSectionIdx].aptitudeResponses[currentQuestionIdx].selectedAnswer = i;
+                      setAttempt(newAttempt);
+                    }}
+                  >
+                    {opt}
+                  </button>
+                );
+              })}
             </div>
           ) : (
             <div className="prose dark:prose-invert text-sm max-w-none">

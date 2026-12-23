@@ -1,7 +1,16 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 
-const API_URL = 'http://localhost:5000/api/progress';
+const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+const API_URL = `${API_BASE}/api/progress`;
+
+const authHeaders = () => {
+  const token = localStorage.getItem('token') || '';
+  return {
+    Authorization: `Bearer ${token}`,
+    'x-auth-token': token,
+  };
+};
 
 export interface ProgressData {
   overallReadiness: number;
@@ -18,7 +27,7 @@ export const useProgressDashboard = () => {
     queryKey: ['progress-dashboard'],
     queryFn: async () => {
       const { data } = await axios.get(`${API_URL}/dashboard`, {
-        headers: { 'x-auth-token': localStorage.getItem('token') }
+        headers: authHeaders()
       });
       return data;
     }
@@ -30,7 +39,7 @@ export const useTargetCompanies = () => {
     queryKey: ['target-companies'],
     queryFn: async () => {
       const { data } = await axios.get(`${API_URL}/target-companies`, {
-        headers: { 'x-auth-token': localStorage.getItem('token') }
+        headers: authHeaders()
       });
       return data;
     }
@@ -43,7 +52,7 @@ export const useUpdateTargetCompanies = () => {
   return useMutation({
     mutationFn: async (company_ids: string[]) => {
       const { data } = await axios.post(`${API_URL}/target-companies`, { company_ids }, {
-        headers: { 'x-auth-token': localStorage.getItem('token') }
+        headers: authHeaders()
       });
       return data;
     },
