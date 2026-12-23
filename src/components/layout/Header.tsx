@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
+import { SearchInput } from "@/components/ui/search-input";
 import {
   NavigationMenu,
   NavigationMenuContent,
@@ -14,7 +16,6 @@ import { Building2, Search, Sun, Moon, Calendar, MapPin, UserPlus, UsersRound, B
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogTrigger, DialogTitle } from "@/components/ui/dialog";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
@@ -264,14 +265,14 @@ export const Header = () => {
         </div>
 
         {/* Center: Navigation */}
-        <div className="hidden lg:flex flex-1 justify-start px-8">
-          <nav className="flex items-center">
+        <div className="hidden lg:flex flex-1 min-w-0 justify-start px-2 xl:px-4">
+          <nav className="flex items-center min-w-0">
             {user && (
-              <Link to="/dashboard" className="text-[14px] font-medium mr-8 hover-underline text-foreground/80 hover:text-foreground transition-colors">
+              <Link to="/dashboard" className="text-[13px] xl:text-sm font-medium mr-3 xl:mr-5 shrink-0 hover-underline text-foreground/80 hover:text-foreground transition-colors">
                 Dashboard
               </Link>
             )}
-            <div className="flex gap-6 xl:gap-8">
+            <div className="flex gap-3 xl:gap-4 min-w-0">
               {navigationGroups.map((group) => {
                 const isActiveGroup = group.items.some((item: any) => location.pathname === item.href || location.pathname.startsWith(item.href + '/'));
                 return (
@@ -325,26 +326,35 @@ export const Header = () => {
         </div>
 
         {/* Right: Search & Actions */}
-        <div className="flex items-center justify-end gap-3 shrink-0">
+        <div className="flex items-center justify-end gap-2 shrink-0">
           {location.pathname !== '/' && (
             <div className="hidden md:block shrink-0">
               <Dialog open={showSearchDropdown} onOpenChange={setShowSearchDropdown}>
                 <DialogTrigger asChild>
-                  <Button variant="outline" className="w-10 lg:w-56 h-9 justify-center lg:justify-start text-muted-foreground px-0 lg:px-3 bg-muted/20 border-border/60 hover:bg-muted/50 transition-colors">
-                    <Search className="h-4 w-4 lg:mr-2" />
-                    <span className="hidden lg:inline">Search StudentHub...</span>
+                  <Button
+                    variant="outline"
+                    aria-label="Search StudentHub"
+                    className="w-9 2xl:w-44 h-9 justify-center 2xl:justify-start text-muted-foreground px-0 2xl:px-3 bg-surface border-border hover:bg-accent hover:text-accent-foreground transition-colors"
+                  >
+                    <Search className="h-4 w-4 2xl:mr-2 shrink-0" aria-hidden="true" />
+                    <span className="hidden 2xl:inline truncate">Search...</span>
                   </Button>
                 </DialogTrigger>
                 <DialogContent className="sm:max-w-[600px] p-0 overflow-hidden top-[20%] translate-y-0">
-                  <DialogTitle className="sr-only">Search</DialogTitle>
-                  <div className="flex items-center border-b px-3">
-                    <Search className="mr-2 h-4 w-4 shrink-0 opacity-50" />
-                    <Input 
-                      placeholder="Search colleges, events, users..." 
-                      className="flex h-12 w-full rounded-md bg-transparent py-3 text-sm outline-none placeholder:text-muted-foreground border-none shadow-none focus-visible:ring-0 focus-visible:outline-none focus-visible:border-none focus-visible:ring-offset-0"
+                  <DialogTitle className="sr-only">Search StudentHub</DialogTitle>
+                  <div className="p-3 pr-12 border-b border-border">
+                    <SearchInput
                       value={searchQuery}
-                      onChange={e => setSearchQuery(e.target.value)}
-                      onKeyDown={handleSearchSubmit}
+                      onChange={setSearchQuery}
+                      onSubmitSearch={() => {
+                        if (searchQuery.trim()) {
+                          setShowSearchDropdown(false);
+                          navigate(`/search?q=${encodeURIComponent(searchQuery)}`);
+                        }
+                      }}
+                      isLoading={isSearching}
+                      placeholder="Search colleges, events, users..."
+                      size="lg"
                       autoFocus
                     />
                   </div>
@@ -560,22 +570,13 @@ export const Header = () => {
       )}
 
           <div className="flex items-center gap-1 sm:gap-2">
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button 
-                  variant="ghost" 
-                  size="icon" 
-                  onClick={toggleTheme} 
-                  className="hidden sm:inline-flex text-muted-foreground hover:text-foreground"
-                  aria-label={isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
-                >
-                  {isDarkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="bottom">
-                <p>{isDarkMode ? "Light Mode" : "Dark Mode"}</p>
-              </TooltipContent>
-            </Tooltip>
+            <IconButton
+              label={isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
+              onClick={toggleTheme}
+              className="hidden sm:inline-flex text-muted-foreground hover:text-foreground"
+            >
+              {isDarkMode ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
+            </IconButton>
 
             {user ? (
               <div className="flex items-center gap-2 pl-1 sm:pl-2 border-l border-border/50">
@@ -653,28 +654,29 @@ export const Header = () => {
             )}
           </div>
           
-          <Button 
-            variant="ghost" 
-            size="icon" 
-            onClick={toggleTheme} 
-            className="sm:hidden"
+          <IconButton
+            label={isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
+            showTooltip={false}
+            onClick={toggleTheme}
+            className="sm:hidden text-muted-foreground hover:text-foreground"
           >
-            {isDarkMode ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
-          </Button>
+            {isDarkMode ? <Sun className="h-5 w-5" aria-hidden="true" /> : <Moon className="h-5 w-5" aria-hidden="true" />}
+          </IconButton>
 
           {/* Mobile Menu Button */}
-          <Button
-            variant="ghost"
-            size="icon"
-            className="lg:hidden"
+          <IconButton
+            label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+            showTooltip={false}
+            className="lg:hidden text-muted-foreground hover:text-foreground"
+            aria-expanded={mobileMenuOpen}
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
           >
             {mobileMenuOpen ? (
-              <X className="h-4 w-4" />
+              <X className="h-4 w-4" aria-hidden="true" />
             ) : (
-              <Menu className="h-4 w-4" />
+              <Menu className="h-4 w-4" aria-hidden="true" />
             )}
-          </Button>
+          </IconButton>
         </div>
       </div>
 

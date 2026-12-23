@@ -17,4 +17,25 @@ const Separator = React.forwardRef<
 ));
 Separator.displayName = SeparatorPrimitive.Root.displayName;
 
-export { Separator };
+export interface DividerProps extends React.HTMLAttributes<HTMLDivElement> {
+  label?: string;
+  orientation?: "horizontal" | "vertical";
+}
+
+function Divider({ label, orientation = "horizontal", className, ...props }: DividerProps) {
+  if (!label || orientation === "vertical") {
+    return <Separator orientation={orientation} className={className} />;
+  }
+
+  return (
+    <div className={cn("relative flex items-center py-2", className)} role="separator" {...props}>
+      <div className="flex-grow border-t border-border" />
+      <span className="mx-3 shrink-0 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+        {label}
+      </span>
+      <div className="flex-grow border-t border-border" />
+    </div>
+  );
+}
+
+export { Separator, Divider };

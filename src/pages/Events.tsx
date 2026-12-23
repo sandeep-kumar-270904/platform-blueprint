@@ -1,10 +1,15 @@
 import { useState, useEffect } from "react";
 import { Header } from "@/components/layout/Header";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SearchInput } from "@/components/ui/search-input";
+import { FilterGroup } from "@/components/ui/filter-controls";
+import { SectionHeader } from "@/components/ui/section-header";
+import { SkeletonCard } from "@/components/ui/skeleton";
+import { EmptyState, ErrorState } from "@/components/ui/EmptyState";
+import { SimplePagination } from "@/components/ui/pagination";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { 
-  Clock, Search, Plus, LayoutList, CalendarDays, Filter, ChevronDown, Check, RefreshCw
+  Clock, Plus, LayoutList, CalendarDays, Filter, ChevronDown, Check, RefreshCw
 } from "lucide-react";
 import { useEvents } from "@/hooks/useEvents";
 import { useAuth } from "@/hooks/useAuth";
@@ -93,7 +98,7 @@ export default function Events() {
     return () => clearTimeout(timer);
   }, [localSearch]);
 
-  const { events, thisWeekEvents, myRegistrations, myBookmarks, toggleBookmark, loading } = useEvents(
+  const { events, thisWeekEvents, myRegistrations, myBookmarks, pagination, toggleBookmark, loading, error, refetch } = useEvents(
     selectedType, 
     viewMode === "list" ? timeFilter : "all", 
     searchQuery,
@@ -120,76 +125,32 @@ export default function Events() {
   };
 
   const FilterPanel = () => (
-    <div className="space-y-8">
-      {/* Category Filter */}
-      <div>
-        <h3 className="text-sm font-semibold mb-3 text-muted-foreground uppercase tracking-wider">Category</h3>
-        <div className="flex flex-col space-y-1">
-          {CATEGORIES.map((cat) => (
-            <button
-              key={cat.id}
-              onClick={() => setSelectedType(cat.id)}
-              className={`flex items-center justify-between px-3 py-2 text-sm rounded-lg transition-colors text-left ${
-                selectedType === cat.id 
-                  ? 'bg-primary/10 text-primary font-medium' 
-                  : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-              }`}
-            >
-              {cat.label}
-              {selectedType === cat.id && <Check className="w-4 h-4" />}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Mode Filter */}
-      <div>
-        <h3 className="text-sm font-semibold mb-3 text-muted-foreground uppercase tracking-wider">Event Mode</h3>
-        <div className="flex flex-col space-y-1">
-          {[
-            { id: 'all', label: 'Any Mode' },
-            { id: 'online', label: 'Online / Virtual' },
-            { id: 'in_person', label: 'In-Person' }
-          ].map((mode) => (
-            <button
-              key={mode.id}
-              onClick={() => setModeFilter(mode.id)}
-              className={`flex items-center justify-between px-3 py-2 text-sm rounded-lg transition-colors text-left ${
-                modeFilter === mode.id 
-                  ? 'bg-primary/10 text-primary font-medium' 
-                  : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-              }`}
-            >
-              {mode.label}
-              {modeFilter === mode.id && <Check className="w-4 h-4" />}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Time Filter */}
-      <div>
-        <h3 className="text-sm font-semibold mb-3 text-muted-foreground uppercase tracking-wider">Timeframe</h3>
-        <div className="flex flex-col space-y-1">
-          {[
-            { id: 'upcoming', label: 'Upcoming' },
-            { id: 'past', label: 'Past Events' }
-          ].map((time) => (
-            <button
-              key={time.id}
-              onClick={() => setTimeFilter(time.id)}
-              className={`flex items-center justify-between px-3 py-2 text-sm rounded-lg transition-colors text-left ${
-                timeFilter === time.id 
-                  ? 'bg-primary/10 text-primary font-medium' 
-                  : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-              }`}
-            >
-              {time.label}
-              {timeFilter === time.id && <Check className="w-4 h-4" />}
-            </button>
-          ))}
-        </div>
-      </div>
+    <div className="space-y-6">
+      <FilterGroup
+        title="Category"
+        options={CATEGORIES}
+        value={selectedType}
+        onChange={setSelectedType}
+      />
+      <FilterGroup
+        title="Event Mode"
+        options={[
+          { id: 'all', label: 'Any Mode' },
+          { id: 'online', label: 'Online / Virtual' },
+          { id: 'in_person', label: 'In-Person' }
+        ]}
+        value={modeFilter}
+        onChange={setModeFilter}
+      />
+      <FilterGroup
+        title="Timeframe"
+        options={[
+          { id: 'upcoming', label: 'Upcoming' },
+          { id: 'past', label: 'Past Events' }
+        ]}
+        value={timeFilter}
+        onChange={setTimeFilter}
+      />
     </div>
   );
 
@@ -198,34 +159,38 @@ export default function Events() {
       <Header />
       
       {/* COMMAND BAR */}
-      <div className="pt-28 pb-6 bg-background relative z-10 border-b">
+      <div className="py-5 bg-background relative z-10 border-b border-border">
         <div className="container mx-auto px-4 max-w-7xl">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             {/* Search */}
-            <div className="w-full md:max-w-xl relative flex items-center bg-muted/20 hover:bg-muted/40 rounded-xl border border-border/60 focus-within:bg-background focus-within:ring-2 focus-within:ring-primary/20 focus-within:border-primary/50 transition-all shadow-sm">
-              <Search className="h-5 w-5 text-muted-foreground ml-4 shrink-0" />
-              <Input 
-                placeholder="Search opportunities, organizers, tech..." 
+            <div className="w-full md:max-w-xl">
+              <SearchInput
+                placeholder="Search opportunities, organizers, tech..."
                 value={localSearch}
-                onChange={(e) => setLocalSearch(e.target.value)}
-                className="border-none shadow-none focus-visible:ring-0 bg-transparent h-12 w-full text-base placeholder:text-muted-foreground/60"
+                onChange={setLocalSearch}
+                onClear={() => updateParam("search", "", "")}
+                size="lg"
               />
             </div>
 
             {/* Actions */}
             <div className="flex items-center gap-3 shrink-0 overflow-x-auto no-scrollbar pb-1 md:pb-0">
-              <div className="flex bg-muted/30 p-1 rounded-lg border border-border/50 shrink-0">
+              <div className="flex bg-muted p-1 rounded-lg border border-border shrink-0" role="group" aria-label="View mode">
                 <button 
-                  className={`flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md transition-all ${viewMode === 'list' ? 'bg-background text-foreground shadow-sm border border-border/50' : 'text-muted-foreground hover:text-foreground'}`}
+                  type="button"
+                  aria-pressed={viewMode === 'list'}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] text-sm font-medium rounded-md transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${viewMode === 'list' ? 'bg-surface text-foreground shadow-xs border border-border' : 'text-muted-foreground hover:text-foreground'}`}
                   onClick={() => setViewMode('list')}
                 >
-                  <LayoutList className="h-4 w-4" /> List
+                  <LayoutList className="h-4 w-4" aria-hidden="true" /> List
                 </button>
                 <button 
-                  className={`flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-md transition-all ${viewMode === 'calendar' ? 'bg-background text-foreground shadow-sm border border-border/50' : 'text-muted-foreground hover:text-foreground'}`}
+                  type="button"
+                  aria-pressed={viewMode === 'calendar'}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] text-sm font-medium rounded-md transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${viewMode === 'calendar' ? 'bg-surface text-foreground shadow-xs border border-border' : 'text-muted-foreground hover:text-foreground'}`}
                   onClick={() => setViewMode('calendar')}
                 >
-                  <CalendarDays className="h-4 w-4" /> Calendar
+                  <CalendarDays className="h-4 w-4" aria-hidden="true" /> Calendar
                 </button>
               </div>
 
@@ -265,12 +230,12 @@ export default function Events() {
             {/* MOBILE FILTER & SORT BAR */}
             <div className="flex items-center justify-between mb-6 lg:mb-8">
               
-              {/* Mobile Filter Drawer */}
+                  {/* Mobile Filter Drawer */}
               <div className="lg:hidden">
                 <Sheet>
                   <SheetTrigger asChild>
-                    <Button variant="outline" size="sm" className="h-9 font-semibold bg-muted/30">
-                      <Filter className="w-4 h-4 mr-2" /> Filters
+                    <Button variant="outline" size="sm" className="min-h-10 font-semibold">
+                      <Filter className="w-4 h-4" aria-hidden="true" /> Filters
                     </Button>
                   </SheetTrigger>
                   <SheetContent side="left" className="w-[300px] overflow-y-auto">
@@ -284,9 +249,10 @@ export default function Events() {
 
               {/* Desktop Title (Only shows on LG+) */}
               <div className="hidden lg:block">
-                <h2 className="text-xl font-bold tracking-tight">
-                  {CATEGORIES.find(c => c.id === selectedType)?.label || "Opportunities"}
-                </h2>
+                <SectionHeader
+                  title={CATEGORIES.find(c => c.id === selectedType)?.label || "Opportunities"}
+                  as="h1"
+                />
               </div>
 
               {/* SORT DROPDOWN */}
@@ -362,35 +328,45 @@ export default function Events() {
                   ) : loading ? (
                     <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
                       {[1, 2, 3, 4, 5, 6].map(i => (
-                        <div key={i} className="h-[340px] bg-muted/40 animate-pulse rounded-xl border" />
+                        <SkeletonCard key={i} />
                       ))}
                     </div>
+                  ) : error ? (
+                    <ErrorState
+                      title="Unable to load events"
+                      description={error}
+                      onRetry={refetch}
+                    />
                   ) : filteredGridEvents.length > 0 ? (
-                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 animate-in fade-in">
-                      {filteredGridEvents.map(event => (
-                        <EventCard 
-                          key={event.id}
-                          event={event} 
-                          registered={myRegistrations.has(event.id!)} 
-                          bookmarked={myBookmarks.has(event.id!)}
-                          toggleBookmark={toggleBookmark}
- 
-                          typeColorClass={typeColorClass}
-                          onClick={() => navigate(`/events/${event.id}`)}
-                          compact={false}
-                        />
-                      ))}
+                    <div className="space-y-6">
+                      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 animate-in fade-in">
+                        {filteredGridEvents.map(event => (
+                          <EventCard 
+                            key={event.id}
+                            event={event} 
+                            registered={myRegistrations.has(event.id!)} 
+                            bookmarked={myBookmarks.has(event.id!)}
+                            toggleBookmark={toggleBookmark}
+   
+                            typeColorClass={typeColorClass}
+                            onClick={() => navigate(`/events/${event.id}`)}
+                            compact={false}
+                          />
+                        ))}
+                      </div>
+                      <SimplePagination
+                        currentPage={pagination.page || page}
+                        totalPages={pagination.pages || 1}
+                        onPageChange={(nextPage) => updateParam("page", String(nextPage), "1")}
+                      />
                     </div>
                   ) : (
-                    <div className="text-center py-20 bg-muted/20 border border-dashed rounded-xl mt-4">
-                      <h3 className="text-xl font-bold mb-2">No opportunities found</h3>
-                      <p className="text-muted-foreground max-w-md mx-auto mb-6">
-                        We couldn't find any events matching your current filters. Try adjusting your search or removing some filters.
-                      </p>
-                      <Button onClick={() => navigate('/events')} variant="outline">
-                        Clear all filters
-                      </Button>
-                    </div>
+                    <EmptyState
+                      title="No opportunities found"
+                      description="We couldn't find any events matching your current filters. Try adjusting your search or removing some filters."
+                      actionLabel="Clear all filters"
+                      onAction={() => navigate('/events')}
+                    />
                   )}
                 </>
               );

@@ -8,6 +8,7 @@ import { ScrollReveal } from "@/components/animations/ScrollReveal";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { NavigationItem } from "@/components/ui/navigation-item";
 import { Progress } from "@/components/ui/progress";
 
 import { useAuth } from "@/hooks/useAuth";
@@ -289,37 +290,29 @@ const Dashboard = () => {
         )}
 
         {user || impersonateUserId ? (
-          <div className="flex gap-6">
+          <div className="flex flex-col md:flex-row gap-6">
             {/* Sidebar Navigation */}
             <aside className="hidden md:block w-56 shrink-0">
-              <nav className="sticky top-24 space-y-6">
+              <nav aria-label="Dashboard sections" className="sticky top-24 space-y-6">
                 {navGroups.map((group) => (
                   <div key={group.label} className="space-y-1">
-                    <h4 className="px-4 text-[11px] font-bold tracking-wider text-muted-foreground uppercase mb-2">
+                    <h4 className="px-3.5 text-[11px] font-bold tracking-wider text-muted-foreground uppercase mb-2">
                       {group.label}
                     </h4>
-                    {group.items.map((item) => {
-                      const isActive = activeSection === item.id;
-                      return (
-                        <button
-                          key={item.id}
-                          onClick={() => setActiveSection(item.id)}
-                          className={`w-full flex items-center gap-3 px-4 py-2 rounded-lg text-[13px] font-medium transition-colors ${
-                            isActive
-                              ? "bg-primary text-primary-foreground"
-                              : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                          }`}
-                        >
-                          <item.icon className="h-4 w-4 shrink-0" />
-                          {item.label}
-                          {item.id === "notifications" && stats.notificationsCount > 0 && (
-                            <Badge className="ml-auto bg-red-500 text-white text-[10px] px-1.5 py-0">
-                              {stats.notificationsCount}
-                            </Badge>
-                          )}
-                        </button>
-                      );
-                    })}
+                    {group.items.map((item) => (
+                      <NavigationItem
+                        key={item.id}
+                        label={item.label}
+                        icon={item.icon}
+                        active={activeSection === item.id}
+                        badge={
+                          item.id === "notifications" && stats.notificationsCount > 0
+                            ? stats.notificationsCount
+                            : undefined
+                        }
+                        onClick={() => setActiveSection(item.id)}
+                      />
+                    ))}
                   </div>
                 ))}
               </nav>

@@ -17,7 +17,7 @@ interface Profile {
   sessions_attended?: number;
   videoIntroUrl?: string;
   institutionVerified?: boolean;
-  quizStreak?: number;
+  quizStreak?: number | { current?: number; longest?: number; lastActivityDate?: string };
   totalQuizPoints?: number;
   badges?: { badgeId: string; earnedAt: string }[];
 }
@@ -298,7 +298,9 @@ export const ProfileManager = ({ userId, email }: { userId: string; email: strin
           </div>
           <div className="rounded-lg border p-3 flex flex-col items-center justify-center bg-orange-500/10 border-orange-500/20">
             <span className="text-2xl font-bold text-orange-600 flex items-center gap-1">
-              {profile.quizStreak} 🔥
+              {typeof profile.quizStreak === "object" && profile.quizStreak !== null
+                ? (profile.quizStreak.current ?? 0)
+                : (profile.quizStreak ?? 0)} 🔥
             </span>
             <span className="text-sm text-muted-foreground text-center">Quiz Streak</span>
           </div>

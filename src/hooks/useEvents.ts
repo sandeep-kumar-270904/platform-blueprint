@@ -1,6 +1,6 @@
 import { useCallback, useState, useEffect } from "react";
 import { toast } from "@/hooks/use-toast";
-import { io } from "socket.io-client";
+import { createAuthenticatedSocket } from "@/lib/socket";
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
@@ -39,9 +39,11 @@ export const useEvents = (typeFilter: string = "all", timeFilter: string = "upco
   const [myBookmarks, setMyBookmarks] = useState<Set<string>>(new Set());
   const [pagination, setPagination] = useState({ total: 0, page: 1, pages: 1 });
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState('live');
 
   const fetchAll = useCallback(async () => {
+    setError(null);
     try {
       const token = localStorage.getItem('token');
       const qs = new URLSearchParams();
@@ -58,6 +60,9 @@ export const useEvents = (typeFilter: string = "all", timeFilter: string = "upco
         fetch(`${API_URL}/api/events?filter=this_week`)
       ]);
       
+      if (!res.ok) {
+        throw new Error('Failed to load events');
+      }
       const data = await res.json();
       const eventsArray = Array.isArray(data.events) ? data.events : (Array.isArray(data) ? data : []);
       const mappedEvents = eventsArray.map((e: any) => ({ ...e, id: e._id }));
@@ -87,8 +92,9 @@ export const useEvents = (typeFilter: string = "all", timeFilter: string = "upco
           setMyBookmarks(new Set(bookmarkedIds));
         }
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
+      setError(err?.message || "Unable to load events right now.");
       toast({ title: "Error", description: "Failed to load events", variant: "destructive" });
     } finally {
       setLoading(false);
@@ -99,7 +105,9 @@ export const useEvents = (typeFilter: string = "all", timeFilter: string = "upco
     setLoading(true);
     fetchAll();
 
-    const socket = io(API_URL);
+    const token = localStorage.getItem('token');
+    if (!token) return;
+    const socket = createAuthenticatedSocket(API_URL);
     socket.on('event_created', () => fetchAll());
     socket.on('event_updated', () => fetchAll());
 
@@ -117,7 +125,10 @@ export const useEvents = (typeFilter: string = "all", timeFilter: string = "upco
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (!res.ok) {
-        const data = await res.json();
+        if (!res.ok) {
+        throw new Error('Failed to load events');
+      }
+      const data = await res.json();
         throw new Error(data.message || 'Registration failed');
       }
       toast({ title: "Registered!" });
@@ -135,7 +146,10 @@ export const useEvents = (typeFilter: string = "all", timeFilter: string = "upco
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (!res.ok) {
-        const data = await res.json();
+        if (!res.ok) {
+        throw new Error('Failed to load events');
+      }
+      const data = await res.json();
         throw new Error(data.message || 'Cancel failed');
       }
       toast({ title: "Registration cancelled" });
@@ -154,7 +168,10 @@ export const useEvents = (typeFilter: string = "all", timeFilter: string = "upco
         body: JSON.stringify(payload)
       });
       if (!res.ok) {
-        const data = await res.json();
+        if (!res.ok) {
+        throw new Error('Failed to load events');
+      }
+      const data = await res.json();
         throw new Error(data.message || 'Failed to create event');
       }
       toast({ title: "Event created" });
@@ -194,5 +211,5 @@ export const useEvents = (typeFilter: string = "all", timeFilter: string = "upco
     }
   };
 
-  return { events, thisWeekEvents, myRegistrations, myBookmarks, pagination, loading, status, register, cancel, createEvent, toggleBookmark, refetch: fetchAll };
+  return { events, thisWeekEvents, myRegistrations, myBookmarks, pagination, loading, error, status, register, cancel, createEvent, toggleBookmark, refetch: fetchAll };
 };

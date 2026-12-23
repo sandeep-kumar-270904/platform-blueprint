@@ -2,14 +2,18 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
 import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { StatCard } from "@/components/ui/stat-card";
+import { SectionHeader } from "@/components/ui/section-header";
+import { ListItem } from "@/components/ui/list-item";
+import { PageHeading } from "@/components/ui/typography";
 import { DashboardEmptyState } from "./DashboardEmptyState";
 import { useCountUp } from "@/hooks/useCountUp";
 
 import {
   ArrowRight, Users, Lightbulb, Star, Target, Calendar,
-  Sparkles, Lock, UserPlus, Flame
+  Sparkles, Lock, UserPlus, Flame, BookOpen, HelpCircle
 } from "lucide-react";
 
 import { PlacementPrepWidget } from "./PlacementPrepWidget";
@@ -121,53 +125,53 @@ export const DashboardOverview = ({
       animate="visible"
     >
       {/* 1. Identity Strip */}
-      <motion.div variants={itemVariants} className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-[20px] md:text-[22px] font-medium flex items-center gap-2">
-            {greeting} <span className="relative flex h-2 w-2 ml-1"><span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span><span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"><span className="sr-only">Live indicator</span></span></span>
-          </h1>
-          <p className="text-[13px] text-muted-foreground mt-1">Here is what's happening today.</p>
+      <motion.div variants={itemVariants} className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <PageHeading className="flex items-center gap-2.5">
+              <span>{greeting}</span>
+              <StatusBadge status="success" label="Active" />
+            </PageHeading>
+            <p className="text-sm text-muted-foreground mt-0.5">Here is what's happening today.</p>
+          </div>
         </div>
-        
-        <div className="flex items-center gap-4 border border-border rounded-xl px-4 py-2 bg-card shadow-sm h-[60px]">
-          {isLoading ? (
-            <div className="flex gap-4">
-              <Skeleton className="h-10 w-12" />
-              <Skeleton className="h-10 w-12" />
-              <Skeleton className="h-10 w-12" />
-              <Skeleton className="h-10 w-12" />
-            </div>
-          ) : (
-            <>
-              <div className="text-center px-3 border-r border-border">
-                <div className="text-[15px] font-medium flex items-center justify-center gap-1">
-                  {stats.currentStreak !== null ? (
-                    <>
-                      {stats.currentStreak > 0 && <Flame className="h-3 w-3 text-orange-500 animate-pulse" />}
-                      {displayStreak}
-                    </>
-                  ) : "—"}
-                </div>
-                <div className="text-[11px] text-muted-foreground font-semibold uppercase tracking-wider">Streak</div>
-              </div>
-              <div className="text-center px-3 border-r border-border">
-                <div className="text-[15px] font-medium">{stats.teamsCount !== null ? displayTeams : "—"}</div>
-                <div className="text-[11px] text-muted-foreground font-semibold uppercase tracking-wider">Teams</div>
-              </div>
-              <div className="text-center px-3 border-r border-border">
-                <div className="text-[15px] font-medium">{stats.ideasCount !== null ? displayIdeas : "—"}</div>
-                <div className="text-[11px] text-muted-foreground font-semibold uppercase tracking-wider">Ideas</div>
-              </div>
-              <div className="text-center px-3 border-r border-border">
-                <div className="text-[15px] font-medium">{stats.notesCount !== null ? displayNotes : "—"}</div>
-                <div className="text-[11px] text-muted-foreground font-semibold uppercase tracking-wider">Notes</div>
-              </div>
-              <div className="text-center px-3">
-                <div className="text-[15px] font-medium">{stats.totalQuizzes !== null ? displayQuizzes : "—"}</div>
-                <div className="text-[11px] text-muted-foreground font-semibold uppercase tracking-wider">Quizzes</div>
-              </div>
-            </>
-          )}
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          <StatCard
+            label="Streak"
+            value={stats.currentStreak !== null ? displayStreak : "—"}
+            icon={Flame}
+            loading={isLoading}
+          />
+          <StatCard
+            label="Teams"
+            value={stats.teamsCount !== null ? displayTeams : "—"}
+            icon={Users}
+            loading={isLoading}
+            href="/team-hunt"
+          />
+          <StatCard
+            label="Ideas"
+            value={stats.ideasCount !== null ? displayIdeas : "—"}
+            icon={Lightbulb}
+            loading={isLoading}
+            href="/innovation-hub"
+          />
+          <StatCard
+            label="Notes"
+            value={stats.notesCount !== null ? displayNotes : "—"}
+            icon={BookOpen}
+            loading={isLoading}
+            href="/notes"
+          />
+          <StatCard
+            label="Quizzes"
+            value={stats.totalQuizzes !== null ? displayQuizzes : "—"}
+            icon={HelpCircle}
+            loading={isLoading}
+            href="/quizzes"
+            className="col-span-2 sm:col-span-1"
+          />
         </div>
       </motion.div>
 
@@ -193,27 +197,23 @@ export const DashboardOverview = ({
             { to: "/creators", icon: Sparkles, title: "Creators Zone", desc: "Monetize content" },
             { to: "/study-groups", icon: Users, title: "Study Groups", desc: "Join active sessions" },
             { to: "/events", icon: Calendar, title: "Upcoming Events", desc: "Discover hackathons" }
-          ].map((item, idx) => (
-            <Link 
-              key={idx} 
-              to={item.to} 
-              className="group p-4 bg-card rounded-xl border border-border hover:border-primary/50 hover:-translate-y-[1px] active:scale-[0.97] transition-all duration-150 flex items-center gap-3 shadow-sm h-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            >
-              <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-                <item.icon className="h-4 w-4 text-primary group-hover:scale-110 transition-transform" />
-              </div>
-              <div>
-                <div className="text-[13px] font-medium text-foreground">{item.title}</div>
-                <div className="text-[12px] text-muted-foreground">{item.desc}</div>
-              </div>
-            </Link>
+          ].map((item) => (
+            <ListItem
+              key={item.to}
+              to={item.to}
+              icon={item.icon}
+              title={item.title}
+              description={item.desc}
+              showChevron
+              className="flex-1"
+            />
           ))}
         </div>
       </motion.div>
 
       {/* 3. Active Items Row */}
-      <motion.div variants={itemVariants}>
-        <h2 className="text-[15px] font-medium mb-3">Your active items</h2>
+      <motion.div variants={itemVariants} className="space-y-3">
+        <SectionHeader title="Your active items" as="h2" />
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {isLoading ? (
             <>
@@ -250,8 +250,8 @@ export const DashboardOverview = ({
       </motion.div>
 
       {/* 4. Discovery Row */}
-      <motion.div variants={itemVariants}>
-        <h2 className="text-[15px] font-medium mb-3">Discover</h2>
+      <motion.div variants={itemVariants} className="space-y-3">
+        <SectionHeader title="Discover" as="h2" />
         <div className="grid gap-4 lg:grid-cols-3">
           <PlacementPrepWidget />
           <RepairDashboardWidget />
