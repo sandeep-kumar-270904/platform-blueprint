@@ -11,48 +11,23 @@
 
 ---
 
-## 1. Dual-Context Router Shell Architecture
+## 1. Unified Top-Navigation Shell Architecture
 
-`ShellRouterWrapper` in `AppShell.tsx` wraps React Router `<Routes>` inside `App.tsx` and switches automatically between two cohesive shell modes without requiring edits across all 125+ page files that import `<Header />`:
+Per user direction, StudentHub preserves its **unified sticky Top Navigation Bar (`<Header />`)** across all routes instead of replacing the top bar with a permanent left sidebar:
 
-| Condition | Active Shell Mode | Rendered Chrome | Behavior of `<Header />` |
-|---|---|---|---|
-| `user !== null` AND `!isStandaloneRoute(pathname)` | **`AppShell` (Authenticated Workspace)** | Collapsible left `Sidebar` (`AppSidebarInner`), `56px` sticky `WorkspaceTopBar`, `NotificationBell`, `CommandPalette` (`Ctrl+K`), Account Menu, and Mobile Bottom Utility Bar (`<768px`) | Returns `null` via `useAppShell().insideAppShell` so workspace pages never render duplicate headers |
-| `user === null` OR `isStandaloneRoute(pathname)` | **`PublicShell` / Standalone Focus** | Renders `<Header />` (`PUBLIC_NAV_GROUPS` — 4 pillars, Search `Ctrl+K`, Theme Toggle, `Sign In` / `Get Started`, full-height mobile `Sheet` drawer) | Renders public header bar on `/`, public browse routes, or standalone rooms |
-
-### Standalone Routes Excluded from Sidebar Intrusion
-Defined in `isStandaloneRoute()` inside `src/config/navigation.ts`:
-- Marketing & legal: `/`, `/privacy`, `/terms`, `/invite/*`, `/claim-alumni`
-- Auth & onboarding: `/auth`, `/forgot-password`, `/reset-password`, `/verify-email`, `/onboarding`
-- Distraction-free interactive rooms / exams: `/classroom/*`, `/video/*`, `/live/*`, `/gd-live/*`, `/quizzes/:id/take`, `/placement/oa/simulate/*`
-- External shared public documents: `/portfolio/*`, `/resume/shared/*`, `/public/*`
+- **`ShellRouterWrapper` (`src/components/layout/AppShell.tsx`):** Wraps `<Routes>` inside `App.tsx`, exposes `openCommandPalette()` via React context, renders the global `Cmd/Ctrl + K` `<CommandPalette />`, tracks per-user recently visited modules (`useRecentModules`), and provides `#main-content` (`tabIndex={-1}`) for skip-to-content navigation without removing or hiding `<Header />`.
+- **Unified Top Navigation Bar (`src/components/layout/Header.tsx`):**
+  - **Left:** StudentHub brand mark -> `/dashboard` (signed in) or `/` (signed out).
+  - **Center (`>= 1024px`):** `Dashboard` direct link (signed in) + **4 balanced dropdown groups** (**Learning**, **Career**, **Community**, **Services**) covering all active platform modules cleanly in 2-column panels without horizontal overflow or crowding.
+  - **Right:** `Search... Ctrl K` trigger (`CommandPalette`), Theme toggle (`IconButton`), `NotificationBell`, User Avatar `DropdownMenu` (role-gated **Host Console**, **Creator Studio**, **Recruiter Portal**, **Admin Panel** entries) or `Sign In` / `Get Started`, plus a mobile/tablet `Sheet` drawer trigger on `< 1024px`.
 
 ---
 
-## 2. Workspace Layout Regions (`AppShell`)
-
-1. **Desktop Collapsible Left Sidebar (`AppSidebarInner`)**
-   - Built atop Radix-integrated `src/components/ui/sidebar.tsx`.
-   - Expands to `16rem` (`256px` nominal / `255.2px` rendered) and collapses cleanly to an icon-only rail (`47.2px` rendered) via `SidebarTrigger`, `<SidebarRail />`, or keyboard `Ctrl/Cmd + B`.
-   - Collapse state persists in `localStorage` (`studenthub_sidebar_collapsed`) and cookie (`sidebar:state`).
-   - Displays collapsed tooltips automatically via `SidebarMenuButton tooltip={item.label}`.
-   - Displays a `Recent` section (up to `3` recently visited modules scoped per authenticated `user.id` and cleared on sign-out).
-
-2. **Top Workspace Bar (`WorkspaceTopBar`, `h-14` / `56px` sticky)**
-   - **Left:** `SidebarTrigger` toggle + **Contextual Breadcrumbs** (`SimpleBreadcrumbs` showing `Home > Group > Module` on `>= lg`, concise current module label below `lg`).
-   - **Right:** Global `Cmd/Ctrl + K` Search & Jump trigger button -> Light/Dark `IconButton` -> `NotificationBell` -> User Profile & Account `DropdownMenu`.
-
-3. **Main Content Area (`#main-content`)**
-   - Wraps child `<Routes>` inside `<div id="main-content" tabIndex={-1} className="flex-1 min-w-0 pb-16 md:pb-6 focus:outline-none">`.
-   - Using a focusable landmark container rather than a second `<main>` avoids invalid nested `<main>` tags on the `52` existing StudentHub pages that already render their own `<main>`, while supporting `<a href="#main-content" className="skip-to-content">` cleanly.
-
-4. **Mobile Bottom Utility Bar (`<768px`) + Sheet Drawer**
-   - Fixed bottom bar (`h-14`, `pb-[env(safe-area-inset-bottom)]`) with `>= 44×44px` touch targets: `Home` (`/dashboard`), `Learn` (`/learning-resources`), `Career` (`/placement`), and `More` (opens full mobile `Sidebar` `Sheet` drawer).
+## 2. Mobile & Tablet Drawer Navigation (`< 1024px`)
+- Uses a responsive full-height Radix `Sheet` (`300px–340px` wide) containing quick Search trigger, `Command Center` link (when signed in), `Learning`, `Career`, `Community`, and `Services` link sections (`min-h-11` / `44px` touch targets), conditional `Administration` section (`Admin Panel`), Theme toggle, and guest auth controls.
 
 ---
 
-## 3. Public Navigation Refinement (`Header.tsx`)
-
-- Replaced the legacy `30`-item overflowing dropdown bar with `PUBLIC_NAV_GROUPS` (`4` concise pillars: **Explore**, **Career**, **Community**, **Services**).
-- Replaced raw scrollable `div` mobile menu with an accessible Radix `Sheet` drawer containing `min-h-11` (`44px`) touch targets and automatic route-change dismissal.
-- Preserved email verification notice banner cleanly without duplicating it between `AppShell` and `Header`.
+## 3. Main Content Area
+- Clean full-width page hierarchy (`max-w-7xl` inside `/dashboard` Command Center) with horizontal section tabs on Dashboard and zero fixed sidebars or mobile bottom bars pushing content.
+- Preserves the dismissible unverified-email notice banner above `<header>`.

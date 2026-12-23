@@ -4,19 +4,18 @@
 
 ---
 
-## 1. Workspace Navigation Groups (`APP_NAV_GROUPS`)
+## 1. Top Navigation Groups (`TOP_NAV_GROUPS` in `Header.tsx`) & Workspace Registry
 
-All workspace items map strictly to actively mounted, verified routes in `src/App.tsx`:
+All destinations map strictly to actively mounted, verified routes in `src/App.tsx`:
 
 | Group | Items & Verified Paths |
 |---|---|
-| **Home** | Command Center (`/dashboard`), Explore & Search (`/search`) |
-| **Learning** | Virtual Classrooms (`/classrooms`), Study Groups (`/study-groups`), Notes Hub (`/notes`), Resources & Roadmaps (`/learning-resources`), Quiz Hub (`/quizzes`) |
-| **Career & Placement** | Placement Hub (`/placement`), DSA Practice (`/placement/dsa`), Mock Interviews (`/placement/mock-interviews`), Resume & Portfolios (`/resume-builder`), Application Tracker (`/tracker`), AI Career Mentor (`/ai-mentor`) |
-| **Opportunities & Community** | Events & Hackathons (`/events`), Team Hunt (`/team-hunt`), Mentors & AMAs (`/mentors`), Alumni Network (`/alumni/connections`), Innovation Hub (`/innovation-hub`), Skill Swap (`/skill-swap`), Community & Forum (`/community`), Q&A Board (`/qa-board`), Creators Zone (`/creators`), Tech News (`/news`) |
-| **Student Services** | Colleges & Comparisons (`/college-insights`), Hostels & Rooms (`/hostels`), Roommate Finder (`/roommate-finder`), Campus Repair (`/repair`), Wellness (`/wellness`), Daily Hacks (`/daily-hacks`) |
-| **Personal Workspace** | Study Analytics (`/analytics`), Leaderboard (`/leaderboard`), My Profile (`/profile`), Settings (`/settings`) |
-| **Authorized Portals (Role-Gated)** | Host Console (`/host-dashboard`), Recruiter Portal (`/recruiter/verify`), Creator Studio (`/creator-dashboard`), Admin Control Plane (`/admin`) |
+| **Dashboard** *(signed-in)* | Command Center (`/dashboard`) |
+| **Learning** | Virtual Classrooms (`/classrooms`), Study Groups (`/study-groups`), Notes Hub (`/notes`), Learning Resources (`/learning-resources`), Career Roadmaps (`/roadmaps`), Quiz Hub & Arena (`/quizzes`), Study Analytics (`/analytics`, auth) |
+| **Career** | Placement Hub (`/placement`), DSA Practice (`/placement/dsa`), Mock Interviews (`/placement/mock-interviews`), Resume & Portfolios (`/resume-builder`), Application Tracker (`/tracker`, auth), AI Career Mentor (`/ai-mentor`), Career Paths (`/career-path`) |
+| **Community** | Events & Hackathons (`/events`), Team Hunt (`/team-hunt`), Mentors & AMAs (`/mentors`), Alumni Network (`/alumni/connections`, auth), Innovation Hub (`/innovation-hub`), Skill Swap (`/skill-swap`), Community & Forum (`/community`), Q&A Board (`/qa-board`), Creators Zone (`/creators`), Tech News (`/news`) |
+| **Services** | College Insights (`/college-insights`), Compare Colleges (`/compare`), Hostels & Housing (`/hostels`), Room Rentals (`/room-rentals`), Roommate Finder (`/roommate-finder`), Campus Repair (`/repair`), Wellness Tracker (`/wellness`), Daily Hacks (`/daily-hacks`) |
+| **Authorized Portals (Avatar Menu / Mobile Drawer)** | Creator Studio (`/creator-dashboard`, auth), Host Console (`/host-dashboard`), Recruiter Portal (`/recruiter/verify`), Admin Panel (`/admin`) |
 
 ### Deliberately Excluded Disconnected Routes
 - `/jobs` (`backend/routes/jobs.js` absent) removed from navigation groups and `Dashboard` Quick Shortcuts.
