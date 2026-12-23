@@ -32,16 +32,91 @@ import {
   User,
   UsersRound,
   LayoutDashboard,
+  ShieldCheck,
+  Radio,
+  TrendingUp,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
 import { useThemeToggle } from "@/hooks/useThemeToggle";
 import { useAppShell } from "@/components/layout/AppShell";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
-import { PUBLIC_NAV_GROUPS } from "@/config/navigation";
+import {
+  isAdminUser,
+  isHostUser,
+  isRecruiterUser,
+} from "@/config/navigation";
+
+interface TopNavItem {
+  title: string;
+  href: string;
+  desc: string;
+  requiresAuth?: boolean;
+  requiresAdmin?: boolean;
+}
+
+interface TopNavGroup {
+  title: string;
+  items: TopNavItem[];
+}
+
+const TOP_NAV_GROUPS: TopNavGroup[] = [
+  {
+    title: "Learning",
+    items: [
+      { title: "Virtual Classrooms", href: "/classrooms", desc: "Live learning sessions & recaps" },
+      { title: "Study Groups", href: "/study-groups", desc: "Peer study rooms & group sessions" },
+      { title: "Notes Hub", href: "/notes", desc: "Share and access study materials" },
+      { title: "Learning Resources", href: "/learning-resources", desc: "Curated tutorials, tracks & paths" },
+      { title: "Career Roadmaps", href: "/roadmaps", desc: "Structured skill progression guides" },
+      { title: "Quiz Hub & Arena", href: "/quizzes", desc: "Practice tests, challenges & live arena" },
+      { title: "Study Analytics", href: "/analytics", desc: "Your personal progress metrics", requiresAuth: true },
+    ],
+  },
+  {
+    title: "Career",
+    items: [
+      { title: "Placement Hub", href: "/placement", desc: "Company prep & readiness dashboard" },
+      { title: "DSA Practice", href: "/placement/dsa", desc: "Topic-wise coding & interview sets" },
+      { title: "Mock Interviews", href: "/placement/mock-interviews", desc: "Interview & GD practice" },
+      { title: "Resume & Portfolios", href: "/resume-builder", desc: "ATS-friendly resumes & portfolios" },
+      { title: "Application Tracker", href: "/tracker", desc: "Track applications & deadlines", requiresAuth: true },
+      { title: "AI Career Mentor", href: "/ai-mentor", desc: "Personalized career guidance" },
+      { title: "Career Paths", href: "/career-path", desc: "Explore career tracks & roles" },
+    ],
+  },
+  {
+    title: "Community",
+    items: [
+      { title: "Events & Hackathons", href: "/events", desc: "Competitions, workshops & calendars" },
+      { title: "Team Hunt", href: "/team-hunt", desc: "Find hackathon & project teammates" },
+      { title: "Mentors & AMAs", href: "/mentors", desc: "1:1 guidance sessions & AMAs" },
+      { title: "Alumni Network", href: "/alumni/connections", desc: "Connect with verified graduates", requiresAuth: true },
+      { title: "Innovation Hub", href: "/innovation-hub", desc: "Startup ideas, pitches & brainstorms" },
+      { title: "Skill Swap", href: "/skill-swap", desc: "Exchange skills in peer circles" },
+      { title: "Community & Forum", href: "/community", desc: "Posts, discussions & threads" },
+      { title: "Q&A Board", href: "/qa-board", desc: "Technical questions & peer answers" },
+      { title: "Creators Zone", href: "/creators", desc: "Student creators & video content" },
+      { title: "Tech News", href: "/news", desc: "Curated tech and AI updates" },
+    ],
+  },
+  {
+    title: "Services",
+    items: [
+      { title: "College Insights", href: "/college-insights", desc: "Reviews, ratings & admissions" },
+      { title: "Compare Colleges", href: "/compare", desc: "Side-by-side college comparisons" },
+      { title: "Hostels & Housing", href: "/hostels", desc: "Campus hostels & saved lists" },
+      { title: "Room Rentals", href: "/room-rentals", desc: "Local rental listings for students" },
+      { title: "Roommate Finder", href: "/roommate-finder", desc: "Match with compatible roommates" },
+      { title: "Campus Repair", href: "/repair", desc: "Device repair services & requests" },
+      { title: "Wellness Tracker", href: "/wellness", desc: "Mental health & balance support" },
+      { title: "Daily Hacks", href: "/daily-hacks", desc: "Tips, shortcuts & student showcases" },
+    ],
+  },
+];
 
 export const Header = () => {
-  const { insideAppShell, openCommandPalette } = useAppShell();
+  const { openCommandPalette } = useAppShell();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const location = useLocation();
@@ -68,22 +143,28 @@ export const Header = () => {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  // Close mobile drawer automatically on route transitions
   useEffect(() => {
     setMobileMenuOpen(false);
   }, [location.pathname]);
-
-  // Inside authenticated AppShell workspace, ShellRouterWrapper renders Sidebar + TopBar
-  if (insideAppShell) {
-    return null;
-  }
 
   const dismissBanner = () => {
     setBannerDismissed(true);
     sessionStorage.setItem("email_banner_dismissed", "true");
   };
 
+  const isAdmin = isAdminUser(user);
+  const isHost = isHostUser(user);
+  const isRecruiter = isRecruiterUser(user);
   const displayName = user?.full_name || user?.name || user?.username || "User";
+
+  const visibleGroups = TOP_NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => {
+      if (item.requiresAdmin && !isAdmin) return false;
+      if (item.requiresAuth && !user) return false;
+      return true;
+    }),
+  })).filter((group) => group.items.length > 0);
 
   return (
     <>
@@ -125,25 +206,27 @@ export const Header = () => {
             </Link>
           </div>
 
-          {/* Center: Clean 4-Pillar Public Navigation (>= 1024px) */}
+          {/* Center: Clean Grouped Top Navigation (>= 1024px) */}
           <nav
             aria-label="Primary navigation"
-            className="hidden lg:flex items-center justify-center gap-6 min-w-0"
+            className="hidden lg:flex items-center justify-center gap-4 xl:gap-6 min-w-0"
           >
             {user && (
               <Link
                 to="/dashboard"
+                aria-current={location.pathname === "/dashboard" ? "page" : undefined}
                 className={cn(
-                  "text-sm font-medium shrink-0 transition-colors hover:text-foreground",
+                  "text-sm font-medium shrink-0 px-2 py-1.5 rounded-md transition-colors hover:text-foreground",
                   location.pathname === "/dashboard"
-                    ? "text-primary font-semibold"
-                    : "text-muted-foreground"
+                    ? "text-primary font-semibold bg-primary/10"
+                    : "text-muted-foreground hover:bg-muted/60"
                 )}
               >
-                Command Center
+                Dashboard
               </Link>
             )}
-            {PUBLIC_NAV_GROUPS.map((group) => {
+
+            {visibleGroups.map((group) => {
               const isActiveGroup = group.items.some(
                 (item) =>
                   location.pathname === item.href ||
@@ -164,7 +247,14 @@ export const Header = () => {
                         {group.title}
                       </NavigationMenuTrigger>
                       <NavigationMenuContent>
-                        <ul className="grid w-[380px] grid-cols-1 gap-1 p-3">
+                        <ul
+                          className={cn(
+                            "grid gap-1.5 p-4",
+                            group.items.length <= 7
+                              ? "w-[440px] grid-cols-2"
+                              : "w-[560px] grid-cols-2"
+                          )}
+                        >
                           {group.items.map((item) => {
                             const active = location.pathname === item.href;
                             return (
@@ -198,7 +288,7 @@ export const Header = () => {
             })}
           </nav>
 
-          {/* Right: Search Palette + Theme + Auth/User Actions + Mobile Trigger */}
+          {/* Right: Search Command Palette + Theme + User Menu / Auth + Mobile Drawer */}
           <div className="flex items-center justify-end gap-2 shrink-0">
             <Button
               type="button"
@@ -281,6 +371,36 @@ export const Header = () => {
                       </Link>
                     </DropdownMenuItem>
                     <DropdownMenuItem asChild className="p-2.5">
+                      <Link to="/creator-dashboard" className="cursor-pointer flex items-center w-full">
+                        <TrendingUp className="mr-2 h-4 w-4 text-muted-foreground" />
+                        <span>Creator Studio</span>
+                      </Link>
+                    </DropdownMenuItem>
+                    {isHost && (
+                      <DropdownMenuItem asChild className="p-2.5">
+                        <Link to="/host-dashboard" className="cursor-pointer flex items-center w-full">
+                          <Radio className="mr-2 h-4 w-4 text-muted-foreground" />
+                          <span>Host Console</span>
+                        </Link>
+                      </DropdownMenuItem>
+                    )}
+                    {isRecruiter && (
+                      <DropdownMenuItem asChild className="p-2.5">
+                        <Link to="/recruiter/verify" className="cursor-pointer flex items-center w-full">
+                          <ShieldCheck className="mr-2 h-4 w-4 text-muted-foreground" />
+                          <span>Recruiter Portal</span>
+                        </Link>
+                      </DropdownMenuItem>
+                    )}
+                    {isAdmin && (
+                      <DropdownMenuItem asChild className="p-2.5">
+                        <Link to="/admin" className="cursor-pointer flex items-center w-full text-primary font-medium">
+                          <ShieldCheck className="mr-2 h-4 w-4" />
+                          <span>Admin Panel</span>
+                        </Link>
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem asChild className="p-2.5">
                       <Link to="/settings" className="cursor-pointer flex items-center w-full">
                         <Settings className="mr-2 h-4 w-4 text-muted-foreground" />
                         <span>Settings</span>
@@ -311,7 +431,7 @@ export const Header = () => {
               </div>
             )}
 
-            {/* Mobile Drawer Trigger */}
+            {/* Mobile & Tablet Navigation Drawer Trigger */}
             <IconButton
               label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
               showTooltip={false}
@@ -325,9 +445,13 @@ export const Header = () => {
         </div>
       </header>
 
-      {/* Accessible Full-Height Mobile Navigation Sheet */}
+      {/* Accessible Full-Height Mobile/Tablet Sheet Navigation */}
       <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
-        <SheetContent side="right" className="w-[300px] sm:w-[340px] flex flex-col p-0">
+        <SheetContent
+          side="right"
+          aria-describedby={undefined}
+          className="w-[300px] sm:w-[340px] flex flex-col p-0"
+        >
           <SheetHeader className="px-5 py-4 border-b border-border text-left">
             <SheetTitle className="flex items-center gap-2 text-base">
               <GraduationCap className="h-5 w-5 text-primary" aria-hidden="true" />
@@ -354,18 +478,19 @@ export const Header = () => {
                 <Link
                   to="/dashboard"
                   onClick={() => setMobileMenuOpen(false)}
+                  aria-current={location.pathname === "/dashboard" ? "page" : undefined}
                   className={cn(
                     "flex items-center gap-2.5 min-h-11 rounded-lg px-3 py-2 text-sm font-semibold border border-primary/20 bg-primary/5 text-primary",
                     location.pathname === "/dashboard" && "bg-primary text-primary-foreground"
                   )}
                 >
                   <LayoutDashboard className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Go to Command Center</span>
+                  <span>Command Center</span>
                 </Link>
               </div>
             )}
 
-            {PUBLIC_NAV_GROUPS.map((group) => (
+            {visibleGroups.map((group) => (
               <div key={group.title} className="space-y-1.5">
                 <h3 className="px-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   {group.title}
@@ -393,6 +518,22 @@ export const Header = () => {
                 </ul>
               </div>
             ))}
+
+            {isAdmin && (
+              <div className="space-y-1.5 pt-2 border-t border-border">
+                <h3 className="px-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Administration
+                </h3>
+                <Link
+                  to="/admin"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center gap-2 rounded-lg px-3 py-2.5 min-h-11 text-sm font-medium text-primary hover:bg-muted"
+                >
+                  <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                  <span>Admin Panel</span>
+                </Link>
+              </div>
+            )}
           </div>
 
           <div className="border-t border-border p-4 space-y-2 bg-surface">

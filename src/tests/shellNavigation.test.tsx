@@ -1,20 +1,18 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { MemoryRouter, Routes, Route } from "react-router-dom";
+import { MemoryRouter } from "react-router-dom";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import {
   getAuthorizedNavGroups,
   isNavItemActive,
   resolveRouteContext,
-  isStandaloneRoute,
   PUBLIC_NAV_GROUPS,
 } from "@/config/navigation";
 import { Header } from "@/components/layout/Header";
 import { ShellRouterWrapper } from "@/components/layout/AppShell";
 import { DashboardOverview } from "@/components/dashboard/DashboardOverview";
 
-// Mock useAuth for deterministic role & sign-out tests
 let mockUser: any = null;
 const mockSignOut = vi.fn();
 
@@ -34,11 +32,7 @@ vi.mock("@/components/notifications/NotificationBell", () => ({
   NotificationBell: () => <button type="button">NotificationsMock</button>,
 }));
 
-vi.mock("@/hooks/use-mobile", () => ({
-  useIsMobile: () => false,
-}));
-
-describe("Phase 4 Application Shell, Navigation & Role Gating", () => {
+describe("Phase 4 Top-Nav Shell, Navigation & Role Gating", () => {
   let store: Record<string, string>;
 
   beforeEach(() => {
@@ -74,7 +68,6 @@ describe("Phase 4 Application Shell, Navigation & Role Gating", () => {
     if (!Element.prototype.scrollIntoView) {
       Element.prototype.scrollIntoView = () => {};
     }
-    // Mock fetch cleanly so background searches/command center calls do not throw in jsdom
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue({
@@ -118,13 +111,7 @@ describe("Phase 4 Application Shell, Navigation & Role Gating", () => {
     expect(publicHrefs).not.toContain("/admin");
   });
 
-  it("resolves active navigation items, contextual breadcrumbs, and standalone routes", () => {
-    expect(isStandaloneRoute("/")).toBe(true);
-    expect(isStandaloneRoute("/auth")).toBe(true);
-    expect(isStandaloneRoute("/classroom/room-12")).toBe(true);
-    expect(isStandaloneRoute("/dashboard")).toBe(false);
-    expect(isStandaloneRoute("/events")).toBe(false);
-
+  it("resolves active navigation items and route context cleanly", () => {
     const dsaContext = resolveRouteContext("/placement/dsa");
     expect(dsaContext.groupLabel).toBe("Career & Placement");
     expect(dsaContext.pageLabel).toBe("DSA Practice");
@@ -140,7 +127,7 @@ describe("Phase 4 Application Shell, Navigation & Role Gating", () => {
     expect(isNavItemActive(placementHubItem, "/placement/dsa")).toBe(false);
   });
 
-  it("renders streamlined PublicHeader for unauthenticated users without workspace sidebar", () => {
+  it("renders unified Top Nav bar for unauthenticated visitors", () => {
     render(
       <MemoryRouter initialEntries={["/events"]}>
         <TooltipProvider>
@@ -153,13 +140,14 @@ describe("Phase 4 Application Shell, Navigation & Role Gating", () => {
     );
 
     expect(screen.getByRole("navigation", { name: /primary navigation/i })).toBeTruthy();
-    expect(screen.getByText("Explore")).toBeTruthy();
+    expect(screen.getByText("Learning")).toBeTruthy();
     expect(screen.getByText("Career")).toBeTruthy();
+    expect(screen.getByText("Community")).toBeTruthy();
+    expect(screen.getByText("Services")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Sign In" })).toBeTruthy();
-    expect(screen.queryByRole("navigation", { name: /mobile quick navigation/i })).toBeNull();
   });
 
-  it("renders AppShell sidebar + breadcrumbs and suppresses duplicate <Header /> for signed-in workspace routes", () => {
+  it("preserves unified Top Nav Bar (never removes Header) for authenticated users", () => {
     mockUser = {
       id: "u1",
       email: "student@example.edu",
@@ -179,15 +167,13 @@ describe("Phase 4 Application Shell, Navigation & Role Gating", () => {
       </MemoryRouter>
     );
 
-    // Header returns null inside AppShell, so no Sign In or duplicate bar
-    expect(screen.queryByRole("navigation", { name: /primary navigation/i })).toBeNull();
-    // Workspace TopBar breadcrumb + Sidebar brand + active Events link rendered
-    expect(screen.getByRole("button", { name: /toggle navigation sidebar/i })).toBeTruthy();
-    expect(screen.getByRole("navigation", { name: /breadcrumb/i })).toBeTruthy();
+    expect(screen.getByRole("navigation", { name: /primary navigation/i })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Dashboard" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /open user account menu/i })).toBeTruthy();
     expect(screen.getByText("Events Workspace")).toBeTruthy();
   });
 
-  it("opens global CommandPalette and displays navigation groups for keyboard jump", () => {
+  it("opens global CommandPalette from Top Nav Search trigger", () => {
     mockUser = {
       id: "u1",
       email: "student@example.edu",
@@ -199,15 +185,14 @@ describe("Phase 4 Application Shell, Navigation & Role Gating", () => {
       <MemoryRouter initialEntries={["/dashboard"]}>
         <TooltipProvider>
           <ShellRouterWrapper>
+            <Header />
             <div>Dashboard Page</div>
           </ShellRouterWrapper>
         </TooltipProvider>
       </MemoryRouter>
     );
 
-    const trigger = screen.getByRole("button", {
-      name: /open global search and command palette/i,
-    });
+    const trigger = screen.getByRole("button", { name: /search studenthub/i });
     fireEvent.click(trigger);
 
     const searchBox = screen.getByPlaceholderText(
@@ -253,11 +238,12 @@ describe("Phase 4 Application Shell, Navigation & Role Gating", () => {
       </MemoryRouter>
     );
 
-    expect(screen.getByText(/Asha/)).toBeTruthy();
-    expect(screen.getByText(/NIT Demo/)).toBeTruthy();
     await waitFor(() => {
       expect(screen.getByText(/0 Teams · 0 Ideas/i)).toBeTruthy();
     });
+
+    expect(screen.getByText(/Asha/)).toBeTruthy();
+    expect(screen.getByText(/NIT Demo/)).toBeTruthy();
 
     const retryBtn = screen.getByRole("button", { name: /retry/i });
     fireEvent.click(retryBtn);
