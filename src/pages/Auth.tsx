@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { useThemeToggle } from "@/hooks/useThemeToggle";
@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Spinner } from "@/components/ui/spinner";
 import { Turnstile } from "@marsidev/react-turnstile";
-import { motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   Mail,
   Lock,
@@ -23,6 +23,7 @@ import {
   Sun,
   Moon,
   ArrowLeft,
+  X,
 } from "lucide-react";
 import { SiGoogle, SiGithub } from "react-icons/si";
 import { FaLinkedin } from "react-icons/fa";
@@ -37,6 +38,10 @@ const Auth = () => {
   const urlMethod = searchParams.get("method");
   const urlMode = searchParams.get("mode");
 
+  const hasInitialMode =
+    urlMode === "signup" || urlMode === "signin" || urlError === "linking_required";
+
+  const [isPanelOpen, setIsPanelOpen] = useState<boolean>(hasInitialMode);
   const [activeTab, setActiveTab] = useState<"signin" | "signup" | "forgot">(
     urlMode === "signup" ? "signup" : "signin"
   );
@@ -71,10 +76,39 @@ const Auth = () => {
   useEffect(() => {
     if (urlMode === "signup") {
       setActiveTab("signup");
+      setIsPanelOpen(true);
     } else if (urlMode === "signin") {
       setActiveTab("signin");
+      setIsPanelOpen(true);
     }
   }, [urlMode]);
+
+  const closePanel = useCallback(() => {
+    if (formLoading) return;
+    setIsPanelOpen(false);
+    setAuthErrorMsg("");
+    setEmailError(false);
+    setConsentError(false);
+  }, [formLoading]);
+
+  const openPanel = (mode: "signin" | "signup") => {
+    setAuthErrorMsg("");
+    setEmailError(false);
+    setConsentError(false);
+    setActiveTab(mode);
+    setIsPanelOpen(true);
+  };
+
+  useEffect(() => {
+    if (!isPanelOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        closePanel();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isPanelOpen, closePanel]);
 
   useEffect(() => {
     if (user) {
@@ -272,20 +306,175 @@ const Auth = () => {
         </IconButton>
       </div>
 
-      {/* Seamless Right-Side Form Integrated Directly on the Same Page */}
-      <main className="relative z-10 w-full lg:w-[440px] xl:w-[460px] lg:mr-10 xl:mr-20 px-4 sm:px-6 -mt-6 lg:mt-0 py-6 lg:py-10 flex items-center justify-center">
-        <motion.div
-          initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-          className="w-full max-w-[420px] rounded-3xl bg-[#FFFDF9]/90 dark:bg-[#1B1410]/90 backdrop-blur-xl shadow-[0_24px_60px_-20px_rgba(124,45,18,0.20)] dark:shadow-[0_24px_60px_-15px_rgba(0,0,0,0.72)] border border-[#FFFDF9]/80 dark:border-[#3A2B22]/70 p-6 sm:p-8"
-        >
-          {linkingState.required ? (
+      {/* Default Clean Hero Launcher with Modern Rounded Action Buttons */}
+      <AnimatePresence>
+        {!isPanelOpen && (
+          <motion.div
+            key="auth-launcher"
+            initial={
+              shouldReduceMotion
+                ? { opacity: 1 }
+                : { opacity: 0, y: 18, scale: 0.96 }
+            }
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={
+              shouldReduceMotion
+                ? { opacity: 0 }
+                : { opacity: 0, y: 12, scale: 0.96 }
+            }
+            transition={
+              shouldReduceMotion
+                ? { duration: 0.05 }
+                : { type: "spring", stiffness: 360, damping: 28 }
+            }
+            className="relative lg:fixed lg:bottom-8 lg:left-1/2 lg:-translate-x-1/2 z-20 w-full lg:w-auto px-5 sm:px-8 pt-3 pb-10 lg:p-0 flex flex-col items-center justify-center"
+          >
+            <div className="lg:hidden text-center mb-5 max-w-xs">
+              <h1 className="font-display font-medium text-2xl tracking-tight text-[#1F1814] dark:text-[#FAF4EC]">
+                Welcome to StudentHub
+              </h1>
+              <p className="mt-1.5 text-sm text-[#6E5A4C] dark:text-[#BFA999]">
+                Learn, connect, and grow in your calm campus workspace.
+              </p>
+            </div>
+
+            <div className="w-full max-w-[340px] lg:w-auto lg:max-w-none rounded-[26px] p-2 bg-[#FFFDF9]/85 dark:bg-[#1B1410]/85 backdrop-blur-xl border border-[#FFFDF9]/90 dark:border-[#3A2B22]/90 shadow-[0_22px_50px_-14px_rgba(124,45,18,0.28)] dark:shadow-[0_22px_50px_-12px_rgba(0,0,0,0.8)] grid grid-cols-2 lg:flex items-center gap-2">
+              <motion.button
+                type="button"
+                whileHover={shouldReduceMotion ? undefined : { y: -1, scale: 1.015 }}
+                whileTap={shouldReduceMotion ? undefined : { scale: 0.97 }}
+                transition={{ type: "spring", stiffness: 450, damping: 25 }}
+                onClick={() => openPanel("signin")}
+                className="inline-flex items-center justify-center gap-2 rounded-[20px] px-6 py-3 lg:px-7 lg:py-3 text-sm font-semibold bg-[#FAF3EB]/95 hover:bg-[#F2E2D0] text-[#1F1814] dark:bg-[#2A2019]/95 dark:hover:bg-[#38291F] dark:text-[#FAF4EC] border border-[#E7D6C4] dark:border-[#4A382B] shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C]"
+              >
+                <LogIn className="h-4 w-4 text-[#EA580C] dark:text-[#FB923C]" aria-hidden="true" />
+                <span>Sign In</span>
+              </motion.button>
+
+              <motion.button
+                type="button"
+                whileHover={shouldReduceMotion ? undefined : { y: -1, scale: 1.015 }}
+                whileTap={shouldReduceMotion ? undefined : { scale: 0.97 }}
+                transition={{ type: "spring", stiffness: 450, damping: 25 }}
+                onClick={() => openPanel("signup")}
+                className="inline-flex items-center justify-center gap-2 rounded-[20px] px-6 py-3 lg:px-7 lg:py-3 text-sm font-semibold bg-[#EA580C] hover:bg-[#D44A07] dark:bg-[#F97316] dark:hover:bg-[#EA580C] text-white shadow-[0_10px_24px_-8px_rgba(234,88,12,0.65)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#EA580C]"
+              >
+                <UserPlus className="h-4 w-4" aria-hidden="true" />
+                <span>Sign Up</span>
+              </motion.button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Seamless Motion Reveal Modal for Sign In / Sign Up */}
+      <AnimatePresence>
+        {isPanelOpen && (
+          <motion.div
+            key="auth-modal-layer"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: shouldReduceMotion ? 0.05 : 0.2, ease: "easeOut" }}
+            className="fixed inset-0 z-30 flex items-center justify-center p-4 sm:p-6 overflow-y-auto"
+          >
+            <div
+              onClick={closePanel}
+              aria-hidden="true"
+              className="fixed inset-0 bg-[#1F1814]/30 dark:bg-black/65 backdrop-blur-[6px]"
+            />
+
+            <main className="relative z-10 my-auto w-full flex items-center justify-center pointer-events-none">
+              <motion.div
+                key="auth-dialog"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="auth-dialog-title"
+                initial={
+                  shouldReduceMotion
+                    ? { opacity: 1 }
+                    : { opacity: 0, scale: 0.92, y: 24, filter: "blur(6px)" }
+                }
+                animate={{ opacity: 1, scale: 1, y: 0, filter: "blur(0px)" }}
+                exit={
+                  shouldReduceMotion
+                    ? { opacity: 0 }
+                    : { opacity: 0, scale: 0.94, y: 16, filter: "blur(4px)" }
+                }
+                transition={
+                  shouldReduceMotion
+                    ? { duration: 0.05 }
+                    : { type: "spring", stiffness: 360, damping: 28, mass: 0.85 }
+                }
+                className="pointer-events-auto w-full max-w-[430px] rounded-[28px] bg-[#FFFDF9]/95 dark:bg-[#1B1410]/95 backdrop-blur-2xl shadow-[0_28px_70px_-16px_rgba(124,45,18,0.32)] dark:shadow-[0_28px_70px_-14px_rgba(0,0,0,0.85)] border border-[#EEDCC8]/90 dark:border-[#3A2B22]/90 p-6 sm:p-8"
+              >
+                {/* Segmented Pill Switcher + Close Button */}
+                {!linkingState.required && (
+                  <div className="flex items-center justify-between gap-3 mb-5">
+                    {!isForgot ? (
+                      <div
+                        role="tablist"
+                        aria-label="Authentication mode"
+                        className="inline-flex items-center rounded-full p-1 bg-[#F5E9DA]/90 dark:bg-[#271D16] border border-[#E7D6C4]/80 dark:border-[#3A2B22]"
+                      >
+                        {(["signin", "signup"] as const).map((tab) => {
+                          const selected = activeTab === tab;
+                          return (
+                            <button
+                              key={tab}
+                              type="button"
+                              role="tab"
+                              aria-selected={selected}
+                              onClick={() => switchMode(tab)}
+                              className={`relative px-4 py-1.5 rounded-full text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EA580C] ${
+                                selected
+                                  ? "text-white"
+                                  : "text-[#6E5A4C] dark:text-[#C9B7A8] hover:text-[#1F1814] dark:hover:text-[#FAF4EC]"
+                              }`}
+                            >
+                              {selected && (
+                                <motion.span
+                                  layoutId="auth-active-tab"
+                                  transition={
+                                    shouldReduceMotion
+                                      ? { duration: 0.05 }
+                                      : { type: "spring", stiffness: 420, damping: 32 }
+                                  }
+                                  className="absolute inset-0 rounded-full bg-[#EA580C] dark:bg-[#F97316] shadow-xs"
+                                />
+                              )}
+                              <span className="relative z-10">
+                                {tab === "signin" ? "Sign In" : "Sign Up"}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <span className="text-xs font-semibold uppercase tracking-wider text-[#C2410C] dark:text-[#FB923C]">
+                        Password Recovery
+                      </span>
+                    )}
+
+                    <IconButton
+                      label="Close authentication form"
+                      onClick={closePanel}
+                      className="rounded-full bg-[#FAF3EB] dark:bg-[#271D16] border border-[#E7D6C4] dark:border-[#3A2B22] text-[#6E5A4C] dark:text-[#C9B7A8] hover:text-[#1F1814] dark:hover:text-[#FAF4EC]"
+                    >
+                      <X className="h-4 w-4" aria-hidden="true" />
+                    </IconButton>
+                  </div>
+                )}
+
+                {linkingState.required ? (
             <div className="text-center space-y-4 py-4">
               <div className="mx-auto h-12 w-12 rounded-xl bg-[#FFF1E2] dark:bg-[#2E1E14] border border-[#FAD7B4] dark:border-[#523422] shadow-xs flex items-center justify-center">
                 <LogIn className="h-5 w-5 text-[#EA580C] dark:text-[#FB923C]" aria-hidden="true" />
               </div>
-              <h1 className="text-2xl font-semibold tracking-tight text-[#1F1814] dark:text-[#FAF4EC]">
+              <h1
+                id="auth-dialog-title"
+                className="text-2xl font-semibold tracking-tight text-[#1F1814] dark:text-[#FAF4EC]"
+              >
                 Account linking required
               </h1>
               <p className="text-sm text-[#6E5A4C] dark:text-[#BFA999]">
@@ -302,17 +491,29 @@ const Auth = () => {
             </div>
           ) : (
             <>
-              <div className="text-center mb-5">
-                <div className="mx-auto mb-3.5 h-11 w-11 rounded-xl bg-[#FFF1E2] dark:bg-[#2E1E14] border border-[#FAD7B4] dark:border-[#523422] shadow-xs flex items-center justify-center text-[#EA580C] dark:text-[#FB923C]">
-                  <BadgeIcon className="h-5 w-5" aria-hidden="true" />
-                </div>
-                <h1 className="font-display font-medium text-2xl sm:text-[26px] tracking-tight text-[#1F1814] dark:text-[#FAF4EC] leading-tight">
-                  {headingText}
-                </h1>
-                <p className="mt-1.5 text-sm text-[#6E5A4C] dark:text-[#BFA999] leading-relaxed max-w-[320px] mx-auto">
-                  {subtitleText}
-                </p>
-              </div>
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={activeTab}
+                  initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                  transition={{ duration: shouldReduceMotion ? 0.05 : 0.16, ease: "easeOut" }}
+                  className="text-center mb-5"
+                >
+                  <div className="mx-auto mb-3 h-11 w-11 rounded-xl bg-[#FFF1E2] dark:bg-[#2E1E14] border border-[#FAD7B4] dark:border-[#523422] shadow-xs flex items-center justify-center text-[#EA580C] dark:text-[#FB923C]">
+                    <BadgeIcon className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                  <h1
+                    id="auth-dialog-title"
+                    className="font-display font-medium text-2xl sm:text-[26px] tracking-tight text-[#1F1814] dark:text-[#FAF4EC] leading-tight"
+                  >
+                    {headingText}
+                  </h1>
+                  <p className="mt-1.5 text-sm text-[#6E5A4C] dark:text-[#BFA999] leading-relaxed max-w-[320px] mx-auto">
+                    {subtitleText}
+                  </p>
+                </motion.div>
+              </AnimatePresence>
 
               {authErrorMsg && (
                 <div
@@ -325,29 +526,38 @@ const Auth = () => {
               )}
 
               <form onSubmit={handleAuth} className="space-y-3.5" noValidate>
-                {isSignUp && (
-                  <div>
-                    <label htmlFor="auth-fullname" className="sr-only">
-                      Full Name
-                    </label>
-                    <div className="relative flex items-center rounded-xl bg-[#FAF3EB]/90 dark:bg-[#241B15]/90 border border-[#E7D6C4] dark:border-[#3A2B22] focus-within:bg-[#FFFDF9] dark:focus-within:bg-[#2B2019] focus-within:border-[#EA580C] dark:focus-within:border-[#FB923C] focus-within:ring-2 focus-within:ring-[#EA580C]/20 transition-all">
-                      <User
-                        className="ml-3.5 h-4 w-4 text-[#8A7566] dark:text-[#9E8B7E] shrink-0"
-                        aria-hidden="true"
-                      />
-                      <input
-                        id="auth-fullname"
-                        type="text"
-                        placeholder="Full name"
-                        autoComplete="name"
-                        value={fullName}
-                        onChange={(e) => setFullName(e.target.value)}
-                        required={isSignUp}
-                        className="w-full h-11 bg-transparent px-3 text-sm text-[#1F1814] dark:text-[#FAF4EC] placeholder:text-[#8A7566] dark:placeholder:text-[#9E8B7E] outline-none"
-                      />
-                    </div>
-                  </div>
-                )}
+                <AnimatePresence initial={false}>
+                  {isSignUp && (
+                    <motion.div
+                      key="fullname-field"
+                      initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: "auto" }}
+                      exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
+                      transition={{ duration: shouldReduceMotion ? 0.05 : 0.2, ease: [0.16, 1, 0.3, 1] }}
+                      className="overflow-hidden"
+                    >
+                      <label htmlFor="auth-fullname" className="sr-only">
+                        Full Name
+                      </label>
+                      <div className="relative flex items-center rounded-xl bg-[#FAF3EB]/90 dark:bg-[#241B15]/90 border border-[#E7D6C4] dark:border-[#3A2B22] focus-within:bg-[#FFFDF9] dark:focus-within:bg-[#2B2019] focus-within:border-[#EA580C] dark:focus-within:border-[#FB923C] focus-within:ring-2 focus-within:ring-[#EA580C]/20 transition-all">
+                        <User
+                          className="ml-3.5 h-4 w-4 text-[#8A7566] dark:text-[#9E8B7E] shrink-0"
+                          aria-hidden="true"
+                        />
+                        <input
+                          id="auth-fullname"
+                          type="text"
+                          placeholder="Full name"
+                          autoComplete="name"
+                          value={fullName}
+                          onChange={(e) => setFullName(e.target.value)}
+                          required={isSignUp}
+                          className="w-full h-11 bg-transparent px-3 text-sm text-[#1F1814] dark:text-[#FAF4EC] placeholder:text-[#8A7566] dark:placeholder:text-[#9E8B7E] outline-none"
+                        />
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
 
                 <div>
                   <label htmlFor="auth-email" className="sr-only">
@@ -468,51 +678,60 @@ const Auth = () => {
                   </div>
                 )}
 
-                {isSignUp && (
-                  <div className="pt-1 space-y-2">
-                    <label className="flex items-start gap-2.5 cursor-pointer select-none text-xs text-[#6E5A4C] dark:text-[#BFA999] leading-snug">
-                      <input
-                        id="consent"
-                        type="checkbox"
-                        checked={consent}
-                        onChange={(e) => {
-                          setConsent(e.target.checked);
-                          if (e.target.checked) setConsentError(false);
-                        }}
-                        className="mt-0.5 h-4 w-4 rounded border-[#E7D6C4] accent-[#EA580C] cursor-pointer shrink-0"
-                      />
-                      <span>
-                        I agree to the{" "}
-                        <Link
-                          to="/terms"
-                          className="text-[#1F1814] dark:text-[#FAF4EC] font-medium underline underline-offset-2 hover:text-[#EA580C]"
-                        >
-                          Terms
-                        </Link>{" "}
-                        and{" "}
-                        <Link
-                          to="/privacy"
-                          className="text-[#1F1814] dark:text-[#FAF4EC] font-medium underline underline-offset-2 hover:text-[#EA580C]"
-                        >
-                          Privacy Policy
-                        </Link>
-                      </span>
-                    </label>
-                    {consentError && (
-                      <p role="alert" className="text-xs text-[var(--status-error-fg)]">
-                        Please accept the Terms and Privacy Policy to continue.
-                      </p>
-                    )}
+                <AnimatePresence initial={false}>
+                  {isSignUp && (
+                    <motion.div
+                      key="consent-field"
+                      initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: "auto" }}
+                      exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
+                      transition={{ duration: shouldReduceMotion ? 0.05 : 0.2, ease: [0.16, 1, 0.3, 1] }}
+                      className="pt-1 space-y-2 overflow-hidden"
+                    >
+                      <label className="flex items-start gap-2.5 cursor-pointer select-none text-xs text-[#6E5A4C] dark:text-[#BFA999] leading-snug">
+                        <input
+                          id="consent"
+                          type="checkbox"
+                          checked={consent}
+                          onChange={(e) => {
+                            setConsent(e.target.checked);
+                            if (e.target.checked) setConsentError(false);
+                          }}
+                          className="mt-0.5 h-4 w-4 rounded border-[#E7D6C4] accent-[#EA580C] cursor-pointer shrink-0"
+                        />
+                        <span>
+                          I agree to the{" "}
+                          <Link
+                            to="/terms"
+                            className="text-[#1F1814] dark:text-[#FAF4EC] font-medium underline underline-offset-2 hover:text-[#EA580C]"
+                          >
+                            Terms
+                          </Link>{" "}
+                          and{" "}
+                          <Link
+                            to="/privacy"
+                            className="text-[#1F1814] dark:text-[#FAF4EC] font-medium underline underline-offset-2 hover:text-[#EA580C]"
+                          >
+                            Privacy Policy
+                          </Link>
+                        </span>
+                      </label>
+                      {consentError && (
+                        <p role="alert" className="text-xs text-[var(--status-error-fg)]">
+                          Please accept the Terms and Privacy Policy to continue.
+                        </p>
+                      )}
 
-                    {turnstileSiteKey && (
-                      <Turnstile
-                        siteKey={turnstileSiteKey}
-                        onSuccess={(token) => setCaptchaToken(token)}
-                        options={{ size: "invisible" }}
-                      />
-                    )}
-                  </div>
-                )}
+                      {turnstileSiteKey && (
+                        <Turnstile
+                          siteKey={turnstileSiteKey}
+                          onSuccess={(token) => setCaptchaToken(token)}
+                          options={{ size: "invisible" }}
+                        />
+                      )}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
 
                 <div className="pt-1">
                   <Button
@@ -628,8 +847,11 @@ const Auth = () => {
               )}
             </>
           )}
-        </motion.div>
-      </main>
+              </motion.div>
+            </main>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

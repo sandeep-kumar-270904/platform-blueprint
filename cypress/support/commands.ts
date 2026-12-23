@@ -14,7 +14,7 @@ declare global {
 
 Cypress.Commands.add("loginAs", (email: string, password: string) => {
   cy.session([email], () => {
-    cy.visit("/auth");
+    cy.visit("/auth?mode=signin");
     cy.get('input[type="email"]').first().clear().type(email);
     cy.get('input[type="password"]').first().clear().type(password, { log: false });
     cy.contains("button", /sign in|log in/i).click();
