@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useReducedMotion, motion, useMotionValue, useSpring, useTransform } from 'framer-motion';
-import { BookOpen, Activity } from 'lucide-react';
+import { GraduationCap, Activity } from 'lucide-react';
 
 export const AuthGenesisLab = ({ isMobile }: { isMobile: boolean }) => {
   const shouldReduceMotion = useReducedMotion();
@@ -251,17 +251,19 @@ export const AuthGenesisLab = ({ isMobile }: { isMobile: boolean }) => {
       {/* 2. Top Anchor Scrim (For Logo) */}
       <div className="absolute top-0 left-0 w-full h-32 bg-gradient-to-b from-[#0a0604]/80 to-transparent pointer-events-none z-40" />
 
-      {/* Persistent NotesHub Logo */}
+      {/* Persistent StudentHub Logo */}
       <div className="absolute top-8 left-8 z-50 pointer-events-none flex items-center gap-2">
-        <BookOpen className="w-5 h-5 text-[#D4A24C]" strokeWidth={2.5} />
-        <span className="font-serif font-bold text-lg text-[#FFF8D6] tracking-tight">NotesHub</span>
+        <div className="flex items-center justify-center h-8 w-8 rounded-lg bg-primary/20 text-blue-400">
+          <GraduationCap className="w-5 h-5" strokeWidth={2.25} />
+        </div>
+        <span className="font-sans font-bold text-lg text-slate-50 tracking-tight">Student<span className="text-blue-400">Hub</span></span>
       </div>
 
-      {/* 3. Dark Espresso Gradient Overlay for Text Contrast (Bottom) */}
-      <div className="absolute inset-0 w-full h-full pointer-events-none z-10 bg-gradient-to-t from-[#050302] via-[#050302]/70 to-transparent" />
+      {/* 3. Slate Scrim Overlay for Text Contrast (Bottom) */}
+      <div className="absolute inset-0 w-full h-full pointer-events-none z-10 bg-gradient-to-t from-[#0B0F17] via-[#0B0F17]/75 to-transparent" />
       
-      {/* 4. Cinematic Vignette */}
-      <div className="absolute inset-0 w-full h-full pointer-events-none z-10 shadow-[inset_0_0_150px_rgba(5,3,2,0.95)]" />
+      {/* 4. Subtle Vignette */}
+      <div className="absolute inset-0 w-full h-full pointer-events-none z-10 shadow-[inset_0_0_150px_rgba(11,15,23,0.92)]" />
 
       {/* Breathing Light Pulse Overlay (top center spotlight) */}
       <motion.div
@@ -322,21 +324,21 @@ export const AuthGenesisLab = ({ isMobile }: { isMobile: boolean }) => {
           >
             <motion.p 
               variants={itemVariants}
-              className="font-sans text-[11px] md:text-[13px] text-[#D4A24C] uppercase tracking-[0.25em] font-medium mb-4" 
-              style={{ textShadow: '0px 2px 10px rgba(0,0,0,0.9)' }}
+              className="font-sans text-[11px] md:text-[13px] text-blue-400 uppercase tracking-[0.22em] font-semibold mb-4" 
+              style={{ textShadow: '0px 2px 10px rgba(0,0,0,0.85)' }}
             >
-              Welcome to NotesHub
+              Welcome to StudentHub
             </motion.p>
 
-            <h1 className="font-serif text-[36px] md:text-[50px] leading-[1.05] font-medium text-[#FFF8D6] tracking-tight flex flex-col mb-6" style={{ textShadow: '0px 4px 40px rgba(0, 0, 0, 0.9), 0px 0px 40px rgba(212, 162, 76, 0.8)' }}>
-              <motion.span variants={itemVariants} className="block text-[#FFF8D6]">Where preparation</motion.span>
+            <h1 className="font-display text-[36px] md:text-[48px] leading-[1.08] font-bold text-slate-50 tracking-tight flex flex-col mb-6" style={{ textShadow: '0px 4px 32px rgba(0, 0, 0, 0.85)' }}>
+              <motion.span variants={itemVariants} className="block text-slate-100">Where preparation</motion.span>
               <motion.span variants={itemVariants} className="block text-white">becomes proof.</motion.span>
             </h1>
 
             {/* Signature Accent Line */}
             <motion.div 
               variants={lineDrawVariant}
-              className="w-12 h-[2px] bg-[#D4A24C] origin-left rounded-full shadow-[0_0_8px_rgba(212,162,76,0.8)]"
+              className="w-12 h-[2px] bg-blue-500 origin-left rounded-full"
             />
           </motion.div>
         )}

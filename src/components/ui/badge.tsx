@@ -9,26 +9,28 @@ const badgeVariants = cva(
     variants: {
       variant: {
         default:
-          "border-transparent bg-primary text-primary-foreground shadow hover:bg-primary/80",
+          "border-transparent bg-primary text-primary-foreground shadow-xs hover:bg-primary-hover",
         secondary:
           "border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80",
         destructive:
-          "border-transparent bg-destructive text-destructive-foreground shadow hover:bg-destructive/80",
-        outline: "text-foreground",
+          "border-error-border bg-error-subtle text-error hover:bg-error-subtle/80",
+        outline: "text-foreground border-border",
         success:
-          "border-transparent bg-success text-success-foreground shadow hover:bg-success/80",
+          "border-success-border bg-success-subtle text-success hover:bg-success-subtle/80",
         warning:
-          "border-transparent bg-warning text-warning-foreground shadow hover:bg-warning/80",
+          "border-warning-border bg-warning-subtle text-warning hover:bg-warning-subtle/80",
+        info:
+          "border-info-border bg-info-subtle text-info hover:bg-info-subtle/80",
         accent:
-          "border-transparent bg-accent text-accent-foreground shadow hover:bg-accent/80",
+          "border-transparent bg-accent text-accent-foreground hover:bg-accent/80",
         hackathon:
-          "border-transparent bg-blue-600 text-white shadow hover:bg-blue-700",
+          "border-info-border bg-info-subtle text-info",
         competition:
-          "border-transparent bg-orange-600 text-white shadow hover:bg-orange-700",
+          "border-warning-border bg-warning-subtle text-warning",
         workshop:
-          "border-transparent bg-purple-600 text-white shadow hover:bg-purple-700",
+          "border-transparent bg-primary/10 text-primary",
         seminar:
-          "border-transparent bg-green-600 text-white shadow hover:bg-green-700",
+          "border-success-border bg-success-subtle text-success",
       },
     },
     defaultVariants: {

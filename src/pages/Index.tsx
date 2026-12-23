@@ -494,7 +494,7 @@ const Index = () => {
                       <div className="w-8 h-8 rounded-full bg-foreground/5 animate-pulse"></div>
                     </motion.div>
 
-                    <div className="grid grid-cols-2 gap-[var(--space-2)]">
+                    <div className="grid grid-cols-2 gap-[var(--space-4)]">
                       <motion.div variants={itemVariants} className="bg-background/60 backdrop-blur-md rounded-[var(--radius-sm)] border border-border/50 p-3 shadow-sm transition-colors hover:bg-primary/5 cursor-default">
                          <div className="text-xs font-medium text-muted-foreground">Study Hours</div>
                          <div className="text-xl font-black text-foreground mt-1 tracking-tight">14.5h</div>

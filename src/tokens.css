@@ -1,87 +1,357 @@
-:root {
-  --canvas: #EBE5DB;
-  --surface: #E1DBCF;
-  --surface-sunk: #D6CFC1;
-  --ink: #201C18;
-  --ink-soft: #4A453E;
-  --ink-faint: #8A8478;
-  --accent: #B5651D;
-  --accent-soft: #F4E4D4;
-  --border: #E2DCCE;
-
-  --shadow-sm: 0 1px 3px rgba(32,28,24,0.06);
-  --shadow-md: 0 8px 24px rgba(32,28,24,0.08);
-  --shadow-lg: 0 24px 56px rgba(32,28,24,0.14);
-
-  --cover: #2B1D14;
-  --cover-line: #3D2B1E;
-  --paper: #FBF6EC;
-  --paper-edge: #EFE6D3;
-  --cream-text: #F3EAD9;
-  --cream-soft: #B8A98F;
-  --gold: #C89B3C;
-  --gold-deep: #96712A;
-  --ribbon: #7A2E22;
-  --success: #5C7A5A;
-
-  /* NotesHub New Design System */
-  --color-bg: #FAF7F0;
-  --color-surface: #FFFFFF;
-  --color-surface-dark: #1C1917;
-  --color-text-primary: #1C1917;
-  --color-text-secondary: #6B6459;
-  --color-text-inverse: #F5F1EA;
-  --color-text-inverse-muted: #A8A296;
-  --color-accent: #C4622D;
-  --color-border: #E8E2D6;
-  --color-border-dark: #33302B;
-  --color-success: #3F7A4E;
-  --color-warning: #B8862E;
-}
-
-.dark {
-  --canvas: #1c1917;
-  --surface: #292524;
-  --surface-sunk: #44403c;
-  --ink: #f5f5f4;
-  --ink-soft: #d6d3d1;
-  --ink-faint: #a8a29e;
-  --accent: #d97706;
-  --accent-soft: #78350f;
-  --border: #44403c;
-
-  --cover: #2B1D14;
-  --cover-line: #3D2B1E;
-  --paper: #292524;
-  --paper-edge: #44403c;
-  --cream-text: #F3EAD9;
-  --cream-soft: #B8A98F;
-  
-  --color-bg: #1c1917;
-  --color-surface: #292524;
-  --color-surface-dark: #44403c;
-  --color-text-primary: #f5f5f4;
-  --color-text-secondary: #d6d3d1;
-  --color-text-inverse: #1C1917;
-  --color-text-inverse-muted: #6B6459;
-  --color-border: #44403c;
-  --color-border-dark: #57534e;
-}
+/* ============================================================================
+   STUDENTHUB DESIGN SYSTEM — TOKENS & THEME DEFINITIONS (Direction A)
+   Visual Identity: "Focus Slate & Cobalt"
+   Layers:
+     1. Primitive & Semantic Color Tokens (Light :root & Dark .dark)
+     2. Typography, Spacing, Layout, Radius, Shadow & Z-Index Scale
+     3. Tailwind / Shadcn HSL Variable Integration
+     4. Backwards-Compatible Legacy Aliases (Scoped for Existing Pages)
+   ============================================================================ */
 
 :root {
-  --space-1: 8px;
-  --space-2: 16px;
-  --space-3: 24px;
-  --space-4: 32px;
-  --space-6: 48px;
-  --space-8: 64px;
-  --space-12: 96px;
+  color-scheme: light;
 
-  --radius-sm: 8px;
-  --radius-lg: 20px;
-  
+  /* ── 1. Brand & Interactive Tokens (Light) ─────────────────────────────── */
+  --brand-primary: #2563EB;
+  --brand-primary-hover: #1D4ED8;
+  --brand-primary-active: #1E40AF;
+  --brand-primary-foreground: #FFFFFF;
+  --brand-primary-subtle: #EFF6FF;
+
+  --brand-secondary: #F1F5F9;
+  --brand-secondary-hover: #E2E8F0;
+  --brand-secondary-foreground: #0F172A;
+
+  /* ── 2. Neutral Surface & Text Hierarchy (Light) ───────────────────────── */
+  --bg-canvas: #F8FAFC;
+  --bg-surface: #FFFFFF;
+  --bg-elevated: #FFFFFF;
+  --bg-muted: #F1F5F9;
+  --bg-subtle: #F1F5F9;
+
+  --border-default: #E2E8F0;
+  --border-subtle: #F1F5F9;
+  --border-strong: #94A3B8;
+
+  --text-primary: #0F172A;
+  --text-secondary: #475569;
+  --text-muted: #64748B;
+  --text-inverse: #F8FAFC;
+  --text-inverse-muted: #94A3B8;
+
+  /* ── 3. Semantic Status Palette (Light) ────────────────────────────────── */
+  --status-success-fg: #047857;
+  --status-success-bg: #ECFDF5;
+  --status-success-border: #A7F3D0;
+
+  --status-warning-fg: #B45309;
+  --status-warning-bg: #FFFBEB;
+  --status-warning-border: #FDE68A;
+
+  --status-error-fg: #B91C1C;
+  --status-error-bg: #FEF2F2;
+  --status-error-border: #FECACA;
+
+  --status-info-fg: #1D4ED8;
+  --status-info-bg: #EFF6FF;
+  --status-info-border: #BFDBFE;
+
+  /* ── 4. Data Visualization Palette (Light) ─────────────────────────────── */
+  --chart-1: #2563EB;
+  --chart-2: #0D9488;
+  --chart-3: #D97706;
+  --chart-4: #7C3AED;
+  --chart-5: #E11D48;
+
+  /* ── 5. Shadcn / Tailwind HSL Variables (Light) ────────────────────────── */
+  --background: 210 40% 98%;          /* #F8FAFC */
+  --foreground: 222.2 84% 4.9%;       /* #0F172A */
+  --card: 0 0% 100%;                  /* #FFFFFF */
+  --card-foreground: 222.2 84% 4.9%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 222.2 84% 4.9%;
+
+  --primary: 221.2 83.2% 53.3%;       /* #2563EB */
+  --primary-foreground: 0 0% 100%;
+  --primary-glow: 217.2 91.2% 59.8%;
+
+  --secondary: 210 40% 96.1%;         /* #F1F5F9 */
+  --secondary-foreground: 222.2 47.4% 11.2%;
+
+  --muted: 210 40% 96.1%;
+  --muted-foreground: 215.4 16.3% 40%; /* >=5.4:1 contrast on light surfaces */
+
+  --accent: 210 40% 94%;              /* Crisp hover highlight tint */
+  --accent-foreground: 222.2 47.4% 11.2%;
+  --accent-glow: 221.2 83.2% 53.3%;
+  --accent-pine: 160 84% 39%;
+  --accent-sienna: 217 91% 60%;
+
+  --success: 161 94% 24%;             /* #047857 */
+  --success-foreground: 0 0% 100%;
+  --warning: 32 95% 37%;              /* #B45309 */
+  --warning-foreground: 0 0% 100%;
+  --destructive: 0 72.2% 42%;         /* #B91C1C */
+  --destructive-foreground: 0 0% 100%;
+  --info: 224.3 76.3% 48%;            /* #1D4ED8 */
+  --info-foreground: 0 0% 100%;
+
+  --border: 214.3 31.8% 88%;          /* Crisp hairline border */
+  --input: 215 20.2% 65.1%;           /* #94A3B8 >=3:1 WCAG UI border contrast */
+  --ring: 221.2 83.2% 53.3%;
+
+  --sidebar-background: 0 0% 100%;
+  --sidebar-foreground: 222.2 84% 4.9%;
+  --sidebar-primary: 221.2 83.2% 53.3%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 210 40% 96.1%;
+  --sidebar-accent-foreground: 222.2 84% 4.9%;
+  --sidebar-border: 214.3 31.8% 91.4%;
+  --sidebar-ring: 221.2 83.2% 53.3%;
+
+  /* ── 6. Typography, Spacing, Layout, Radii, Elevation & Z-Index ────────── */
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Fraunces', Georgia, serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* 4px-Base Spacing Scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  /* Layout & Container Dimensions */
+  --header-height: 64px;
+  --workspace-bar-height: 56px;
+  --sidebar-width: 248px;
+  --sidebar-collapsed-width: 64px;
+  --container-max: 1280px;
+  --container-reading: 768px;
+  --container-padding-x: 24px;
+
+  /* Border Thickness & Radius Scale */
+  --border-width: 1px;
+  --radius: 0.625rem;                 /* 10px Tailwind base -> lg=10px, md=8px, sm=6px */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-full: 9999px;
   --icon-size: 40px;
-  --icon-radius: 10px;
+  --icon-radius: 8px;
+
+  /* Elevation & Shadow Scale (Light) */
+  --shadow-none: none;
+  --shadow-xs: 0 1px 2px 0 rgba(15, 23, 42, 0.04);
+  --shadow-sm: 0 1px 3px 0 rgba(15, 23, 42, 0.06), 0 1px 2px -1px rgba(15, 23, 42, 0.04);
+  --shadow-md: 0 4px 16px -2px rgba(15, 23, 42, 0.09);
+  --shadow-lg: 0 16px 32px -8px rgba(15, 23, 42, 0.14);
+  --shadow-resting: var(--shadow-xs);
+  --shadow-hover: var(--shadow-sm);
+  --shadow-glow: 0 0 0 1px rgba(37, 99, 235, 0.18), 0 4px 14px rgba(37, 99, 235, 0.12);
+  --shadow-accent-glow: 0 4px 14px rgba(37, 99, 235, 0.22);
+
+  /* Focus Ring & Overlay Backdrop */
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+  --overlay-scrim: rgba(15, 23, 42, 0.45);
+
+  /* Z-Index Hierarchy */
+  --z-base: 0;
+  --z-sticky: 30;
+  --z-drawer: 40;
+  --z-popover: 50;
+  --z-modal: 60;
+  --z-toast: 70;
+  --z-skip: 80;
 
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* ── 7. Legacy Token Aliases (Mapped to Focus Slate & Cobalt Light) ────── */
+  --color-bg: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-surface-dark: #0F172A;
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-inverse: var(--text-inverse);
+  --color-text-inverse-muted: var(--text-inverse-muted);
+  --color-accent: var(--brand-primary);
+  --color-border: var(--border-default);
+  --color-border-dark: #334155;
+  --color-success: var(--status-success-fg);
+  --color-warning: var(--status-warning-fg);
+
+  --canvas: var(--bg-canvas);
+  --surface: var(--bg-surface);
+  --surface-sunk: var(--bg-muted);
+  --ink: var(--text-primary);
+  --ink-soft: var(--text-secondary);
+  --ink-faint: var(--text-muted);
+  --ink-deep: var(--status-warning-fg);
+  --accent-color: var(--brand-primary);
+  --accent-soft: var(--brand-primary-subtle);
+  --paper: var(--bg-surface);
+  --paper-edge: var(--border-default);
+  --cover: #0B0F17;
+  --cover-line: #1E293B;
+  --cream-text: #F8FAFC;
+  --cream-soft: #94A3B8;
+  --gold: var(--status-warning-border);
+  --gold-light: var(--status-warning-bg);
+  --gold-deep: var(--brand-primary);
+  --ribbon: var(--brand-primary);
+}
+
+/* ============================================================================
+   DARK THEME DEFINITIONS (.dark)
+   Intentional Slate/Obsidian Surface Hierarchy — NOT naive color inversion
+   ============================================================================ */
+.dark {
+  color-scheme: dark;
+
+  /* ── 1. Brand & Interactive Tokens (Dark) ──────────────────────────────── */
+  --brand-primary: #3B82F6;
+  --brand-primary-hover: #60A5FA;
+  --brand-primary-active: #2563EB;
+  --brand-primary-foreground: #FFFFFF;
+  --brand-primary-subtle: rgba(59, 130, 246, 0.14);
+
+  --brand-secondary: #1E293B;
+  --brand-secondary-hover: #334155;
+  --brand-secondary-foreground: #F8FAFC;
+
+  /* ── 2. Neutral Surface & Text Hierarchy (Dark) ────────────────────────── */
+  --bg-canvas: #0B0F17;
+  --bg-surface: #111827;
+  --bg-elevated: #182235;
+  --bg-muted: #1E293B;
+  --bg-subtle: #1E293B;
+
+  --border-default: #1E293B;
+  --border-subtle: #162032;
+  --border-strong: #334155;
+
+  --text-primary: #F8FAFC;
+  --text-secondary: #94A3B8;
+  --text-muted: #8A9AB0;              /* >=4.8:1 contrast on #111827 */
+  --text-inverse: #0F172A;
+  --text-inverse-muted: #475569;
+
+  /* ── 3. Semantic Status Palette (Dark) ─────────────────────────────────── */
+  --status-success-fg: #34D399;
+  --status-success-bg: rgba(6, 78, 59, 0.34);
+  --status-success-border: #065F46;
+
+  --status-warning-fg: #FBBF24;
+  --status-warning-bg: rgba(120, 53, 15, 0.34);
+  --status-warning-border: #92400E;
+
+  --status-error-fg: #F87171;
+  --status-error-bg: rgba(127, 29, 29, 0.34);
+  --status-error-border: #991B1B;
+
+  --status-info-fg: #60A5FA;
+  --status-info-bg: rgba(30, 58, 138, 0.34);
+  --status-info-border: #1E40AF;
+
+  /* ── 4. Data Visualization Palette (Dark) ──────────────────────────────── */
+  --chart-1: #60A5FA;
+  --chart-2: #2DD4BF;
+  --chart-3: #FBBF24;
+  --chart-4: #A78BFA;
+  --chart-5: #FB7185;
+
+  /* ── 5. Shadcn / Tailwind HSL Variables (Dark) ─────────────────────────── */
+  --background: 220 35% 7%;           /* #0B0F17 */
+  --foreground: 210 40% 98%;          /* #F8FAFC */
+  --card: 221 39% 11%;                /* #111827 */
+  --card-foreground: 210 40% 98%;
+  --popover: 219 37% 15%;             /* #182235 (elevated above card) */
+  --popover-foreground: 210 40% 98%;
+
+  --primary: 217.2 91.2% 59.8%;       /* #3B82F6 */
+  --primary-foreground: 0 0% 100%;
+  --primary-glow: 213.1 93.9% 67.8%;
+
+  --secondary: 217.2 32.6% 17.5%;     /* #1E293B */
+  --secondary-foreground: 210 40% 98%;
+
+  --muted: 217.2 32.6% 17.5%;
+  --muted-foreground: 215 20.2% 65.1%; /* #94A3B8 */
+
+  --accent: 217.2 32.6% 20%;          /* Subtle dark hover highlight */
+  --accent-foreground: 210 40% 98%;
+  --accent-glow: 217.2 91.2% 59.8%;
+  --accent-pine: 158 64% 52%;
+  --accent-sienna: 217 91% 60%;
+
+  --success: 160 67% 45%;
+  --success-foreground: 222.2 84% 4.9%;
+  --warning: 43 96% 56%;
+  --warning-foreground: 222.2 84% 4.9%;
+  --destructive: 0 84% 60%;
+  --destructive-foreground: 0 0% 100%;
+  --info: 213 94% 68%;
+  --info-foreground: 222.2 84% 4.9%;
+
+  --border: 217.2 32.6% 20%;          /* Clear edge separation in dark mode */
+  --input: 215.4 16.3% 36.9%;         /* #475569 visible input outline */
+  --ring: 213.1 93.9% 67.8%;          /* #60A5FA */
+
+  --sidebar-background: 221 39% 11%;
+  --sidebar-foreground: 210 40% 98%;
+  --sidebar-primary: 217.2 91.2% 59.8%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 217.2 32.6% 17.5%;
+  --sidebar-accent-foreground: 210 40% 98%;
+  --sidebar-border: 217.2 32.6% 18%;
+  --sidebar-ring: 213.1 93.9% 67.8%;
+
+  /* ── 6. Elevation & Shadows (Dark — Rely on crisp 1px borders + subtle glow) */
+  --shadow-xs: 0 1px 2px 0 rgba(0, 0, 0, 0.35);
+  --shadow-sm: 0 1px 3px 0 rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.03);
+  --shadow-md: 0 8px 24px -4px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  --shadow-lg: 0 20px 40px -12px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --shadow-glow: 0 0 0 1px rgba(59, 130, 246, 0.3), 0 4px 16px rgba(59, 130, 246, 0.16);
+  --shadow-accent-glow: 0 4px 16px rgba(59, 130, 246, 0.28);
+  --overlay-scrim: rgba(2, 6, 23, 0.72);
+
+  /* ── 7. Legacy Token Aliases (Mapped to Focus Slate & Cobalt Dark) ──────── */
+  --color-bg: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-surface-dark: var(--bg-elevated);
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-inverse: var(--text-inverse);
+  --color-text-inverse-muted: var(--text-inverse-muted);
+  --color-accent: var(--brand-primary);
+  --color-border: var(--border-default);
+  --color-border-dark: var(--border-strong);
+
+  --canvas: var(--bg-canvas);
+  --surface: var(--bg-surface);
+  --surface-sunk: var(--bg-muted);
+  --ink: var(--text-primary);
+  --ink-soft: var(--text-secondary);
+  --ink-faint: var(--text-muted);
+  --ink-deep: var(--status-warning-fg);
+  --accent-color: var(--brand-primary);
+  --accent-soft: var(--brand-primary-subtle);
+  --paper: var(--bg-surface);
+  --paper-edge: var(--border-default);
+  --cover: #0B0F17;
+  --cover-line: #1E293B;
+  --cream-text: #F8FAFC;
+  --cream-soft: #94A3B8;
+  --gold: var(--status-warning-border);
+  --gold-light: var(--status-warning-bg);
+  --gold-deep: var(--brand-primary);
+  --ribbon: var(--brand-primary);
 }

@@ -104,24 +104,31 @@ export const Header = () => {
     setIsDarkMode(newTheme);
     if (newTheme) {
       document.documentElement.classList.add('dark');
+      document.documentElement.style.colorScheme = 'dark';
       localStorage.setItem('theme', 'dark');
     } else {
       document.documentElement.classList.remove('dark');
+      document.documentElement.style.colorScheme = 'light';
       localStorage.setItem('theme', 'light');
     }
   };
 
   useEffect(() => {
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    const applySystemTheme = (dark: boolean) => {
+      setIsDarkMode(dark);
+      if (dark) {
+        document.documentElement.classList.add('dark');
+        document.documentElement.style.colorScheme = 'dark';
+      } else {
+        document.documentElement.classList.remove('dark');
+        document.documentElement.style.colorScheme = 'light';
+      }
+    };
+
     const handleChange = (e: MediaQueryListEvent) => {
       if (!localStorage.getItem('theme')) {
-        const newTheme = e.matches;
-        setIsDarkMode(newTheme);
-        if (newTheme) {
-          document.documentElement.classList.add('dark');
-        } else {
-          document.documentElement.classList.remove('dark');
-        }
+        applySystemTheme(e.matches);
       }
     };
     
@@ -130,9 +137,7 @@ export const Header = () => {
     if (!localStorage.getItem('theme')) {
       const isSystemDark = mediaQuery.matches;
       if (isSystemDark !== isDarkMode) {
-        setIsDarkMode(isSystemDark);
-        if (isSystemDark) document.documentElement.classList.add('dark');
-        else document.documentElement.classList.remove('dark');
+        applySystemTheme(isSystemDark);
       }
     }
     

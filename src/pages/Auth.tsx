@@ -69,7 +69,7 @@ const Auth = () => {
   const pwScore = [pwHasLength, pwHasUpperLower, pwHasNumber, pwHasSpecial].filter(Boolean).length;
 
   let pwStrengthText = "Weak";
-  let pwColor = "var(--ribbon)";
+  let pwColor = "var(--status-error-fg)";
   let pwSegments = 1;
   let missingRequirement = "Enter a password";
 
@@ -80,10 +80,10 @@ const Auth = () => {
     else if (!pwHasSpecial) missingRequirement = "Add a symbol";
     else missingRequirement = "Strong password!";
 
-    if (pwScore === 4) { pwStrengthText = "Strong"; pwColor = "#c5a85b"; pwSegments = 4; }
-    else if (pwScore === 3) { pwStrengthText = "Good"; pwColor = "var(--gold)"; pwSegments = 3; }
-    else if (pwScore === 2) { pwStrengthText = "Fair"; pwColor = "#d68748"; pwSegments = 2; }
-    else { pwStrengthText = "Weak"; pwColor = "var(--ribbon)"; pwSegments = 1; }
+    if (pwScore === 4) { pwStrengthText = "Strong"; pwColor = "var(--status-success-fg)"; pwSegments = 4; }
+    else if (pwScore === 3) { pwStrengthText = "Good"; pwColor = "var(--status-info-fg)"; pwSegments = 3; }
+    else if (pwScore === 2) { pwStrengthText = "Fair"; pwColor = "var(--status-warning-fg)"; pwSegments = 2; }
+    else { pwStrengthText = "Weak"; pwColor = "var(--status-error-fg)"; pwSegments = 1; }
   }
 
   useEffect(() => {
@@ -216,7 +216,7 @@ const Auth = () => {
   };
 
   return (
-    <div className="min-h-screen w-full flex flex-col md:flex-row bg-[#1B120F] font-sans m-0 p-0 overflow-hidden relative">
+    <div className="min-h-screen w-full flex flex-col md:flex-row bg-[#0B0F17] font-sans m-0 p-0 overflow-hidden relative">
       
       {/* LEFT PANEL */}
       <div className="w-full md:w-[58%] flex flex-col items-center justify-center min-h-[40vh] md:min-h-screen relative z-8 shrink-0 overflow-hidden">
@@ -331,26 +331,28 @@ const Auth = () => {
 
                         {!isForgot && (
                           <div className="relative mb-[24px]">
-                            <label className={`absolute left-3 pointer-events-none transition-all duration-200 ease-out z-10 flex items-center gap-1 ${passwordFocused || password.length > 0 ? 'top-[6px] text-[11px] text-[var(--gold)] scale-[0.85]' : 'top-1/2 -translate-y-1/2 text-[15px] text-[var(--ink-soft)] scale-100'} origin-top-left`}>
-                              Password
-                            </label>
-                            <div className={`relative bg-white/50 border rounded-md transition-all duration-150 ${passwordFocused ? 'ring-[3px] ring-[var(--gold)]/25 border-[var(--gold)] shadow-[0_0_12px_rgba(212,162,76,0.2)]' : 'border-[var(--paper-edge)]'}`}>
-                            <input
-                              type={showPassword ? "text" : "password"} value={password}
-                              onChange={(e) => setPassword(e.target.value)}
-                              onFocus={() => setPasswordFocused(true)}
-                              onBlur={() => setPasswordFocused(false)}
-                              required
-                              className="w-full bg-transparent border-0 px-3 pt-5 pb-1.5 pr-10 text-[15px] text-[var(--ink)] font-normal outline-none"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => setShowPassword(!showPassword)}
-                              className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ink-soft)] hover:text-[var(--ink)] focus:outline-none"
-                            >
-                              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                            </button>
-                          </div>
+                            <div className={`relative bg-background border rounded-md transition-all duration-150 ${passwordFocused ? 'ring-2 ring-primary/25 border-primary' : 'border-input'}`}>
+                              <label htmlFor="auth-password" className={`absolute left-3 pointer-events-none transition-all duration-200 ease-out z-10 flex items-center gap-1 ${passwordFocused || password.length > 0 ? 'top-[6px] text-[11px] text-primary scale-[0.85]' : 'top-1/2 -translate-y-1/2 text-[15px] text-muted-foreground scale-100'} origin-top-left`}>
+                                Password
+                              </label>
+                              <input
+                                id="auth-password"
+                                type={showPassword ? "text" : "password"} value={password}
+                                onChange={(e) => setPassword(e.target.value)}
+                                onFocus={() => setPasswordFocused(true)}
+                                onBlur={() => setPasswordFocused(false)}
+                                required
+                                className="w-full bg-transparent border-0 px-3 pt-5 pb-1.5 pr-10 text-[15px] text-foreground font-normal outline-none"
+                              />
+                              <button
+                                type="button"
+                                aria-label={showPassword ? "Hide password" : "Show password"}
+                                onClick={() => setShowPassword(!showPassword)}
+                                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+                              >
+                                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                              </button>
+                            </div>
                           
                           {isSignIn && (
                             <div className="flex justify-end mt-2">
