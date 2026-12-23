@@ -257,8 +257,8 @@ const Auth = () => {
     : "Access your classes, notes, events, and career workspace in one calm place.";
 
   return (
-    <div className="relative min-h-screen w-full overflow-x-hidden flex flex-col lg:items-end lg:justify-start bg-[#FBF0E2] dark:bg-[#130E0A] text-[#1F1814] dark:text-[#FAF4EC]">
-      {/* Desktop Full-Bleed Background Illustration (top to bottom, left to right, zero seam/divider) */}
+    <div className="relative min-h-screen w-full overflow-x-hidden flex flex-col bg-[#FBF0E2] dark:bg-[#130E0A] text-[#1F1814] dark:text-[#FAF4EC]">
+      {/* Desktop Full-Bleed Background Illustration (sharp & clear edge-to-edge across left & right) */}
       <div
         aria-hidden="true"
         className="hidden lg:block fixed inset-0 pointer-events-none select-none overflow-hidden"
@@ -266,12 +266,10 @@ const Auth = () => {
         <img
           src="/auth-campus-hero.jpg"
           alt="Welcome to StudentHub — Learn, Connect, Grow campus illustration"
-          className="h-full w-full object-cover object-left dark:opacity-75 transition-opacity"
+          className="h-full w-full object-cover object-left dark:opacity-85 transition-opacity"
         />
-        {/* Gentle ambient glow blend behind the right-side form with zero hard edge */}
-        <div className="absolute inset-0 bg-gradient-to-r from-transparent via-[#FBF0E2]/15 via-55% to-[#FBF0E2]/70 dark:from-[#130E0A]/15 dark:via-[#130E0A]/45 dark:via-55% dark:to-[#130E0A]/85" />
-        {/* Subtle bottom warm ambient wash */}
-        <div className="absolute inset-0 bg-gradient-to-t from-[#FBF0E2]/30 via-transparent to-transparent dark:from-[#130E0A]/50 dark:via-transparent dark:to-transparent" />
+        {/* Keep full crisp clarity in Light mode; only subtle dark-mode vignette for comfortable contrast */}
+        <div className="hidden dark:block absolute inset-0 bg-gradient-to-b from-[#130E0A]/20 via-transparent to-[#130E0A]/45" />
       </div>
 
       {/* Mobile Top Full-Bleed Illustration seamlessly fading into page */}
@@ -306,8 +304,14 @@ const Auth = () => {
         </IconButton>
       </div>
 
-      {/* Anchored In-Place Surface: Rounded Pill Buttons -> Slow Top-to-Down Form Unfold */}
-      <main className="relative z-20 w-full lg:w-[440px] xl:w-[460px] lg:mr-10 xl:mr-20 px-4 sm:px-6 pt-2 pb-12 lg:pt-16 xl:pt-20 lg:pb-10 flex flex-col items-center lg:items-end">
+      {/* Anchored Bottom-Center Under "Welcome to StudentHub" -> Unfolds Smoothly In Place */}
+      <main
+        className={`relative z-20 w-full px-4 sm:px-6 pt-2 pb-10 lg:p-0 flex flex-col items-center lg:fixed lg:w-auto ${
+          isPanelOpen
+            ? "lg:bottom-8 lg:left-[62%] lg:-translate-x-1/2"
+            : "lg:bottom-8 lg:left-[62%] lg:-translate-x-1/2"
+        }`}
+      >
         {!isPanelOpen && (
           <div className="lg:hidden text-center mb-4 max-w-xs">
             <h1 className="font-display font-medium text-2xl tracking-tight text-[#1F1814] dark:text-[#FAF4EC]">
