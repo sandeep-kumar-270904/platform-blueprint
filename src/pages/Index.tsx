@@ -366,12 +366,20 @@ const Index = () => {
                           ].map((pill) => (
                             <div
                               key={pill.title}
-                              className="rounded-xl px-3.5 py-2.5 bg-white/85 dark:bg-[#08152E]/85 border border-[#CFE4FB] dark:border-[#22447E]"
+                              className="group relative overflow-hidden rounded-xl px-3.5 py-2.5 bg-white/85 dark:bg-[#08152E]/85 border border-[#CFE4FB] dark:border-[#22447E] transition-colors duration-300 hover:border-[#2C569F]"
                             >
-                              <p className="text-xs font-semibold text-[#0F172A] dark:text-white">
+                              <div
+                                aria-hidden="true"
+                                className="pointer-events-none absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 bg-gradient-to-br from-[#0F2F6B] via-[#0D2657] to-[#08193D]"
+                              />
+                              <div
+                                aria-hidden="true"
+                                className="pointer-events-none absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 bg-[radial-gradient(circle_at_85%_90%,rgba(96,165,250,0.34)_0%,transparent_65%)]"
+                              />
+                              <p className="relative z-10 text-xs font-semibold text-[#0F172A] dark:text-white group-hover:text-white transition-colors">
                                 {pill.title}
                               </p>
-                              <p className="text-[11px] text-[#475569] dark:text-[#94A3B8]">
+                              <p className="relative z-10 text-[11px] text-[#475569] dark:text-[#94A3B8] group-hover:text-[#BFDBFE] transition-colors">
                                 {pill.sub}
                               </p>
                             </div>
@@ -408,21 +416,29 @@ const Index = () => {
               >
                 <Card
                   variant="interactive"
-                  className="h-full rounded-2xl border border-[#C6E0FA]/90 dark:border-[#1E3D75] bg-white/80 dark:bg-[#0B1E42]/80 backdrop-blur-md shadow-[0_8px_28px_-14px_rgba(15,53,112,0.16)] transition-all duration-200 group-hover:border-[#3B82F6] dark:group-hover:border-[#60A5FA] group-hover:bg-white/95 dark:group-hover:bg-[#0F2654]/90"
+                  className="relative overflow-hidden h-full rounded-2xl border border-[#C6E0FA]/90 dark:border-[#1E3D75] bg-white/80 dark:bg-[#0B1E42]/80 backdrop-blur-md shadow-[0_8px_28px_-14px_rgba(15,53,112,0.16)] transition-all duration-300 group-hover:border-[#2C569F] dark:group-hover:border-[#60A5FA] group-hover:shadow-[0_20px_48px_-16px_rgba(8,25,61,0.55)]"
                 >
-                  <CardContent className="p-6 flex flex-col h-full gap-4">
-                    <div className="h-10 w-10 rounded-xl bg-[#E1F0FE] dark:bg-[#143366] text-[#1D4ED8] dark:text-[#60A5FA] flex items-center justify-center shrink-0 transition-colors group-hover:bg-[#0F2F6B] group-hover:text-white dark:group-hover:bg-[#3B82F6]">
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 bg-gradient-to-br from-[#0F2F6B] via-[#0D2657] to-[#08193D]"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 bg-[radial-gradient(circle_at_85%_88%,rgba(96,165,250,0.34)_0%,transparent_65%)]"
+                  />
+                  <CardContent className="relative z-10 p-6 flex flex-col h-full gap-4">
+                    <div className="h-10 w-10 rounded-xl bg-[#E1F0FE] dark:bg-[#143366] text-[#1D4ED8] dark:text-[#60A5FA] flex items-center justify-center shrink-0 transition-colors duration-300 group-hover:bg-white/15 group-hover:text-white">
                       <mod.icon className="h-5 w-5" aria-hidden="true" />
                     </div>
                     <div className="space-y-1.5 flex-1">
-                      <h3 className="text-[15px] font-semibold tracking-[-0.015em] text-[#0A1628] dark:text-white">
+                      <h3 className="text-[15px] font-semibold tracking-[-0.015em] text-[#0A1628] dark:text-white group-hover:text-white transition-colors duration-300">
                         {mod.title}
                       </h3>
-                      <p className="text-sm text-[#425A78] dark:text-[#AFC8E8] leading-relaxed">
+                      <p className="text-sm text-[#425A78] dark:text-[#AFC8E8] group-hover:text-[#BFDBFE] transition-colors duration-300 leading-relaxed">
                         {mod.description}
                       </p>
                     </div>
-                    <div className="pt-2 flex items-center text-xs font-semibold text-[#1D4ED8] dark:text-[#60A5FA]">
+                    <div className="pt-2 flex items-center text-xs font-semibold text-[#1D4ED8] dark:text-[#60A5FA] group-hover:text-[#93C5FD] transition-colors duration-300">
                       <span>Open module</span>
                       <ArrowRight
                         className="ml-1.5 h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
@@ -453,17 +469,27 @@ const Index = () => {
             {WORKFLOW_STEPS.map((item) => (
               <div
                 key={item.step}
-                className="rounded-2xl border border-[#C6E0FA] dark:border-[#1E3D75] bg-white/85 dark:bg-[#0B1E42]/85 backdrop-blur-md p-6 space-y-3 shadow-xs"
+                className="group relative overflow-hidden rounded-2xl border border-[#C6E0FA] dark:border-[#1E3D75] bg-white/85 dark:bg-[#0B1E42]/85 backdrop-blur-md p-6 shadow-xs transition-all duration-300 hover:border-[#2C569F] dark:hover:border-[#60A5FA] hover:shadow-[0_20px_48px_-16px_rgba(8,25,61,0.55)]"
               >
-                <span className="inline-block font-mono text-xs font-semibold text-[#1D4ED8] dark:text-[#60A5FA]">
-                  {item.step}
-                </span>
-                <h3 className="text-base font-semibold tracking-[-0.015em] text-[#0A1628] dark:text-white">
-                  {item.title}
-                </h3>
-                <p className="text-sm text-[#425A78] dark:text-[#AFC8E8] leading-relaxed">
-                  {item.description}
-                </p>
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 bg-gradient-to-br from-[#0F2F6B] via-[#0D2657] to-[#08193D]"
+                />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 bg-[radial-gradient(circle_at_85%_88%,rgba(96,165,250,0.34)_0%,transparent_65%)]"
+                />
+                <div className="relative z-10 space-y-3">
+                  <span className="inline-block font-mono text-xs font-semibold text-[#1D4ED8] dark:text-[#60A5FA] group-hover:text-[#93C5FD] transition-colors duration-300">
+                    {item.step}
+                  </span>
+                  <h3 className="text-base font-semibold tracking-[-0.015em] text-[#0A1628] dark:text-white group-hover:text-white transition-colors duration-300">
+                    {item.title}
+                  </h3>
+                  <p className="text-sm text-[#425A78] dark:text-[#AFC8E8] group-hover:text-[#BFDBFE] transition-colors duration-300 leading-relaxed">
+                    {item.description}
+                  </p>
+                </div>
               </div>
             ))}
           </div>
