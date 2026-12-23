@@ -19,6 +19,9 @@ export function createAuthenticatedSocket(
 ): Socket {
   const token = getAuthToken();
   return io(url, {
+    reconnectionAttempts: 4,
+    reconnectionDelay: 2000,
+    reconnectionDelayMax: 10000,
     ...options,
     auth: {
       ...(options.auth || {}),

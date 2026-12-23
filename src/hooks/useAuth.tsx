@@ -113,7 +113,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         setUser(null);
       }
     } catch (err) {
-      console.error("Auth check failed", err);
+      if (err instanceof TypeError) {
+        console.warn("Auth check skipped: backend server unreachable.");
+      } else {
+        console.error("Auth check failed", err);
+      }
       setUser(null);
     } finally {
       setLoading(false);

@@ -70,6 +70,7 @@
   }
 
   html, body {
+    position: relative;
     scroll-behavior: smooth;
     background-color: var(--canvas);
     color: var(--ink-soft);

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { Bell, Check, Info, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -31,6 +31,11 @@ export const NotificationBell = () => {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [isOpen, setIsOpen] = useState(false);
+  const isOpenRef = useRef(false);
+
+  useEffect(() => {
+    isOpenRef.current = isOpen;
+  }, [isOpen]);
 
   const fetchUnreadCount = async () => {
     try {
@@ -48,7 +53,9 @@ export const NotificationBell = () => {
         setUnreadCount(data.count);
       }
     } catch (err) {
-      console.error("Error fetching unread count", err);
+      if (!(err instanceof TypeError)) {
+        console.warn("Error fetching unread count", err);
+      }
     }
   };
 
@@ -66,7 +73,9 @@ export const NotificationBell = () => {
         setNotifications(data.notifications);
       }
     } catch (err) {
-      console.error("Error fetching notifications", err);
+      if (!(err instanceof TypeError)) {
+        console.warn("Error fetching notifications", err);
+      }
     }
   };
 
@@ -79,32 +88,32 @@ export const NotificationBell = () => {
 
     fetchUnreadCount();
 
-    let newSocket: any = null;
-    if (user) {
-      newSocket = createAuthenticatedSocket(API_URL);
-      newSocket.emit('join_user_room', user.id);
-      
-      newSocket.on('notification:new', (newNotification: Notification) => {
-        setUnreadCount(prev => prev + 1);
-        if (isOpen) {
-          setNotifications(prev => [newNotification, ...prev]);
-        }
-      });
-    }
+    const newSocket = createAuthenticatedSocket(API_URL, {
+      reconnectionAttempts: 4,
+      reconnectionDelay: 2000,
+    });
+    newSocket.emit('join_user_room', user.id);
+
+    newSocket.on('notification:new', (newNotification: Notification) => {
+      setUnreadCount(prev => prev + 1);
+      if (isOpenRef.current) {
+        setNotifications(prev => [newNotification, ...prev]);
+      }
+    });
 
     // Fallback Poll every 60 seconds
     const interval = setInterval(() => {
       fetchUnreadCount();
-      if (isOpen) {
+      if (isOpenRef.current) {
         fetchNotifications();
       }
     }, 60000);
 
     return () => {
       clearInterval(interval);
-      if (newSocket) newSocket.disconnect();
+      newSocket.disconnect();
     };
-  }, [isOpen, user]);
+  }, [user?.id]);
 
   // When popover opens, fetch the actual notifications list
   useEffect(() => {

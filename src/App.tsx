@@ -176,7 +176,21 @@ const LearningResources = lazy(() => import("./pages/LearningResources").then(m 
 const TechnologyPage = lazy(() => import("./pages/TechnologyPage").then(m => ({ default: m.TechnologyPage })));
 const LearningResourceDetail = lazy(() => import("./pages/LearningResourceDetail").then(m => ({ default: m.LearningResourceDetail })));
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: (failureCount, error: any) => {
+        const status = error?.response?.status;
+        // Skip retries on client 4xx or unreachable backend network errors
+        if (!status || (status >= 400 && status < 500)) {
+          return false;
+        }
+        return failureCount < 2;
+      },
+      refetchOnWindowFocus: false,
+    },
+  },
+});
 
 const App = () => (
   <QueryClientProvider client={queryClient}>

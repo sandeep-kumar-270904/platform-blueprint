@@ -36,6 +36,8 @@ export const useSiteContent = (pageSlug?: string) => {
       return data;
     },
     staleTime: 5 * 60 * 1000, // 5 minutes
+    retry: false,
+    refetchOnWindowFocus: false,
   });
 };
 
@@ -47,5 +49,7 @@ export const useSpecificPageContent = (pageSlug: string) => {
       return data;
     },
     staleTime: 5 * 60 * 1000,
+    retry: false,
+    refetchOnWindowFocus: false,
   });
 };

@@ -220,12 +220,6 @@ const Index = () => {
     mouseY.set(0);
   };
 
-  const howItWorksRef = useRef<HTMLElement>(null);
-  const { scrollYProgress: howItWorksProgress } = useScroll({
-    target: howItWorksRef,
-    offset: ["start center", "end center"]
-  });
-
   const ctaRef = useRef<HTMLElement>(null);
   const { scrollYProgress: ctaProgress } = useScroll({
     target: ctaRef,
@@ -754,7 +748,7 @@ const Index = () => {
       </section>
 
       {/* How it Works */}
-      <section ref={howItWorksRef} className="relative pt-16 pb-12 md:pt-20 md:pb-16 bg-background border-t">
+      <section className="relative pt-16 pb-12 md:pt-20 md:pb-16 bg-background border-t">
         <div className="container">
           <motion.div 
             className="mb-12 max-w-2xl mx-auto text-center"

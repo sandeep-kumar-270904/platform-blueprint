@@ -36,7 +36,7 @@ const NotesHub = () => {
   const {
     notes, myNotes, bookmarkedNotes, filters, updateFilter, clearFilters,
     getFilteredNotes, subjects, categories, branches, semesters,
-    stats, loadNotes, deleteNote, addNoteOptimistic, user, loading,
+    stats, loadNotes, deleteNote, addNoteOptimistic, user, loading, error,
     toggleBookmark, incrementDownload, incrementView, addComment, bookmarkedNoteIds
   } = useNotes();
 
@@ -135,6 +135,18 @@ const NotesHub = () => {
             <NoteSkeleton key={i} />
           ))}
         </div>
+      );
+    }
+
+    if (error) {
+      return (
+        <EmptyState
+          icon={BookOpen}
+          title="Unable to load notes"
+          description={error}
+          actionLabel="Retry"
+          onAction={loadNotes}
+        />
       );
     }
 
