@@ -13,8 +13,10 @@ export const ScrollReveal = ({
   children,
   delay = 0,
   direction = "up",
-  distance = 24,
-  duration = 0.7,
+  distance = 16,
+  duration = 0.68,
+  masked = false,
+  triggerOnMount = false,
   className = "",
 }: ScrollRevealProps) => {
   const { ref, style } = useScrollReveal<HTMLDivElement>({
@@ -22,11 +24,15 @@ export const ScrollReveal = ({
     direction,
     distance,
     duration,
+    masked,
+    triggerOnMount,
   });
 
   return (
-    <div ref={ref} style={style} className={`relative ${className}`}>
-      {children}
+    <div ref={ref} className={`relative ${masked ? "overflow-hidden" : ""} ${className}`}>
+      <div style={style} className="h-full">
+        {children}
+      </div>
     </div>
   );
 };

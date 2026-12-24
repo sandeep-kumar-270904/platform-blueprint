@@ -16,9 +16,14 @@ export interface UseScrollRevealOptions {
   direction?: ScrollRevealDirection;
   distance?: number;
   duration?: number;
+  /** Masked clip-path baseline reveal (no blur or overshoot) for headings & body copy */
+  masked?: boolean;
+  /** Animate smoothly on initial mount instead of waiting for IntersectionObserver (for above-the-fold hero & nav) */
+  triggerOnMount?: boolean;
 }
 
-const SILKY_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
+/** Fast-launch, soft-deceleration easing curve matching Linear-inspired motion */
+const LINEAR_EASE = "cubic-bezier(0.16, 1, 0.3, 1)";
 
 function getHiddenTransform(
   direction: ScrollRevealDirection,
@@ -32,7 +37,7 @@ function getHiddenTransform(
     case "right":
       return `translate3d(-${distance}px, 0, 0)`;
     case "scale":
-      return "scale(0.96)";
+      return "scale(0.97)";
     case "up":
     default:
       return `translate3d(0, ${distance}px, 0)`;
@@ -40,15 +45,19 @@ function getHiddenTransform(
 }
 
 /**
- * Progressive, once-only scroll-triggered reveal hook.
- * Renders visible by default when JS hasn't run, IntersectionObserver is unavailable,
- * or `prefers-reduced-motion: reduce` is active.
+ * Progressive, once-only scroll/mount reveal hook.
+ * Attach `ref` to a non-clipped outer wrapper and apply `style` to the inner element
+ * so IntersectionObserver always measures true layout bounds.
+ * Keeps elements visible if JS hasn't run, IntersectionObserver is unavailable,
+ * or `prefers-reduced-motion: reduce` is enabled.
  */
 export function useScrollReveal<T extends HTMLElement = HTMLDivElement>({
   delay = 0,
   direction = "up",
-  distance = 24,
-  duration = 0.7,
+  distance = 16,
+  duration = 0.68,
+  masked = false,
+  triggerOnMount = false,
 }: UseScrollRevealOptions = {}) {
   const ref = useRef<T | null>(null);
   const [phase, setPhase] = useState<"visible" | "armed" | "entering">("visible");
@@ -61,7 +70,38 @@ export function useScrollReveal<T extends HTMLElement = HTMLDivElement>({
       "(prefers-reduced-motion: reduce)"
     )?.matches;
 
-    if (prefersReduced || typeof IntersectionObserver === "undefined") {
+    if (prefersReduced) {
+      setPhase("visible");
+      return;
+    }
+
+    let rafId: number | null = null;
+    let rafId2: number | null = null;
+    let settleTimer: number | null = null;
+
+    const startReveal = () => {
+      rafId = window.requestAnimationFrame(() => {
+        rafId2 = window.requestAnimationFrame(() => {
+          setPhase("entering");
+          settleTimer = window.setTimeout(
+            () => setPhase("visible"),
+            Math.round((duration + delay) * 1000) + 60
+          );
+        });
+      });
+    };
+
+    if (triggerOnMount) {
+      setPhase("armed");
+      startReveal();
+      return () => {
+        if (rafId !== null) window.cancelAnimationFrame(rafId);
+        if (rafId2 !== null) window.cancelAnimationFrame(rafId2);
+        if (settleTimer !== null) window.clearTimeout(settleTimer);
+      };
+    }
+
+    if (typeof IntersectionObserver === "undefined") {
       setPhase("visible");
       return;
     }
@@ -74,28 +114,19 @@ export function useScrollReveal<T extends HTMLElement = HTMLDivElement>({
 
     setPhase("armed");
 
-    let rafId: number | null = null;
-    let settleTimer: number | null = null;
-
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
           if (entry.isIntersecting) {
             observer.disconnect();
-            rafId = window.requestAnimationFrame(() => {
-              setPhase("entering");
-              settleTimer = window.setTimeout(
-                () => setPhase("visible"),
-                Math.round((duration + delay) * 1000) + 60
-              );
-            });
+            startReveal();
             break;
           }
         }
       },
       {
-        threshold: 0.08,
-        rootMargin: "0px 0px -36px 0px",
+        threshold: 0.05,
+        rootMargin: "0px 0px -24px 0px",
       }
     );
 
@@ -104,9 +135,10 @@ export function useScrollReveal<T extends HTMLElement = HTMLDivElement>({
     return () => {
       observer.disconnect();
       if (rafId !== null) window.cancelAnimationFrame(rafId);
+      if (rafId2 !== null) window.cancelAnimationFrame(rafId2);
       if (settleTimer !== null) window.clearTimeout(settleTimer);
     };
-  }, [delay, duration]);
+  }, [delay, duration, triggerOnMount]);
 
   const style: CSSProperties | undefined =
     phase === "visible"
@@ -115,13 +147,26 @@ export function useScrollReveal<T extends HTMLElement = HTMLDivElement>({
       ? {
           opacity: 0,
           transform: getHiddenTransform(direction, distance),
-          willChange: "opacity, transform",
+          ...(masked
+            ? {
+                clipPath: "inset(0 -4px 100% -4px)",
+              }
+            : {}),
+          willChange: masked ? "opacity, transform, clip-path" : "opacity, transform",
         }
       : {
           opacity: 1,
           transform: "translate3d(0, 0, 0) scale(1)",
-          transition: `opacity ${duration}s ${SILKY_EASE} ${delay}s, transform ${duration}s ${SILKY_EASE} ${delay}s`,
-          willChange: "opacity, transform",
+          ...(masked
+            ? {
+                clipPath: "inset(0 -4px -12% -4px)",
+                transition: `opacity ${duration}s ${LINEAR_EASE} ${delay}s, transform ${duration}s ${LINEAR_EASE} ${delay}s, clip-path ${duration}s ${LINEAR_EASE} ${delay}s`,
+                willChange: "opacity, transform, clip-path",
+              }
+            : {
+                transition: `opacity ${duration}s ${LINEAR_EASE} ${delay}s, transform ${duration}s ${LINEAR_EASE} ${delay}s`,
+                willChange: "opacity, transform",
+              }),
         };
 
   return { ref, style, phase };
