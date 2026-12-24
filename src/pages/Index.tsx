@@ -962,7 +962,7 @@ const Index = () => {
                     <div
                       key={`${copyIndex}-${card.id}`}
                       tabIndex={copyIndex === 0 ? 0 : -1}
-                      className="group relative w-[320px] sm:w-[360px] lg:w-[380px] min-h-[340px] shrink-0 overflow-hidden rounded-[22px] p-6 bg-white/85 dark:bg-[#0B1E42]/85 backdrop-blur-md border border-[#C6E0FA]/90 dark:border-[#1E3D75] shadow-[0_12px_36px_-16px_rgba(15,53,112,0.16)] flex flex-col justify-between transition-all duration-300 hover:border-[#2C569F] dark:hover:border-[#60A5FA] hover:shadow-[0_20px_48px_-16px_rgba(8,25,61,0.45)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
+                      className="group relative w-[320px] sm:w-[360px] lg:w-[380px] min-h-[240px] shrink-0 overflow-hidden rounded-[22px] p-5 sm:p-6 bg-white/85 dark:bg-[#0B1E42]/85 backdrop-blur-md border border-[#C6E0FA]/90 dark:border-[#1E3D75] shadow-[0_12px_36px_-16px_rgba(15,53,112,0.16)] flex flex-col justify-between transition-all duration-300 hover:border-[#2C569F] dark:hover:border-[#60A5FA] hover:shadow-[0_20px_48px_-16px_rgba(8,25,61,0.45)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
                     >
                       <div
                         aria-hidden="true"
@@ -979,7 +979,7 @@ const Index = () => {
                         </p>
                       </div>
 
-                      <div className="relative z-10 mt-6 pt-4 border-t border-[#E2EFFF] dark:border-[#1E3D75] group-hover:border-white/15 group-focus-visible:border-white/15 flex items-center justify-between gap-3 transition-colors duration-300">
+                      <div className="relative z-10 mt-4 pt-3.5 border-t border-[#E2EFFF] dark:border-[#1E3D75] group-hover:border-white/15 group-focus-visible:border-white/15 flex items-center justify-between gap-3 transition-colors duration-300">
                         <div className="flex items-center gap-3 min-w-0">
                           <div
                             className={`h-9 w-9 rounded-full shrink-0 flex items-center justify-center text-xs font-semibold ${card.avatarTone}`}
