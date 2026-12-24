@@ -156,12 +156,12 @@ const HowItWorksCard = ({
 }: WorkflowCardProps) => {
   const [isActive, setIsActive] = useState(false);
   const { ref: revealRef, style: revealStyle } = useScrollReveal<HTMLDivElement>({
-    delay: index * 0.12,
-    distance: 38,
-    duration: 0.85,
+    delay: index * 0.14,
+    distance: 72,
+    duration: 1.05,
   });
 
-  const cardParallaxTravel = index === 1 ? -22 : 12;
+  const cardParallaxTravel = index === 1 ? -46 : 36;
 
   return (
     <motion.div
@@ -219,11 +219,11 @@ const HowItWorksCard = ({
         <div className="relative z-20 mx-4 mb-4 overflow-hidden rounded-xl border border-[#DCEBFC] dark:border-[#1E3D75] bg-white h-[195px] sm:h-[215px] md:h-[225px]">
           <ParallaxLayer
             mode="viewport"
-            travelY={-22}
-            baseScale={1.2}
-            stiffness={5}
+            travelY={-28}
+            baseScale={1.26}
+            stiffness={4.4}
             className="w-full h-full"
-            innerClassName="w-full h-full origin-[50%_22%]"
+            innerClassName="w-full h-full origin-center"
           >
             <img
               src={image}
@@ -492,16 +492,42 @@ const Index = () => {
           innerClassName="w-full h-full rounded-full bg-[radial-gradient(circle,rgba(147,197,253,0.48)_0%,transparent_70%)] dark:bg-[radial-gradient(circle,rgba(96,165,250,0.22)_0%,transparent_70%)] blur-3xl"
         />
 
+        {/* Crisp Geometric Translucent Depth Rings + Radial Blooms */}
+        <ParallaxLayer
+          mode="scroll"
+          travelY={-165}
+          travelX={-44}
+          rotateFrom={-8}
+          rotateTo={18}
+          rangePx={720}
+          stiffness={4.4}
+          aria-hidden="true"
+          className="pointer-events-none hidden md:block absolute top-28 left-[5%] h-44 w-44"
+          innerClassName="w-full h-full rounded-[34px] border border-[#93C5FD]/45 dark:border-[#60A5FA]/20 bg-white/25 dark:bg-white/[0.02] shadow-[0_12px_40px_-16px_rgba(37,99,235,0.25)]"
+        />
+        <ParallaxLayer
+          mode="scroll"
+          travelY={140}
+          travelX={48}
+          rotateFrom={12}
+          rotateTo={-16}
+          rangePx={720}
+          stiffness={4.4}
+          aria-hidden="true"
+          className="pointer-events-none hidden md:block absolute top-44 right-[4%] h-52 w-52"
+          innerClassName="w-full h-full rounded-full border border-[#60A5FA]/40 dark:border-[#38BDF8]/20 bg-white/20 dark:bg-white/[0.02] shadow-[0_12px_40px_-16px_rgba(37,99,235,0.22)]"
+        />
+
         <div className="container relative z-10 w-full mx-auto pt-9 pb-14 sm:pt-12 sm:pb-16 md:pt-14 md:pb-20 text-center">
           <ParallaxLayer
             mode="scroll"
-            travelY={36}
+            travelY={54}
             scaleFrom={1}
-            scaleTo={0.95}
+            scaleTo={0.91}
             opacityFrom={1}
-            opacityTo={0.4}
-            rangePx={560}
-            stiffness={5.5}
+            opacityTo={0.18}
+            rangePx={540}
+            stiffness={4.8}
           >
             <div className="mx-auto max-w-5xl text-center space-y-4">
               <DisplayHeading className="mx-auto text-[28px] sm:text-[38px] lg:text-[44px] font-sans font-semibold tracking-[-0.03em] leading-[1.15] text-[#0A1628] dark:text-white">
@@ -558,11 +584,13 @@ const Index = () => {
           {isDemoVisible && (
             <ParallaxLayer
               mode="scroll"
-              travelY={-24}
+              travelY={-48}
               scaleFrom={1}
-              scaleTo={1.015}
+              scaleTo={1.035}
+              rotateXFrom={0}
+              rotateXTo={3.5}
               rangePx={640}
-              stiffness={5.2}
+              stiffness={4.5}
               className="mt-9 sm:mt-11 w-full relative z-20"
             >
               <div
@@ -654,21 +682,32 @@ const Index = () => {
           className="pointer-events-none absolute bottom-10 -right-24 h-[440px] w-[600px]"
           innerClassName="w-full h-full rounded-full bg-[radial-gradient(circle,rgba(186,230,253,0.48)_0%,transparent_72%)] dark:bg-[radial-gradient(circle,rgba(56,189,248,0.15)_0%,transparent_72%)] blur-3xl"
         />
+        <ParallaxLayer
+          mode="viewport"
+          travelY={-170}
+          travelX={45}
+          rotateFrom={0}
+          rotateTo={28}
+          stiffness={4.4}
+          aria-hidden="true"
+          className="pointer-events-none hidden lg:block absolute top-24 right-[6%] h-56 w-56"
+          innerClassName="w-full h-full rounded-[44px] border border-[#93C5FD]/35 dark:border-[#60A5FA]/15 bg-white/15 dark:bg-white/[0.015]"
+        />
         <div className="container relative z-10 w-full mx-auto">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-10">
             <div className="max-w-2xl space-y-2.5">
-              <ScrollReveal distance={36} duration={0.85}>
+              <ScrollReveal distance={56} duration={1.05} masked>
                 <SectionHeading as="h2" className="font-sans font-semibold tracking-[-0.025em] text-[#0A1628] dark:text-white">
                   One coherent workspace across campus life
                 </SectionHeading>
               </ScrollReveal>
-              <ScrollReveal distance={30} duration={0.85} delay={0.1}>
+              <ScrollReveal distance={44} duration={1.05} delay={0.14}>
                 <p className="text-sm sm:text-base text-[#3B5270] dark:text-[#B8D1EE] leading-relaxed">
                   Navigate directly between academics, interview prep, mentorship, events, and student services without juggling disconnected tools.
                 </p>
               </ScrollReveal>
             </div>
-            <ScrollReveal distance={28} duration={0.85} delay={0.16}>
+            <ScrollReveal distance={38} duration={1.05} delay={0.2}>
               <Link
                 to="/learning-resources"
                 className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#1D4ED8] dark:text-[#60A5FA] hover:underline shrink-0"
@@ -681,21 +720,21 @@ const Index = () => {
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 xl:gap-7">
             {WORKSPACE_MODULES.map((mod, idx) => {
-              const colTravel = [32, -38, 26][idx % 3];
+              const colTravel = [54, -68, 44][idx % 3];
               return (
                 <ParallaxLayer
                   key={mod.id}
                   mode="viewport"
                   travelY={colTravel}
-                  stiffness={5.2}
+                  stiffness={4.5}
                   minWidth={1024}
                   className="h-full"
                   innerClassName="h-full"
                 >
                   <ScrollReveal
-                    distance={36}
-                    duration={0.85}
-                    delay={(idx % 3) * 0.11}
+                    distance={68}
+                    duration={1.05}
+                    delay={(idx % 3) * 0.13}
                     className="h-full"
                   >
                     <Link
@@ -756,12 +795,12 @@ const Index = () => {
         />
         <div className="container relative z-10 w-full mx-auto">
           <div className="max-w-2xl mb-10 space-y-2.5">
-            <ScrollReveal distance={36} duration={0.85}>
+            <ScrollReveal distance={56} duration={1.05} masked>
               <SectionHeading as="h2" className="font-sans font-semibold tracking-[-0.025em] text-[#0A1628] dark:text-white">
                 How StudentHub works
               </SectionHeading>
             </ScrollReveal>
-            <ScrollReveal distance={30} duration={0.85} delay={0.1}>
+            <ScrollReveal distance={44} duration={1.05} delay={0.14}>
               <p className="text-sm sm:text-base text-[#3B5270] dark:text-[#B8D1EE] leading-relaxed">
                 Structured around daily academic momentum rather than cluttered dashboards.
               </p>
@@ -798,23 +837,23 @@ const Index = () => {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
             <ParallaxLayer
               mode="viewport"
-              travelY={18}
+              travelY={42}
               minWidth={1024}
-              stiffness={5.2}
+              stiffness={4.5}
               className="lg:col-span-5"
               innerClassName="space-y-3"
             >
-              <ScrollReveal distance={36} duration={0.85}>
+              <ScrollReveal distance={56} duration={1.05} masked>
                 <SectionHeading as="h2" className="font-sans font-semibold tracking-[-0.025em] text-[#0A1628] dark:text-white">
                   Frequently asked questions
                 </SectionHeading>
               </ScrollReveal>
-              <ScrollReveal distance={30} duration={0.85} delay={0.1}>
+              <ScrollReveal distance={44} duration={1.05} delay={0.14}>
                 <p className="text-sm sm:text-base text-[#3B5270] dark:text-[#B8D1EE] leading-relaxed max-w-md">
                   Key details about access, accounts, and workspace modules across StudentHub.
                 </p>
               </ScrollReveal>
-              <ScrollReveal distance={28} duration={0.85} delay={0.16}>
+              <ScrollReveal distance={38} duration={1.05} delay={0.2}>
                 <div className="pt-2">
                   <Link
                     to="/qa-board"
@@ -829,15 +868,15 @@ const Index = () => {
 
             <ParallaxLayer
               mode="viewport"
-              travelY={-22}
+              travelY={-42}
               minWidth={1024}
-              stiffness={5.2}
+              stiffness={4.5}
               className="lg:col-span-7"
             >
               <ScrollReveal
-                distance={36}
-                duration={0.85}
-                delay={0.14}
+                distance={64}
+                duration={1.05}
+                delay={0.16}
                 className="rounded-2xl bg-white/92 dark:bg-[#0B1E42]/90 border border-[#C6E0FA] dark:border-[#1E3D75] px-6 sm:px-8 py-2 shadow-xs"
               >
               <Accordion type="single" collapsible className="w-full">
@@ -886,19 +925,19 @@ const Index = () => {
         <div className="container relative z-10 w-full mx-auto">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
             <div className="max-w-xl space-y-2">
-              <ScrollReveal distance={36} duration={0.85}>
+              <ScrollReveal distance={56} duration={1.05} masked>
                 <SectionHeading as="h2" className="font-sans font-semibold tracking-[-0.025em] text-[#0A1628] dark:text-white">
                   Built for real campus workflows
                 </SectionHeading>
               </ScrollReveal>
-              <ScrollReveal distance={30} duration={0.85} delay={0.1}>
+              <ScrollReveal distance={44} duration={1.05} delay={0.14}>
                 <p className="text-sm sm:text-base text-[#3B5270] dark:text-[#B8D1EE] leading-relaxed">
                   How students use notes, placement prep, and campus tools across daily academic life.
                 </p>
               </ScrollReveal>
             </div>
 
-            <ScrollReveal distance={26} duration={0.85} delay={0.16}>
+            <ScrollReveal distance={34} duration={1.05} delay={0.2}>
               <span className="text-xs font-medium text-[#5B728E] dark:text-[#9FC2EA]">
                 Hover any card to pause
               </span>
@@ -907,7 +946,7 @@ const Index = () => {
         </div>
 
         {/* Continuous Slow & Steady Right-to-Left Marquee aligned to site container */}
-        <ScrollReveal distance={38} duration={0.88} className="container relative z-10 w-full mx-auto">
+        <ScrollReveal distance={68} duration={1.1} className="container relative z-10 w-full mx-auto">
           <div className="marquee-shell marquee-fade-mask w-full overflow-hidden py-2">
             <div className="animate-marquee-rtl">
               {[0, 1].map((copyIndex) => (
@@ -1006,7 +1045,7 @@ const Index = () => {
 
       {/* Clean Honest Footer — Full-Viewport Sky / Navy Surface */}
       <footer className="border-t border-[#BBD9F8]/70 dark:border-[#1B3A70] bg-[#EAF4FF]/85 dark:bg-[#061126] py-14">
-        <ScrollReveal distance={36} duration={0.85} className="container w-full mx-auto">
+        <ScrollReveal distance={60} duration={1.05} className="container w-full mx-auto">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-10">
             <div className="col-span-2 md:col-span-1 space-y-3">
               <div className="flex items-center gap-2">

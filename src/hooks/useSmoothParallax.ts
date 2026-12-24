@@ -17,12 +17,20 @@ export interface SmoothParallaxOptions {
   scaleTo?: number;
   /** Scroll distance in px over which mode="scroll" reaches full travel (defaults to 700) */
   rangePx?: number;
-  /** Exponential damping stiffness — lower = heavier fluid inertia, higher = tighter response (default 5.4) */
+  /** Exponential damping stiffness — lower = heavier fluid inertia, higher = tighter response (default 4.6) */
   stiffness?: number;
   /** Optional starting opacity (default 1) */
   opacityFrom?: number;
   /** Optional ending opacity (default 1) */
   opacityTo?: number;
+  /** Optional 2D rotation in degrees at start */
+  rotateFrom?: number;
+  /** Optional 2D rotation in degrees at end */
+  rotateTo?: number;
+  /** Optional 3D rotateX tilt in degrees at start (adds perspective(1200px)) */
+  rotateXFrom?: number;
+  /** Optional 3D rotateX tilt in degrees at end */
+  rotateXTo?: number;
   /** Minimum viewport width in px required for parallax to activate (e.g. 768 for desktop column stagger) */
   minWidth?: number;
   /** Disable parallax programmatically */
@@ -37,10 +45,14 @@ interface ParallaxRegistration {
   currentY: number;
   currentScale: number;
   currentOpacity: number;
+  currentRotate: number;
+  currentRotateX: number;
   targetX: number;
   targetY: number;
   targetScale: number;
   targetOpacity: number;
+  targetRotate: number;
+  targetRotateX: number;
   initialized: boolean;
 }
 
@@ -52,9 +64,13 @@ const DEFAULT_OPTIONS: Required<SmoothParallaxOptions> = {
   scaleFrom: 1,
   scaleTo: 1,
   rangePx: 700,
-  stiffness: 5.4,
+  stiffness: 4.6,
   opacityFrom: 1,
   opacityTo: 1,
+  rotateFrom: 0,
+  rotateTo: 0,
+  rotateXFrom: 0,
+  rotateXTo: 0,
   minWidth: 0,
   disabled: false,
 };
@@ -133,6 +149,8 @@ class SmoothParallaxManager {
       entry.currentY = 0;
       entry.currentScale = 1;
       entry.currentOpacity = 1;
+      entry.currentRotate = 0;
+      entry.currentRotateX = 0;
       entry.targetEl.style.transform = "";
       entry.targetEl.style.opacity = "";
       entry.targetEl.style.willChange = "";
@@ -180,6 +198,8 @@ class SmoothParallaxManager {
         entry.targetY = 0;
         entry.targetScale = 1;
         entry.targetOpacity = 1;
+        entry.targetRotate = 0;
+        entry.targetRotateX = 0;
         continue;
       }
 
@@ -189,6 +209,8 @@ class SmoothParallaxManager {
         entry.targetY = options.travelY * progress;
         entry.targetScale = lerp(options.scaleFrom, options.scaleTo, progress);
         entry.targetOpacity = lerp(options.opacityFrom, options.opacityTo, progress);
+        entry.targetRotate = lerp(options.rotateFrom, options.rotateTo, progress);
+        entry.targetRotateX = lerp(options.rotateXFrom, options.rotateXTo, progress);
       } else {
         const rect = measureEl.getBoundingClientRect();
         const halfSpan = vh * 0.5 + rect.height * 0.5;
@@ -201,6 +223,8 @@ class SmoothParallaxManager {
         entry.targetY = normalized * options.travelY;
         entry.targetScale = lerp(options.scaleFrom, options.scaleTo, unitProgress);
         entry.targetOpacity = lerp(options.opacityFrom, options.opacityTo, unitProgress);
+        entry.targetRotate = lerp(options.rotateFrom, options.rotateTo, unitProgress);
+        entry.targetRotateX = lerp(options.rotateXFrom, options.rotateXTo, unitProgress);
       }
     }
 
@@ -215,24 +239,32 @@ class SmoothParallaxManager {
         entry.currentY = entry.targetY;
         entry.currentScale = entry.targetScale;
         entry.currentOpacity = entry.targetOpacity;
+        entry.currentRotate = entry.targetRotate;
+        entry.currentRotateX = entry.targetRotateX;
         entry.initialized = true;
       } else {
         entry.currentX = lerp(entry.currentX, entry.targetX, alpha);
         entry.currentY = lerp(entry.currentY, entry.targetY, alpha);
         entry.currentScale = lerp(entry.currentScale, entry.targetScale, alpha);
         entry.currentOpacity = lerp(entry.currentOpacity, entry.targetOpacity, alpha);
+        entry.currentRotate = lerp(entry.currentRotate, entry.targetRotate, alpha);
+        entry.currentRotateX = lerp(entry.currentRotateX, entry.targetRotateX, alpha);
       }
 
       const dx = Math.abs(entry.targetX - entry.currentX);
       const dy = Math.abs(entry.targetY - entry.currentY);
       const ds = Math.abs(entry.targetScale - entry.currentScale);
       const dop = Math.abs(entry.targetOpacity - entry.currentOpacity);
+      const dr = Math.abs(entry.targetRotate - entry.currentRotate);
+      const drx = Math.abs(entry.targetRotateX - entry.currentRotateX);
 
-      if (dx < 0.04 && dy < 0.04 && ds < 0.0002 && dop < 0.002) {
+      if (dx < 0.04 && dy < 0.04 && ds < 0.0002 && dop < 0.002 && dr < 0.01 && drx < 0.01) {
         entry.currentX = entry.targetX;
         entry.currentY = entry.targetY;
         entry.currentScale = entry.targetScale;
         entry.currentOpacity = entry.targetOpacity;
+        entry.currentRotate = entry.targetRotate;
+        entry.currentRotateX = entry.targetRotateX;
       } else {
         needsAnotherFrame = true;
       }
@@ -248,13 +280,21 @@ class SmoothParallaxManager {
       const x = Math.round(entry.currentX * 100) / 100;
       const y = Math.round(entry.currentY * 100) / 100;
       const scale = Math.round(entry.currentScale * 10000) / 10000;
+      const rot = Math.round(entry.currentRotate * 100) / 100;
+      const rotX = Math.round(entry.currentRotateX * 100) / 100;
       const hasOpacityFade = options.opacityFrom !== 1 || options.opacityTo !== 1;
 
+      const parts: string[] = [];
+      if (rotX !== 0 || options.rotateXFrom !== 0 || options.rotateXTo !== 0) {
+        parts.push("perspective(1400px)");
+      }
+      parts.push(`translate3d(${x}px, ${y}px, 0)`);
+      if (rotX !== 0) parts.push(`rotateX(${rotX}deg)`);
+      if (rot !== 0) parts.push(`rotate(${rot}deg)`);
+      if (scale !== 1) parts.push(`scale(${scale})`);
+
       targetEl.style.willChange = hasOpacityFade ? "transform, opacity" : "transform";
-      targetEl.style.transform =
-        scale === 1
-          ? `translate3d(${x}px, ${y}px, 0)`
-          : `translate3d(${x}px, ${y}px, 0) scale(${scale})`;
+      targetEl.style.transform = parts.join(" ");
       if (hasOpacityFade) {
         targetEl.style.opacity = String(Math.round(entry.currentOpacity * 1000) / 1000);
       } else if (targetEl.style.opacity) {
@@ -294,6 +334,10 @@ export function useSmoothParallax<
   const stiffness = options.stiffness ?? DEFAULT_OPTIONS.stiffness;
   const opacityFrom = options.opacityFrom ?? DEFAULT_OPTIONS.opacityFrom;
   const opacityTo = options.opacityTo ?? DEFAULT_OPTIONS.opacityTo;
+  const rotateFrom = options.rotateFrom ?? DEFAULT_OPTIONS.rotateFrom;
+  const rotateTo = options.rotateTo ?? DEFAULT_OPTIONS.rotateTo;
+  const rotateXFrom = options.rotateXFrom ?? DEFAULT_OPTIONS.rotateXFrom;
+  const rotateXTo = options.rotateXTo ?? DEFAULT_OPTIONS.rotateXTo;
   const minWidth = options.minWidth ?? DEFAULT_OPTIONS.minWidth;
   const disabled = options.disabled ?? DEFAULT_OPTIONS.disabled;
 
@@ -315,6 +359,10 @@ export function useSmoothParallax<
       stiffness,
       opacityFrom,
       opacityTo,
+      rotateFrom,
+      rotateTo,
+      rotateXFrom,
+      rotateXTo,
       minWidth,
       disabled,
     };
@@ -328,10 +376,14 @@ export function useSmoothParallax<
         currentY: 0,
         currentScale: resolved.baseScale,
         currentOpacity: resolved.opacityFrom,
+        currentRotate: resolved.rotateFrom,
+        currentRotateX: resolved.rotateXFrom,
         targetX: 0,
         targetY: 0,
         targetScale: resolved.baseScale,
         targetOpacity: resolved.opacityFrom,
+        targetRotate: resolved.rotateFrom,
+        targetRotateX: resolved.rotateXFrom,
         initialized: false,
       };
       regRef.current = registration;
@@ -351,6 +403,10 @@ export function useSmoothParallax<
     stiffness,
     opacityFrom,
     opacityTo,
+    rotateFrom,
+    rotateTo,
+    rotateXFrom,
+    rotateXTo,
     minWidth,
     disabled,
   ]);

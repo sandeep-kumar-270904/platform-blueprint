@@ -81,8 +81,8 @@ export function useSmoothScroll() {
       const maxScroll = getMaxScroll();
       targetY = Math.min(Math.max(targetY, 0), maxScroll);
 
-      // Exponential smoothing (~9.5 stiffness): velvety deceleration across 60/120/144Hz
-      const alpha = 1 - Math.exp(-9.5 * dt);
+      // Exponential smoothing (~7.2 stiffness): velvety cinematic coasting across 60/120/144Hz
+      const alpha = 1 - Math.exp(-7.2 * dt);
       currentY += (targetY - currentY) * alpha;
 
       const remaining = Math.abs(targetY - currentY);
