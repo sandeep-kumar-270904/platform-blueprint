@@ -199,7 +199,7 @@ const HowItWorksCard = ({
           ref={revealRef}
           style={revealStyle}
           tabIndex={0}
-          className="group relative w-full h-full overflow-hidden rounded-2xl border border-[#C6E0FA] dark:border-[#1E3D75] bg-white/95 dark:bg-[#0B1E42]/92 shadow-xs cursor-pointer transition-[border-color,box-shadow] duration-300 hover:border-[#2C569F] dark:hover:border-[#60A5FA] hover:shadow-[0_22px_52px_-16px_rgba(8,25,61,0.55)] flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
+          className="group relative w-full h-full overflow-hidden rounded-2xl border border-[#C6E0FA] dark:border-[#1E3D75] bg-white/95 dark:bg-[#0B1E42]/95 shadow-xs cursor-pointer transition-[border-color,box-shadow] duration-300 hover:border-[#2C569F] dark:hover:border-[#60A5FA] hover:shadow-[0_22px_52px_-16px_rgba(8,25,61,0.55)] flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
         >
         {/* Midnight-navy radial hover wash matching Hero cards */}
         <div
@@ -604,17 +604,17 @@ const Index = () => {
           </motion.div>
         </ParallaxLayer>
 
-        <div className="container relative z-10 w-full mx-auto pt-9 pb-14 sm:pt-12 sm:pb-16 md:pt-14 md:pb-20 text-center">
+        <div className="container relative z-10 w-full mx-auto pt-7 pb-10 sm:pt-10 sm:pb-12 md:pt-11 md:pb-14 text-center">
           <ParallaxLayer
             mode="scroll"
-            travelY={160}
+            travelY={130}
             scaleFrom={1}
-            scaleTo={0.78}
+            scaleTo={0.82}
             opacityFrom={1}
-            opacityTo={0.04}
+            opacityTo={0.08}
             rotateXFrom={0}
-            rotateXTo={-10}
-            rangePx={520}
+            rotateXTo={-8}
+            rangePx={480}
             stiffness={9.5}
           >
             <div className="mx-auto max-w-5xl text-center space-y-4">
@@ -628,9 +628,20 @@ const Index = () => {
                       <motion.span
                         key={HERO_JOURNEY_PHRASES[phraseIndex]}
                         initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={shouldReduceMotion ? undefined : { opacity: 0, y: -12 }}
-                        transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+                        animate={{
+                          opacity: 1,
+                          y: 0,
+                          transition: { duration: 0.28, ease: [0.16, 1, 0.3, 1] },
+                        }}
+                        exit={
+                          shouldReduceMotion
+                            ? undefined
+                            : {
+                                opacity: 0,
+                                y: -12,
+                                transition: { duration: 0.15, ease: "easeIn" },
+                              }
+                        }
                         className="inline-block text-[#1D4ED8] dark:text-[#60A5FA]"
                       >
                         {HERO_JOURNEY_PHRASES[phraseIndex]}
@@ -703,14 +714,14 @@ const Index = () => {
           {isDemoVisible && (
             <ParallaxLayer
               mode="scroll"
-              travelY={-175}
-              scaleFrom={0.96}
-              scaleTo={1.12}
+              travelY={-125}
+              scaleFrom={0.97}
+              scaleTo={1.08}
               rotateXFrom={0}
-              rotateXTo={9}
-              rangePx={560}
+              rotateXTo={7}
+              rangePx={520}
               stiffness={9.2}
-              className="mt-9 sm:mt-11 w-full relative z-20"
+              className="mt-7 sm:mt-9 w-full relative z-20"
             >
               <motion.div
                 initial={
@@ -728,7 +739,7 @@ const Index = () => {
               >
                 <div
                   ref={showcaseRef}
-                  className="relative w-full h-[50vh] sm:h-[58vh] lg:h-[640px] min-h-[360px] max-h-[680px] rounded-[22px] overflow-hidden bg-[#061126] border border-[#BBD9F8]/60 dark:border-[#1E3D75]/80 shadow-[0_24px_64px_-16px_rgba(13,38,84,0.35)] dark:shadow-[0_24px_70px_-18px_rgba(0,0,0,0.78)]"
+                  className="relative w-full h-[42vh] sm:h-[48vh] lg:h-[490px] min-h-[300px] max-h-[520px] rounded-[22px] overflow-hidden bg-gradient-to-br from-[#0A1B3D] via-[#07142E] to-[#050E22] border border-[#BBD9F8]/60 dark:border-[#1E3D75]/80 shadow-[0_24px_64px_-16px_rgba(13,38,84,0.35)] dark:shadow-[0_24px_70px_-18px_rgba(0,0,0,0.78)]"
                 >
                   {!shouldReduceMotion && (
                     <motion.div
@@ -806,7 +817,7 @@ const Index = () => {
       </motion.section>
 
       {/* Core Modules Grid — Seamless Sky-Azure Palette + Filmora Scroll Fade-Up + Column Parallax */}
-      <section className="relative overflow-hidden pt-20 pb-24 md:pt-24 md:pb-28 bg-transparent">
+      <section className="relative overflow-hidden pt-14 pb-20 md:pt-16 md:pb-24 bg-transparent">
         <ParallaxLayer
           mode="viewport"
           travelY={-175}
@@ -931,7 +942,7 @@ const Index = () => {
                       >
                         <Card
                           variant="interactive"
-                          className="relative overflow-hidden h-full min-h-[196px] rounded-2xl border border-[#C6E0FA]/90 dark:border-[#1E3D75] bg-white/92 dark:bg-[#0B1E42]/90 shadow-[0_8px_28px_-14px_rgba(15,53,112,0.16)] transition-all duration-300 group-hover:border-[#2C569F] dark:group-hover:border-[#60A5FA] group-hover:shadow-[0_20px_48px_-16px_rgba(8,25,61,0.55)]"
+                          className="relative overflow-hidden h-full min-h-[196px] rounded-2xl border border-[#C6E0FA]/90 dark:border-[#1E3D75] bg-white/95 dark:bg-[#0B1E42]/95 shadow-[0_8px_28px_-14px_rgba(15,53,112,0.16)] transition-all duration-300 group-hover:border-[#2C569F] dark:group-hover:border-[#60A5FA] group-hover:shadow-[0_20px_48px_-16px_rgba(8,25,61,0.55)]"
                         >
                           <div
                             aria-hidden="true"
@@ -1102,7 +1113,7 @@ const Index = () => {
                 distance={92}
                 duration={0.85}
                 delay={0.12}
-                className="rounded-2xl bg-white/92 dark:bg-[#0B1E42]/90 border border-[#C6E0FA] dark:border-[#1E3D75] px-6 sm:px-8 py-2 shadow-xs"
+                className="rounded-2xl bg-white/95 dark:bg-[#0B1E42]/95 border border-[#C6E0FA] dark:border-[#1E3D75] px-6 sm:px-8 py-2 shadow-xs"
               >
               <Accordion type="single" collapsible className="w-full">
                 <AccordionItem value="item-1">
@@ -1214,7 +1225,7 @@ const Index = () => {
                     <div
                       key={`${copyIndex}-${card.id}`}
                       tabIndex={copyIndex === 0 ? 0 : -1}
-                      className="group relative w-[320px] sm:w-[360px] lg:w-[380px] min-h-[240px] shrink-0 overflow-hidden rounded-[22px] p-5 sm:p-6 bg-white/92 dark:bg-[#0B1E42]/90 border border-[#C6E0FA]/90 dark:border-[#1E3D75] shadow-[0_12px_36px_-16px_rgba(15,53,112,0.16)] flex flex-col justify-between transition-all duration-300 hover:border-[#2C569F] dark:hover:border-[#60A5FA] hover:shadow-[0_20px_48px_-16px_rgba(8,25,61,0.45)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
+                      className="group relative w-[320px] sm:w-[360px] lg:w-[380px] min-h-[240px] shrink-0 overflow-hidden rounded-[22px] p-5 sm:p-6 bg-white/95 dark:bg-[#0B1E42]/95 border border-[#C6E0FA]/90 dark:border-[#1E3D75] shadow-[0_12px_36px_-16px_rgba(15,53,112,0.16)] flex flex-col justify-between transition-all duration-300 hover:border-[#2C569F] dark:hover:border-[#60A5FA] hover:shadow-[0_20px_48px_-16px_rgba(8,25,61,0.45)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
                     >
                       <div
                         aria-hidden="true"
@@ -1377,7 +1388,7 @@ const Index = () => {
             </div>
           </div>
 
-          <div className="mt-12 pt-6 border-t border-[#C6E0FA]/70 dark:border-[#1B3A70] flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#425A78] dark:text-[#9FC2EA]">
+          <div className="mt-12 pt-6 border-t border-[#C6E0FA]/70 dark:border-[#1B3A70] flex flex-col sm:flex-row items-center justify-between gap-4 sm:pr-14 text-xs text-[#425A78] dark:text-[#9FC2EA]">
             <p>© 2026 StudentHub. All rights reserved.</p>
             <div className="flex items-center gap-5">
               <Link to="/privacy" className="hover:text-[#0A1628] dark:hover:text-white transition-colors">Privacy</Link>
