@@ -255,6 +255,22 @@ router.post('/login', async (req, res) => {
   }
 });
 
+router.get('/session', authMiddleware.optionalAuth, async (req, res) => {
+  try {
+    if (!req.user?.id) {
+      return res.json({ authenticated: false, user: null });
+    }
+    const user = await User.findById(req.user.id).select('-password -refreshToken');
+    if (!user || user.banned || user.deletedAt) {
+      clearAuthCookies(res);
+      return res.json({ authenticated: false, user: null });
+    }
+    res.json({ authenticated: true, user });
+  } catch {
+    res.json({ authenticated: false, user: null });
+  }
+});
+
 router.get('/me', authMiddleware, async (req, res) => {
   try {
     const user = await User.findById(req.user.id).select('-password -refreshToken');

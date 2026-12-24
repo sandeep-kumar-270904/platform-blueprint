@@ -96,16 +96,25 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       const headers: HeadersInit = { "Content-Type": "application/json" };
       if (activeToken) headers["Authorization"] = `Bearer ${activeToken}`;
 
-      const res = await fetch(`${API_URL}/me`, {
+      const endpoint = activeToken ? `${API_URL}/me` : `${API_URL}/session`;
+      const res = await fetch(endpoint, {
         headers,
         credentials: "include"
       });
       if (res.ok) {
         const data = await res.json();
-        setUser({
-          ...data.user,
-          id: data.user._id || data.user.id
-        });
+        if (data?.user && data?.authenticated !== false) {
+          setUser({
+            ...data.user,
+            id: data.user._id || data.user.id
+          });
+        } else {
+          if (activeToken) {
+            localStorage.removeItem("token");
+            setToken(null);
+          }
+          setUser(null);
+        }
       } else {
         if (res.status === 401 || res.status === 403) {
           localStorage.removeItem("token");
