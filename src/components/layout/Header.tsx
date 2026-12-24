@@ -39,7 +39,6 @@ import {
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
 import { useThemeToggle } from "@/hooks/useThemeToggle";
-import { useScrollReveal } from "@/hooks/useScrollReveal";
 import { useAppShell } from "@/components/layout/AppShell";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import {
@@ -124,12 +123,6 @@ export const Header = () => {
   const navigate = useNavigate();
   const { user, signOut } = useAuth();
   const { isDarkMode, toggleTheme } = useThemeToggle();
-  const { ref: navRevealRef, style: navRevealStyle } = useScrollReveal<HTMLDivElement>({
-    triggerOnMount: location.pathname === "/",
-    distance: 12,
-    duration: 0.62,
-    delay: 0,
-  });
   const [bannerDismissed, setBannerDismissed] = useState(() => {
     return sessionStorage.getItem("email_banner_dismissed") === "true";
   });
@@ -199,11 +192,7 @@ export const Header = () => {
           isScrolled ? "py-0 shadow-sm" : "py-1"
         )}
       >
-        <div
-          ref={navRevealRef}
-          style={navRevealStyle}
-          className="container mx-auto px-4 flex h-16 items-center justify-between gap-4"
-        >
+        <div className="container mx-auto px-4 flex h-16 items-center justify-between gap-4">
           {/* Left: Brand Mark */}
           <div className="flex items-center shrink-0">
             <Link

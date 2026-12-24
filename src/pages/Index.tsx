@@ -147,9 +147,9 @@ const HowItWorksCard = ({
 }: WorkflowCardProps) => {
   const [isActive, setIsActive] = useState(false);
   const { ref: revealRef, style: revealStyle } = useScrollReveal<HTMLDivElement>({
-    delay: index * 0.09,
-    distance: 16,
-    duration: 0.68,
+    delay: index * 0.1,
+    distance: 20,
+    duration: 0.72,
   });
 
   return (
@@ -253,61 +253,49 @@ const Index = () => {
 
         <div className="container relative z-10 max-w-5xl mx-auto px-4 pt-8 pb-12 sm:pt-11 sm:pb-14 md:pt-12 md:pb-16 text-center">
           <div className="space-y-3.5">
-            <ScrollReveal triggerOnMount distance={12} duration={0.62} delay={0.06}>
-              <div className="inline-flex items-center gap-2 rounded-full px-3.5 py-1 bg-white/80 dark:bg-[#0D234A]/85 backdrop-blur-md border border-[#C6E1FA] dark:border-[#244A88] shadow-xs text-xs font-medium text-[#0F3570] dark:text-[#93C5FD]">
-                <Sparkles className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#60A5FA]" aria-hidden="true" />
-                <span>Welcome to StudentHub</span>
-              </div>
-            </ScrollReveal>
+            <div className="inline-flex items-center gap-2 rounded-full px-3.5 py-1 bg-white/80 dark:bg-[#0D234A]/85 backdrop-blur-md border border-[#C6E1FA] dark:border-[#244A88] shadow-xs text-xs font-medium text-[#0F3570] dark:text-[#93C5FD]">
+              <Sparkles className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#60A5FA]" aria-hidden="true" />
+              <span>Welcome to StudentHub</span>
+            </div>
 
-            <DisplayHeading className="hero-line-mask mx-auto max-w-5xl lg:whitespace-nowrap text-[26px] sm:text-[34px] lg:text-[40px] xl:text-[44px] font-sans font-semibold tracking-[-0.03em] leading-[1.12] text-[#0A1628] dark:text-white">
-              <span className="hero-line hero-line--delay">
-                Everything you need for your student journey
-              </span>
+            <DisplayHeading className="mx-auto max-w-5xl lg:whitespace-nowrap text-[26px] sm:text-[34px] lg:text-[40px] xl:text-[44px] font-sans font-semibold tracking-[-0.03em] leading-[1.12] text-[#0A1628] dark:text-white">
+              Everything you need for your student journey
             </DisplayHeading>
 
-            <ScrollReveal triggerOnMount masked distance={14} duration={0.68} delay={0.19}>
-              <p className="mx-auto max-w-xl text-sm sm:text-base text-[#3B5270] dark:text-[#B8D1EE] leading-relaxed font-normal">
-                Access peer study notes, track campus hackathons, prepare for placements, and connect with mentors and study groups in one unified workspace.
-              </p>
-            </ScrollReveal>
+            <p className="mx-auto max-w-xl text-sm sm:text-base text-[#3B5270] dark:text-[#B8D1EE] leading-relaxed font-normal">
+              Access peer study notes, track campus hackathons, prepare for placements, and connect with mentors and study groups in one unified workspace.
+            </p>
 
             {/* Canopy-Inspired High-Contrast Demo CTA + Get Started */}
-            <ScrollReveal triggerOnMount distance={14} duration={0.66} delay={0.26}>
-              <div className="pt-1 flex flex-wrap items-center justify-center gap-3">
-                <Button
-                  type="button"
-                  size="lg"
-                  onClick={handleWatchDemo}
-                  className="rounded-full px-6 h-10 text-[13.5px] font-medium bg-[#FF4438] hover:bg-[#E6362A] text-white shadow-[0_10px_26px_-8px_rgba(255,68,56,0.55)] transition-all hover:-translate-y-0.5"
-                >
-                  <Play className="mr-2 h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                  {isDemoPlaying ? "Playing Demo" : "Watch Demo"}
-                </Button>
+            <div className="pt-1 flex flex-wrap items-center justify-center gap-3">
+              <Button
+                type="button"
+                size="lg"
+                onClick={handleWatchDemo}
+                className="rounded-full px-6 h-10 text-[13.5px] font-medium bg-[#FF4438] hover:bg-[#E6362A] text-white shadow-[0_10px_26px_-8px_rgba(255,68,56,0.55)] transition-all hover:-translate-y-0.5"
+              >
+                <Play className="mr-2 h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                {isDemoPlaying ? "Playing Demo" : "Watch Demo"}
+              </Button>
 
-                <Button
-                  size="lg"
-                  asChild
-                  className="rounded-full px-6 h-10 text-[13.5px] font-medium bg-[#0B162B] hover:bg-[#17284A] text-white dark:bg-white dark:text-[#0B162B] dark:hover:bg-slate-100 shadow-sm transition-all"
-                >
-                  <Link to={primaryHref}>
-                    {primaryLabel}
-                    <ArrowRight className="ml-2 h-3.5 w-3.5" aria-hidden="true" />
-                  </Link>
-                </Button>
-              </div>
-            </ScrollReveal>
+              <Button
+                size="lg"
+                asChild
+                className="rounded-full px-6 h-10 text-[13.5px] font-medium bg-[#0B162B] hover:bg-[#17284A] text-white dark:bg-white dark:text-[#0B162B] dark:hover:bg-slate-100 shadow-sm transition-all"
+              >
+                <Link to={primaryHref}>
+                  {primaryLabel}
+                  <ArrowRight className="ml-2 h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+              </Button>
+            </div>
           </div>
 
-          {/* Elevated Rounded Showcase Stage (Positioned High in Viewport + Live Demo Video) */}
-          <ScrollReveal
-            triggerOnMount
-            distance={16}
-            duration={0.74}
-            delay={0.34}
+          {/* Elevated Rounded Showcase Stage (Immediately Visible Hero Media Block + Live Demo Video) */}
+          <div
+            ref={showcaseRef}
             className="mt-6 sm:mt-8 mx-auto max-w-4xl"
           >
-            <div ref={showcaseRef}>
             <div className="rounded-[24px] p-2 sm:p-2.5 bg-white/65 dark:bg-[#0D2144]/75 backdrop-blur-xl border border-white/85 dark:border-[#294D8B]/80 shadow-[0_28px_80px_-20px_rgba(13,38,84,0.34)] dark:shadow-[0_28px_80px_-18px_rgba(0,0,0,0.75)]">
               <div className="rounded-[18px] overflow-hidden bg-white dark:bg-[#081732] border border-[#CFE5FC] dark:border-[#1E3D75]">
                 {/* Crisp App Window Bar */}
@@ -483,21 +471,20 @@ const Index = () => {
                 </div>
               </div>
             </div>
-            </div>
-          </ScrollReveal>
+          </div>
         </div>
       </section>
 
-      {/* Core Modules Grid — Seamless Sky-Azure Palette + Staggered Scroll Fade-Up */}
+      {/* Core Modules Grid — Seamless Sky-Azure Palette + Filmora Scroll Fade-Up */}
       <section className="py-16 md:py-20 bg-transparent">
         <div className="container max-w-6xl mx-auto px-4">
           <div className="max-w-2xl mb-10 space-y-2.5">
-            <ScrollReveal masked distance={16} duration={0.68}>
+            <ScrollReveal distance={20} duration={0.72}>
               <SectionHeading as="h2" className="font-sans font-semibold tracking-[-0.025em] text-[#0A1628] dark:text-white">
                 One coherent workspace across campus life
               </SectionHeading>
             </ScrollReveal>
-            <ScrollReveal masked distance={14} duration={0.68} delay={0.08}>
+            <ScrollReveal distance={18} duration={0.72} delay={0.08}>
               <p className="text-sm sm:text-base text-[#3B5270] dark:text-[#B8D1EE] leading-relaxed">
                 Navigate directly between academics, interview prep, mentorship, events, and student services without juggling disconnected tools.
               </p>
@@ -508,9 +495,9 @@ const Index = () => {
             {WORKSPACE_MODULES.map((mod, idx) => (
               <ScrollReveal
                 key={mod.id}
-                distance={16}
-                duration={0.68}
-                delay={(idx % 3) * 0.08}
+                distance={20}
+                duration={0.72}
+                delay={(idx % 3) * 0.09}
                 className="h-full"
               >
                 <Link
@@ -561,12 +548,12 @@ const Index = () => {
       <section className="py-16 md:py-20 bg-white/45 dark:bg-[#081734]/65 backdrop-blur-sm border-y border-[#BBD9F8]/70 dark:border-[#1B3A70]">
         <div className="container max-w-6xl mx-auto px-4">
           <div className="max-w-2xl mb-10 space-y-2.5">
-            <ScrollReveal masked distance={16} duration={0.68}>
+            <ScrollReveal distance={20} duration={0.72}>
               <SectionHeading as="h2" className="font-sans font-semibold tracking-[-0.025em] text-[#0A1628] dark:text-white">
                 How StudentHub works
               </SectionHeading>
             </ScrollReveal>
-            <ScrollReveal masked distance={14} duration={0.68} delay={0.08}>
+            <ScrollReveal distance={18} duration={0.72} delay={0.08}>
               <p className="text-sm sm:text-base text-[#3B5270] dark:text-[#B8D1EE] leading-relaxed">
                 Structured around daily academic momentum rather than cluttered dashboards.
               </p>
@@ -593,12 +580,12 @@ const Index = () => {
       <section className="py-16 md:py-20 bg-transparent">
         <div className="container max-w-2xl mx-auto px-4">
           <div className="text-center mb-8 space-y-2">
-            <ScrollReveal masked distance={16} duration={0.68}>
+            <ScrollReveal distance={20} duration={0.72}>
               <SectionHeading as="h2" className="font-sans font-semibold tracking-[-0.025em] text-[#0A1628] dark:text-white">
                 Frequently asked questions
               </SectionHeading>
             </ScrollReveal>
-            <ScrollReveal masked distance={14} duration={0.68} delay={0.08}>
+            <ScrollReveal distance={18} duration={0.72} delay={0.08}>
               <p className="text-sm sm:text-base text-[#3B5270] dark:text-[#B8D1EE]">
                 Key details about access, accounts, and workspace modules.
               </p>
@@ -606,8 +593,8 @@ const Index = () => {
           </div>
 
           <ScrollReveal
-            distance={16}
-            duration={0.7}
+            distance={20}
+            duration={0.72}
             delay={0.12}
             className="rounded-2xl bg-white/80 dark:bg-[#0B1E42]/80 backdrop-blur-md border border-[#C6E0FA] dark:border-[#1E3D75] px-6 py-2 shadow-xs"
           >
@@ -645,17 +632,17 @@ const Index = () => {
       <section className="py-16 md:py-20 bg-gradient-to-br from-[#0F2F6B] via-[#0B224B] to-[#08193D] text-white border-t border-[#214685]">
         <div className="container max-w-5xl mx-auto px-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-8">
           <div className="space-y-3 max-w-xl">
-            <ScrollReveal masked distance={16} duration={0.68}>
+            <ScrollReveal distance={20} duration={0.72}>
               <h2 className="font-sans font-semibold text-2xl sm:text-3xl tracking-[-0.025em] leading-tight text-white">
                 Ready to organize your academic and career workflow?
               </h2>
             </ScrollReveal>
-            <ScrollReveal masked distance={14} duration={0.68} delay={0.08}>
+            <ScrollReveal distance={18} duration={0.72} delay={0.08}>
               <p className="text-sm sm:text-base text-[#BFDBFE] leading-relaxed">
                 Create your account to access collaborative study rooms, interview prep tools, mentors, and campus events.
               </p>
             </ScrollReveal>
-            <ScrollReveal distance={12} duration={0.65} delay={0.14}>
+            <ScrollReveal distance={16} duration={0.72} delay={0.14}>
               <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-[#93C5FD]">
                 <span className="inline-flex items-center gap-1.5">
                   <Lock className="h-3.5 w-3.5" aria-hidden="true" />
@@ -670,7 +657,7 @@ const Index = () => {
             </ScrollReveal>
           </div>
 
-          <ScrollReveal distance={16} duration={0.68} delay={0.16} className="shrink-0">
+          <ScrollReveal distance={20} duration={0.72} delay={0.16} className="shrink-0">
             <Button
               size="lg"
               asChild
@@ -687,7 +674,7 @@ const Index = () => {
 
       {/* Clean Honest Footer — Integrated Sky / Navy Surface */}
       <footer className="border-t border-[#BBD9F8]/70 dark:border-[#1B3A70] bg-[#EAF4FF]/85 dark:bg-[#061126] py-14">
-        <ScrollReveal distance={16} duration={0.68} className="container max-w-6xl mx-auto px-4">
+        <ScrollReveal distance={20} duration={0.72} className="container max-w-6xl mx-auto px-4">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-10">
             <div className="col-span-2 md:col-span-1 space-y-3">
               <div className="flex items-center gap-2">

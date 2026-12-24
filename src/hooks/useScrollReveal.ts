@@ -22,8 +22,8 @@ export interface UseScrollRevealOptions {
   triggerOnMount?: boolean;
 }
 
-/** Fast-launch, soft-deceleration easing curve matching Linear-inspired motion */
-const LINEAR_EASE = "cubic-bezier(0.16, 1, 0.3, 1)";
+/** Silky Filmora-style ease-out deceleration curve */
+const SILKY_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
 
 function getHiddenTransform(
   direction: ScrollRevealDirection,
@@ -54,8 +54,8 @@ function getHiddenTransform(
 export function useScrollReveal<T extends HTMLElement = HTMLDivElement>({
   delay = 0,
   direction = "up",
-  distance = 16,
-  duration = 0.68,
+  distance = 20,
+  duration = 0.72,
   masked = false,
   triggerOnMount = false,
 }: UseScrollRevealOptions = {}) {
@@ -160,11 +160,11 @@ export function useScrollReveal<T extends HTMLElement = HTMLDivElement>({
           ...(masked
             ? {
                 clipPath: "inset(0 -4px -12% -4px)",
-                transition: `opacity ${duration}s ${LINEAR_EASE} ${delay}s, transform ${duration}s ${LINEAR_EASE} ${delay}s, clip-path ${duration}s ${LINEAR_EASE} ${delay}s`,
+                transition: `opacity ${duration}s ${SILKY_EASE} ${delay}s, transform ${duration}s ${SILKY_EASE} ${delay}s, clip-path ${duration}s ${SILKY_EASE} ${delay}s`,
                 willChange: "opacity, transform, clip-path",
               }
             : {
-                transition: `opacity ${duration}s ${LINEAR_EASE} ${delay}s, transform ${duration}s ${LINEAR_EASE} ${delay}s`,
+                transition: `opacity ${duration}s ${SILKY_EASE} ${delay}s, transform ${duration}s ${SILKY_EASE} ${delay}s`,
                 willChange: "opacity, transform",
               }),
         };
