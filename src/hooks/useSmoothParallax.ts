@@ -17,7 +17,7 @@ export interface SmoothParallaxOptions {
   scaleTo?: number;
   /** Scroll distance in px over which mode="scroll" reaches full travel (defaults to 700) */
   rangePx?: number;
-  /** Exponential damping stiffness — lower = heavier fluid inertia, higher = tighter response (default 4.6) */
+  /** Exponential damping stiffness — higher = tighter real-time tracking, lower = heavier coast (default 8.4) */
   stiffness?: number;
   /** Optional starting opacity (default 1) */
   opacityFrom?: number;
@@ -64,7 +64,7 @@ const DEFAULT_OPTIONS: Required<SmoothParallaxOptions> = {
   scaleFrom: 1,
   scaleTo: 1,
   rangePx: 700,
-  stiffness: 4.6,
+  stiffness: 8.4,
   opacityFrom: 1,
   opacityTo: 1,
   rotateFrom: 0,
