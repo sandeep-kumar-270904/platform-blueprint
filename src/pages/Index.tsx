@@ -165,8 +165,8 @@ const HowItWorksCard = ({
       onMouseLeave={() => setIsActive(false)}
       onFocus={() => setIsActive(true)}
       onBlur={() => setIsActive(false)}
-      style={{ flex: isActive ? 2.2 : 1 }}
-      className="flex min-h-[360px] md:min-h-[410px]"
+      style={{ flex: isActive ? 1.35 : 1 }}
+      className="flex min-h-[320px] md:min-h-[350px]"
     >
       <div
         ref={revealRef}
@@ -198,7 +198,7 @@ const HowItWorksCard = ({
         </div>
 
         {/* Scroll-revealed step visual (/image1.png, /image2.png, /image3.png) with ultra-smooth inside-frame parallax */}
-        <div className="relative z-20 mx-4 mb-4 overflow-hidden rounded-xl border border-[#DCEBFC] dark:border-[#1E3D75] bg-white aspect-[4/3]">
+        <div className="relative z-20 mx-4 mb-4 overflow-hidden rounded-xl border border-[#DCEBFC] dark:border-[#1E3D75] bg-white h-[195px] sm:h-[215px] md:h-[225px]">
           <ParallaxLayer
             mode="viewport"
             travelY={-10}
