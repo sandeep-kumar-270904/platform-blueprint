@@ -22,8 +22,8 @@ export interface UseScrollRevealOptions {
   triggerOnMount?: boolean;
 }
 
-/** Silky Filmora-style ease-out deceleration curve */
-const SILKY_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
+/** Velvety Linear/Filmora-style ease-out deceleration curve */
+const SILKY_EASE = "cubic-bezier(0.16, 1, 0.3, 1)";
 
 function getHiddenTransform(
   direction: ScrollRevealDirection,
@@ -31,16 +31,16 @@ function getHiddenTransform(
 ): string {
   switch (direction) {
     case "down":
-      return `translate3d(0, -${distance}px, 0)`;
+      return `translate3d(0, -${distance}px, 0) scale(0.98)`;
     case "left":
-      return `translate3d(${distance}px, 0, 0)`;
+      return `translate3d(${distance}px, 0, 0) scale(0.98)`;
     case "right":
-      return `translate3d(-${distance}px, 0, 0)`;
+      return `translate3d(-${distance}px, 0, 0) scale(0.98)`;
     case "scale":
-      return "scale(0.97)";
+      return "scale(0.96)";
     case "up":
     default:
-      return `translate3d(0, ${distance}px, 0)`;
+      return `translate3d(0, ${distance}px, 0) scale(0.98)`;
   }
 }
 
@@ -54,8 +54,8 @@ function getHiddenTransform(
 export function useScrollReveal<T extends HTMLElement = HTMLDivElement>({
   delay = 0,
   direction = "up",
-  distance = 20,
-  duration = 0.72,
+  distance = 36,
+  duration = 0.85,
   masked = false,
   triggerOnMount = false,
 }: UseScrollRevealOptions = {}) {
@@ -107,7 +107,7 @@ export function useScrollReveal<T extends HTMLElement = HTMLDivElement>({
     }
 
     const rect = el.getBoundingClientRect();
-    if (rect.top < window.innerHeight * 0.94) {
+    if (rect.top < window.innerHeight * 0.9) {
       setPhase("visible");
       return;
     }
@@ -125,8 +125,8 @@ export function useScrollReveal<T extends HTMLElement = HTMLDivElement>({
         }
       },
       {
-        threshold: 0.05,
-        rootMargin: "0px 0px -24px 0px",
+        threshold: 0.08,
+        rootMargin: "0px 0px -72px 0px",
       }
     );
 

@@ -17,8 +17,12 @@ export interface SmoothParallaxOptions {
   scaleTo?: number;
   /** Scroll distance in px over which mode="scroll" reaches full travel (defaults to 700) */
   rangePx?: number;
-  /** Exponential damping stiffness — lower = heavier fluid inertia, higher = tighter response (default 7.5) */
+  /** Exponential damping stiffness — lower = heavier fluid inertia, higher = tighter response (default 5.4) */
   stiffness?: number;
+  /** Optional starting opacity (default 1) */
+  opacityFrom?: number;
+  /** Optional ending opacity (default 1) */
+  opacityTo?: number;
   /** Minimum viewport width in px required for parallax to activate (e.g. 768 for desktop column stagger) */
   minWidth?: number;
   /** Disable parallax programmatically */
@@ -32,9 +36,11 @@ interface ParallaxRegistration {
   currentX: number;
   currentY: number;
   currentScale: number;
+  currentOpacity: number;
   targetX: number;
   targetY: number;
   targetScale: number;
+  targetOpacity: number;
   initialized: boolean;
 }
 
@@ -46,7 +52,9 @@ const DEFAULT_OPTIONS: Required<SmoothParallaxOptions> = {
   scaleFrom: 1,
   scaleTo: 1,
   rangePx: 700,
-  stiffness: 7.5,
+  stiffness: 5.4,
+  opacityFrom: 1,
+  opacityTo: 1,
   minWidth: 0,
   disabled: false,
 };
@@ -124,7 +132,9 @@ class SmoothParallaxManager {
       entry.currentX = 0;
       entry.currentY = 0;
       entry.currentScale = 1;
+      entry.currentOpacity = 1;
       entry.targetEl.style.transform = "";
+      entry.targetEl.style.opacity = "";
       entry.targetEl.style.willChange = "";
     }
   }
@@ -169,6 +179,7 @@ class SmoothParallaxManager {
         entry.targetX = 0;
         entry.targetY = 0;
         entry.targetScale = 1;
+        entry.targetOpacity = 1;
         continue;
       }
 
@@ -177,6 +188,7 @@ class SmoothParallaxManager {
         entry.targetX = options.travelX * progress;
         entry.targetY = options.travelY * progress;
         entry.targetScale = lerp(options.scaleFrom, options.scaleTo, progress);
+        entry.targetOpacity = lerp(options.opacityFrom, options.opacityTo, progress);
       } else {
         const rect = measureEl.getBoundingClientRect();
         const halfSpan = vh * 0.5 + rect.height * 0.5;
@@ -188,6 +200,7 @@ class SmoothParallaxManager {
         entry.targetX = normalized * options.travelX;
         entry.targetY = normalized * options.travelY;
         entry.targetScale = lerp(options.scaleFrom, options.scaleTo, unitProgress);
+        entry.targetOpacity = lerp(options.opacityFrom, options.opacityTo, unitProgress);
       }
     }
 
@@ -201,21 +214,25 @@ class SmoothParallaxManager {
         entry.currentX = entry.targetX;
         entry.currentY = entry.targetY;
         entry.currentScale = entry.targetScale;
+        entry.currentOpacity = entry.targetOpacity;
         entry.initialized = true;
       } else {
         entry.currentX = lerp(entry.currentX, entry.targetX, alpha);
         entry.currentY = lerp(entry.currentY, entry.targetY, alpha);
         entry.currentScale = lerp(entry.currentScale, entry.targetScale, alpha);
+        entry.currentOpacity = lerp(entry.currentOpacity, entry.targetOpacity, alpha);
       }
 
       const dx = Math.abs(entry.targetX - entry.currentX);
       const dy = Math.abs(entry.targetY - entry.currentY);
       const ds = Math.abs(entry.targetScale - entry.currentScale);
+      const dop = Math.abs(entry.targetOpacity - entry.currentOpacity);
 
-      if (dx < 0.04 && dy < 0.04 && ds < 0.0002) {
+      if (dx < 0.04 && dy < 0.04 && ds < 0.0002 && dop < 0.002) {
         entry.currentX = entry.targetX;
         entry.currentY = entry.targetY;
         entry.currentScale = entry.targetScale;
+        entry.currentOpacity = entry.targetOpacity;
       } else {
         needsAnotherFrame = true;
       }
@@ -223,6 +240,7 @@ class SmoothParallaxManager {
       const { options, targetEl } = entry;
       if (options.disabled || vw < options.minWidth) {
         targetEl.style.transform = "";
+        targetEl.style.opacity = "";
         targetEl.style.willChange = "";
         continue;
       }
@@ -230,12 +248,18 @@ class SmoothParallaxManager {
       const x = Math.round(entry.currentX * 100) / 100;
       const y = Math.round(entry.currentY * 100) / 100;
       const scale = Math.round(entry.currentScale * 10000) / 10000;
+      const hasOpacityFade = options.opacityFrom !== 1 || options.opacityTo !== 1;
 
-      targetEl.style.willChange = "transform";
+      targetEl.style.willChange = hasOpacityFade ? "transform, opacity" : "transform";
       targetEl.style.transform =
         scale === 1
           ? `translate3d(${x}px, ${y}px, 0)`
           : `translate3d(${x}px, ${y}px, 0) scale(${scale})`;
+      if (hasOpacityFade) {
+        targetEl.style.opacity = String(Math.round(entry.currentOpacity * 1000) / 1000);
+      } else if (targetEl.style.opacity) {
+        targetEl.style.opacity = "";
+      }
     }
 
     if (needsAnotherFrame) {
@@ -268,6 +292,8 @@ export function useSmoothParallax<
   const scaleTo = options.scaleTo ?? baseScale;
   const rangePx = options.rangePx ?? DEFAULT_OPTIONS.rangePx;
   const stiffness = options.stiffness ?? DEFAULT_OPTIONS.stiffness;
+  const opacityFrom = options.opacityFrom ?? DEFAULT_OPTIONS.opacityFrom;
+  const opacityTo = options.opacityTo ?? DEFAULT_OPTIONS.opacityTo;
   const minWidth = options.minWidth ?? DEFAULT_OPTIONS.minWidth;
   const disabled = options.disabled ?? DEFAULT_OPTIONS.disabled;
 
@@ -287,6 +313,8 @@ export function useSmoothParallax<
       scaleTo,
       rangePx,
       stiffness,
+      opacityFrom,
+      opacityTo,
       minWidth,
       disabled,
     };
@@ -299,9 +327,11 @@ export function useSmoothParallax<
         currentX: 0,
         currentY: 0,
         currentScale: resolved.baseScale,
+        currentOpacity: resolved.opacityFrom,
         targetX: 0,
         targetY: 0,
         targetScale: resolved.baseScale,
+        targetOpacity: resolved.opacityFrom,
         initialized: false,
       };
       regRef.current = registration;
@@ -319,6 +349,8 @@ export function useSmoothParallax<
     scaleTo,
     rangePx,
     stiffness,
+    opacityFrom,
+    opacityTo,
     minWidth,
     disabled,
   ]);
