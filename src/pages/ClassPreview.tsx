@@ -75,8 +75,8 @@ export function ClassPreview() {
         <Card className="shadow-lg">
           <CardHeader className="pb-4">
             <div className="flex justify-between items-start gap-4 mb-2">
-              <Badge variant={classroom.is_paid ? "secondary" : "default"}>
-                {classroom.is_paid ? `$${classroom.price} USD` : "Free"}
+              <Badge variant="default">
+                Free Session
               </Badge>
               {classroom.series_total > 1 && (
                 <Badge variant="outline">Session {classroom.series_index} of {classroom.series_total}</Badge>

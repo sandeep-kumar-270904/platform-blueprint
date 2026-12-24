@@ -10,19 +10,21 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/hooks/use-toast";
-import { Loader2, Plus, Calendar as CalendarIcon, Users, Settings, Trash2, Edit2, Video, Star, Eye, BarChart3 } from "lucide-react";
+import { Loader2, Plus, Calendar as CalendarIcon, Users, Trash2, Edit2, Video, Star, Clock } from "lucide-react";
 import { useVirtualClassroom } from "@/hooks/useVirtualClassroom";
+
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+const getStoredToken = () => (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function' ? localStorage.getItem('token') : null);
 
 export default function HostDashboard() {
   const { user } = useAuth();
-  const { editClassroom, cancelClassroom, addRecording } = useVirtualClassroom();
+  const { create, editClassroom, cancelClassroom, addRecording } = useVirtualClassroom();
   const [loading, setLoading] = useState(true);
   const [sessions, setSessions] = useState<any[]>([]);
   const [templates, setTemplates] = useState<any[]>([]);
   const [analytics, setAnalytics] = useState<any>(null);
-  const [payouts, setPayouts] = useState<any>(null);
   const [openTemplate, setOpenTemplate] = useState(false);
-  const [form, setForm] = useState<any>({ title: "", duration_minutes: 60, max_participants: 50, visibility: "public", type: "interactive", is_paid: false, price: 0, external_video_url: "" });
+  const [form, setForm] = useState<any>({ title: "", duration_minutes: 60, max_participants: 50, visibility: "public", type: "interactive", external_video_url: "" });
   
   // Bulk schedule state
   const [scheduleModalOpen, setScheduleModalOpen] = useState<string | null>(null);
@@ -49,7 +51,8 @@ export default function HostDashboard() {
   const handleReplyFeedback = async (participantId: string) => {
     try {
       const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-      const token = localStorage.getItem('token');
+const getStoredToken = () => (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function' ? localStorage.getItem('token') : null);
+      const token = getStoredToken();
       const res = await fetch(`${API_URL}/api/classrooms/${feedbackDialog._id}/feedback/${participantId}/respond`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
@@ -74,7 +77,8 @@ export default function HostDashboard() {
     }
     try {
       const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-      const token = localStorage.getItem('token');
+const getStoredToken = () => (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function' ? localStorage.getItem('token') : null);
+      const token = getStoredToken();
       const res = await fetch(`${API_URL}/api/classrooms/verify-host`, {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -94,19 +98,23 @@ export default function HostDashboard() {
 
   const fetchHostData = async () => {
     try {
-      const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-      const token = localStorage.getItem('token');
-      const [sessRes, tempRes, analyticsRes, payoutRes] = await Promise.all([
-        fetch(`${API_URL}/api/classrooms/host`, { headers: { 'Authorization': `Bearer ${token}` } }),
-        fetch(`${API_URL}/api/classrooms/templates`, { headers: { 'Authorization': `Bearer ${token}` } }),
-        fetch(`${API_URL}/api/classrooms/host/analytics`, { headers: { 'Authorization': `Bearer ${token}` } }),
-        fetch(`${API_URL}/api/classrooms/host/payouts`, { headers: { 'Authorization': `Bearer ${token}` } })
+      const token = getStoredToken();
+      const authHeaders: Record<string, string> = token ? { 'Authorization': `Bearer ${token}` } : {};
+      const [sessRes, tempRes, analyticsRes] = await Promise.all([
+        fetch(`${API_URL}/api/classrooms/host`, { headers: authHeaders, credentials: 'include' }),
+        fetch(`${API_URL}/api/classrooms/templates`, { headers: authHeaders, credentials: 'include' }),
+        fetch(`${API_URL}/api/classrooms/host/analytics`, { headers: authHeaders, credentials: 'include' })
       ]);
-      
-      if (sessRes.ok) setSessions(await sessRes.json());
-      if (tempRes.ok) setTemplates(await tempRes.json());
+
+      if (sessRes.ok) {
+        const rawSessions = await sessRes.json();
+        setSessions(Array.isArray(rawSessions) ? rawSessions.map((s: any) => ({ ...s, id: s._id || s.id })) : []);
+      }
+      if (tempRes.ok) {
+        const rawTemplates = await tempRes.json();
+        setTemplates(Array.isArray(rawTemplates) ? rawTemplates.map((t: any) => ({ ...t, id: t._id || t.id })) : []);
+      }
       if (analyticsRes.ok) setAnalytics(await analyticsRes.json());
-      if (payoutRes.ok) setPayouts(await payoutRes.json());
     } catch (err) {
       console.error(err);
     }
@@ -114,48 +122,49 @@ export default function HostDashboard() {
   };
 
   useEffect(() => {
-    if (!user) return;
-    if (!user) return;
+    if (!user?.id) return;
     fetchHostData();
-  }, [user]);
+  }, [user?.id]);
 
-    const saveAsTemplate = async (classroomId: string) => {
+  const saveAsTemplate = async (classroomId: string) => {
     try {
-      const token = localStorage.getItem('token');
+      const token = getStoredToken();
       const res = await fetch(`${API_URL}/api/classrooms/${classroomId}/save-template`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` }
+        headers: token ? { 'Authorization': `Bearer ${token}` } : {},
+        credentials: 'include'
       });
       if (!res.ok) throw new Error('Failed to save template');
       toast({ title: "Template saved successfully" });
-      fetchData();
-    } catch (err) {
+      fetchHostData();
+    } catch {
       toast({ title: "Error", description: "Failed to save template", variant: "destructive" });
     }
   };
 
-  
   const handleGroupEnroll = async () => {
-    if (!groupName || !groupEmails) return;
+    if (!groupName || !groupEmails || !groupEnrollDialog) return;
     setActionLoading(true);
     try {
-      const token = localStorage.getItem('token');
-      const emails = groupEmails.split(',').map(e => e.trim()).filter(e => e);
-      const res = await fetch(`${API_URL}/api/classrooms/${groupEnrollDialog._id}/group-enroll`, {
+      const token = getStoredToken();
+      const emails = groupEmails.split(',').map(e => e.trim()).filter(Boolean);
+      const res = await fetch(`${API_URL}/api/classrooms/${groupEnrollDialog._id || groupEnrollDialog.id}/group-enroll`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+        headers: { ...(token ? { 'Authorization': `Bearer ${token}` } : {}), 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ group_name: groupName, emails })
       });
+      const data = await res.json();
       if (res.ok) {
-        toast({ title: "Success", description: `Enrolled ${emails.length} members for ${groupName}` });
+        toast({ title: "Success", description: `Enrolled ${data.enrolledCount || 0} members for ${groupName}` });
         setGroupEnrollDialog(null);
         setGroupName("");
         setGroupEmails("");
-        loadClasses();
+        fetchHostData();
       } else {
-        toast({ title: "Error", description: "Failed to enroll group", variant: "destructive" });
+        toast({ title: "Error", description: data.message || "Failed to enroll group", variant: "destructive" });
       }
-    } catch (err) {
+    } catch {
       toast({ title: "Error", description: "Server error", variant: "destructive" });
     } finally {
       setActionLoading(false);
@@ -163,13 +172,14 @@ export default function HostDashboard() {
   };
 
   const handleBulkMessage = async () => {
-    if (!bulkMessage) return;
+    if (!bulkMessage || !bulkMessageDialog) return;
     setActionLoading(true);
     try {
-      const token = localStorage.getItem('token');
-      const res = await fetch(`${API_URL}/api/classrooms/${bulkMessageDialog._id}/bulk-message`, {
+      const token = getStoredToken();
+      const res = await fetch(`${API_URL}/api/classrooms/${bulkMessageDialog._id || bulkMessageDialog.id}/bulk-message`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+        headers: { ...(token ? { 'Authorization': `Bearer ${token}` } : {}), 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ message: bulkMessage })
       });
       if (res.ok) {
@@ -179,25 +189,42 @@ export default function HostDashboard() {
       } else {
         toast({ title: "Error", description: "Failed to send message", variant: "destructive" });
       }
-    } catch (err) {
+    } catch {
       toast({ title: "Error", description: "Server error", variant: "destructive" });
     } finally {
       setActionLoading(false);
     }
   };
 
-  const downloadRoster = (c: any) => {
-    const token = localStorage.getItem('token');
-    window.open(`${API_URL}/api/classrooms/${c._id}/export-roster?token=${token}`, '_blank');
+  const downloadRoster = async (c: any) => {
+    try {
+      const token = getStoredToken();
+      const res = await fetch(`${API_URL}/api/classrooms/${c._id || c.id}/export-roster`, {
+        headers: token ? { 'Authorization': `Bearer ${token}` } : {},
+        credentials: 'include'
+      });
+      if (!res.ok) throw new Error('Export failed');
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${String(c.title || 'classroom').replace(/[^a-zA-Z0-9_-]+/g, '_')}_roster.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      toast({ title: "Export failed", variant: "destructive" });
+    }
   };
 
   const handleCreate = async () => {
     try {
-      const token = localStorage.getItem('token');
-      // Check conflict first
+      const token = getStoredToken();
       const confRes = await fetch(`${API_URL}/api/classrooms/check-conflict`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+        headers: { ...(token ? { 'Authorization': `Bearer ${token}` } : {}), 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ scheduled_at: form.scheduled_at, duration_minutes: form.duration_minutes, role: 'host' })
       });
       if (confRes.ok) {
@@ -206,26 +233,27 @@ export default function HostDashboard() {
           setConflictWarning(`You are already hosting "${confData.conflicting_class}" at this time. Are you sure you want to schedule this?`);
           setPendingClassAction(() => async () => {
             await handleAction(() => create(form));
-            setCreateDialog(false);
           });
           return;
         }
       }
-      
+
       await handleAction(() => create(form));
-      setCreateDialog(false);
-    } catch (err) {}
+    } catch {}
   };
-  const handleAction = async (action: () => Promise<void>) => {
+
+  const handleAction = async (action: () => Promise<unknown>) => {
     await action();
     fetchHostData();
   };
 
   const handleFetchFeedback = async (id: string) => {
     try {
-      const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-      const token = localStorage.getItem('token');
-      const res = await fetch(`${API_URL}/api/classrooms/${id}/feedback`, { headers: { 'Authorization': `Bearer ${token}` } });
+      const token = getStoredToken();
+      const res = await fetch(`${API_URL}/api/classrooms/${id}/feedback`, {
+        headers: token ? { 'Authorization': `Bearer ${token}` } : {},
+        credentials: 'include'
+      });
       if (res.ok) setFeedbacks(await res.json());
     } catch (err) {
       console.error(err);
@@ -233,31 +261,31 @@ export default function HostDashboard() {
   };
 
   const handleCreateTemplate = async () => {
-    if (!user) return toast.error("You must be logged in");
-    if (!form.title) return toast.error("Cohort title is required");
-    
+    if (!user) return toast({ title: "Sign in required", description: "You must be logged in", variant: "destructive" });
+    if (!form.title) return toast({ title: "Title required", description: "Template title is required", variant: "destructive" });
+
     try {
-      const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-      const token = localStorage.getItem('token');
+      const token = getStoredToken();
       const res = await fetch(`${API_URL}/api/classrooms/templates`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
         },
+        credentials: 'include',
         body: JSON.stringify(form)
       });
-      
+
       if (!res.ok) {
         const error = await res.json();
         throw new Error(error.message || 'Failed to create template');
       }
-      
+
       const data = await res.json();
       toast({ title: "Template saved!" });
-      setTemplates([data, ...templates]);
+      setTemplates([{ ...data, id: data._id || data.id }, ...templates]);
       setOpenTemplate(false);
-      setForm({ title: "", duration_minutes: 60, max_participants: 50, visibility: "public", type: "interactive", is_paid: false, price: 0, external_video_url: "" });
+      setForm({ title: "", duration_minutes: 60, max_participants: 50, visibility: "public", type: "interactive", external_video_url: "" });
     } catch (error: any) {
       toast({ title: "Failed to create template", description: error.message, variant: "destructive" });
     }
@@ -265,13 +293,12 @@ export default function HostDashboard() {
 
   const handleBulkSchedule = async (templateId: string) => {
     if (!user) return;
-    const template = templates.find(t => t.id === templateId);
+    const template = templates.find(t => (t.id || t._id) === templateId);
     if (!template) return;
 
-    // Generate N instances
     const newSessions = [];
     const currentDate = new Date(bulkConfig.startDate);
-    
+
     for (let i = 0; i < bulkConfig.instances; i++) {
       newSessions.push({
         title: `${template.title} (Session ${i + 1})`,
@@ -281,17 +308,15 @@ export default function HostDashboard() {
         max_participants: template.max_participants,
         visibility: template.visibility,
         type: template.type,
-        is_paid: template.is_paid,
-        price: template.price,
         scheduled_at: currentDate.toISOString()
       });
-      // advance interval
       currentDate.setDate(currentDate.getDate() + bulkConfig.intervalDays);
     }
 
     try {
       const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-      const token = localStorage.getItem('token');
+const getStoredToken = () => (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function' ? localStorage.getItem('token') : null);
+      const token = getStoredToken();
       const res = await fetch(`${API_URL}/api/classrooms/bulk`, {
         method: 'POST',
         headers: {
@@ -385,7 +410,6 @@ export default function HostDashboard() {
             <TabsTrigger value="upcoming">All Sessions</TabsTrigger>
             <TabsTrigger value="templates">Templates & Bulk</TabsTrigger>
             <TabsTrigger value="analytics">Analytics</TabsTrigger>
-            <TabsTrigger value="payouts">Payouts</TabsTrigger>
           </TabsList>
 
           <TabsContent value="upcoming">
@@ -499,53 +523,6 @@ export default function HostDashboard() {
               {templates.length === 0 && <p className="text-muted-foreground">No templates saved.</p>}
             </div>
           </TabsContent>
-                    <TabsContent value="payouts">
-            <Card>
-              <CardHeader>
-                <CardTitle>Instructor Payouts</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="grid md:grid-cols-3 gap-4 mb-6">
-                  <div className="bg-primary/10 p-4 rounded-lg border border-primary/20">
-                    <p className="text-sm font-semibold text-primary mb-1">Total Earnings</p>
-                    <p className="text-3xl font-bold">${payouts?.totalEarnings || 0}</p>
-                  </div>
-                  <div className="bg-orange-100 dark:bg-orange-900/20 p-4 rounded-lg border border-orange-200 dark:border-orange-900">
-                    <p className="text-sm font-semibold text-orange-700 dark:text-orange-400 mb-1">Pending Payouts</p>
-                    <p className="text-3xl font-bold">${payouts?.pendingPayouts || 0}</p>
-                  </div>
-                </div>
-                
-                <h4 className="font-semibold mb-3">Earnings History</h4>
-                {payouts?.history && payouts.history.length > 0 ? (
-                  <div className="border rounded-md overflow-hidden">
-                    <table className="w-full text-sm text-left">
-                      <thead className="bg-muted">
-                        <tr>
-                          <th className="p-3">Class</th>
-                          <th className="p-3">Date</th>
-                          <th className="p-3">Participants</th>
-                          <th className="p-3 text-right">Net Earnings</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {payouts.history.map((h: any, i: number) => (
-                          <tr key={i} className="border-t">
-                            <td className="p-3 font-medium">{h.title}</td>
-                            <td className="p-3 text-muted-foreground">{new Date(h.date).toLocaleDateString()}</td>
-                            <td className="p-3">{h.participants}</td>
-                            <td className="p-3 text-right text-green-600 font-bold">${h.earnings}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : (
-                  <p className="text-muted-foreground text-sm">No paid classes completed yet.</p>
-                )}
-              </CardContent>
-            </Card>
-          </TabsContent>
 
           <TabsContent value="analytics">
             {analytics ? (
@@ -564,8 +541,8 @@ export default function HostDashboard() {
                     <CardContent><div className="text-3xl font-bold flex items-center"><Star className="h-6 w-6 text-amber-500 fill-amber-500 mr-2" aria-hidden="true"/> {analytics.avgRating}</div></CardContent>
                   </Card>
                   <Card>
-                    <CardHeader className="pb-2"><CardTitle className="text-sm text-muted-foreground">Earnings</CardTitle></CardHeader>
-                    <CardContent><div className="text-3xl font-bold">${analytics.totalEarnings}</div></CardContent>
+                    <CardHeader className="pb-2"><CardTitle className="text-sm text-muted-foreground">Avg Duration</CardTitle></CardHeader>
+                    <CardContent><div className="text-3xl font-bold flex items-center"><Clock className="h-6 w-6 text-primary mr-2" aria-hidden="true"/> {analytics.avgDuration || 0}m</div></CardContent>
                   </Card>
                 </div>
                 

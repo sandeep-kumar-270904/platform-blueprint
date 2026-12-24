@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Send, Trash2, Lock, Shield, Info } from "lucide-react";
+import { Send, Trash2, Lock, Shield, MessageSquare } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 
 interface ChatMessage {

@@ -13,13 +13,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
 
-export const MeetingSidebar = ({ classroomId, isHost, isWebinar, jitsiApi }: { classroomId: string, isHost: boolean, isWebinar: boolean, jitsiApi?: any, onDuplicate?: () => void }) => {
+export const MeetingSidebar = ({ classroomId, isHost, isWebinar, jitsiApi, socket, onDuplicate }: { classroomId: string, isHost: boolean, isWebinar: boolean, jitsiApi?: any, socket?: any, onDuplicate?: () => void }) => {
   const { user } = useAuth();
 
   const [elapsed, setElapsed] = useState("");
   React.useEffect(() => {
     const timer = setInterval(() => {
-      // Just a mock running timer for the current session duration
       const d = new Date();
       setElapsed(`${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`);
     }, 1000);
@@ -30,41 +29,47 @@ export const MeetingSidebar = ({ classroomId, isHost, isWebinar, jitsiApi }: { c
   const [reportReason, setReportReason] = useState("");
   const [isReporting, setIsReporting] = useState(false);
   const [chatMode, setChatMode] = useState('everyone');
-  const [socket, setSocket] = useState<any>(null);
 
-  
   React.useEffect(() => {
-    import('socket.io-client').then((module) => {
-      const io = module.io;
-      const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-      const newSocket = io(API_URL, {
-        auth: { token: localStorage.getItem('token') },
-        withCredentials: true
-      });
-      setSocket(newSocket);
-      newSocket.emit('join_classroom', { classroomId, userId: user?.id });
+    if (!socket) return;
 
-      newSocket.on('already_connected', () => {
-        if (onDuplicate) onDuplicate();
-      });
+    const handleAlreadyConnected = () => {
+      if (onDuplicate) onDuplicate();
+    };
+    const handleChatPermissionsChanged = (mode: string) => {
+      setChatMode(mode);
+    };
+    const handleSessionEnded = () => {
+      if (!isHost) {
+        window.location.href = `/classroom/${classroomId}/recap`;
+      }
+    };
 
-      newSocket.on('chat_permissions_changed', (mode: string) => {
-        setChatMode(mode);
-      });
-      
-      newSocket.on('session_ended', () => {
-        // Force redirect to recap if the host ends it
-        if (!isHost) {
-          window.location.href = `/classroom/${classroomId}/recap`;
-        }
-      });
+    socket.on('already_connected', handleAlreadyConnected);
+    socket.on('chat_permissions_changed', handleChatPermissionsChanged);
+    socket.on('session_ended', handleSessionEnded);
 
-      return () => {
-        newSocket.emit('leave_classroom', classroomId);
-        newSocket.disconnect();
-      };
-    });
-  }, [classroomId, isHost]);
+    return () => {
+      socket.off('already_connected', handleAlreadyConnected);
+      socket.off('chat_permissions_changed', handleChatPermissionsChanged);
+      socket.off('session_ended', handleSessionEnded);
+    };
+  }, [socket, classroomId, isHost, onDuplicate]);
+
+  const handleChatModeChange = (mode: string) => {
+    setChatMode(mode);
+    if (socket && isHost) {
+      socket.emit('update_chat_mode', { classroomId, mode });
+    }
+  };
+
+  const handleEndSession = () => {
+    if (!isHost) return;
+    if (socket) {
+      socket.emit('end_classroom_session', { classroomId });
+    }
+    window.location.href = `/classroom/${classroomId}/recap`;
+  };
 
   const handleReport = async () => {
     if (!reportReason.trim() || !user) return;
@@ -156,7 +161,13 @@ export const MeetingSidebar = ({ classroomId, isHost, isWebinar, jitsiApi }: { c
           )}
           {isHost && (
             <TabsContent value="settings" className="mt-0 h-full">
-              <SettingsTab classroomId={classroomId} jitsiApi={jitsiApi} />
+              <SettingsTab
+                classroomId={classroomId}
+                jitsiApi={jitsiApi}
+                chatMode={chatMode}
+                handleChatModeChange={handleChatModeChange}
+                handleEndSession={handleEndSession}
+              />
             </TabsContent>
           )}
         </div>

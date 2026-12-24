@@ -5,7 +5,7 @@ import { Header } from "@/components/layout/Header";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { Loader2, ArrowLeft, BarChart2, Star, Sparkles, Brain, Clock, Users, CheckCircle2 } from "lucide-react";
+import { Loader2, ArrowLeft, BarChart2, Star, Sparkles, Brain, Clock, Users, CheckCircle2, FileText, PlayCircle, Headphones } from "lucide-react";
 import { toast } from "sonner";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
@@ -101,6 +101,39 @@ const ClassroomRecap = () => {
     }, 2500);
   };
 
+  const handleTranslate = async (lang: string) => {
+    setTranscriptLang(lang);
+    if (lang === 'en' || !id) return;
+    if (classroom?.translated_transcripts?.[lang]) return;
+    setTranslating(true);
+    try {
+      const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+      const token = localStorage.getItem('token');
+      const res = await fetch(`${API_URL}/api/classrooms/${id}/translate-transcript`, {
+        method: 'POST',
+        headers: {
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+          'Content-Type': 'application/json'
+        },
+        credentials: 'include',
+        body: JSON.stringify({ lang })
+      });
+      if (!res.ok) throw new Error('Translation failed');
+      const data = await res.json();
+      setClassroom((prev: any) => prev ? ({
+        ...prev,
+        translated_transcripts: {
+          ...(prev.translated_transcripts || {}),
+          [lang]: data.transcript
+        }
+      }) : prev);
+    } catch {
+      toast.error("Failed to translate transcript");
+    } finally {
+      setTranslating(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex h-screen items-center justify-center">
@@ -109,14 +142,28 @@ const ClassroomRecap = () => {
     );
   }
 
-  const isHost = classroom?.host_id === user?.id;
+  if (!classroom) {
+    return (
+      <div className="min-h-screen bg-background pb-20">
+        <Header />
+        <div className="container mx-auto px-4 pt-28 text-center">
+          <h1 className="text-2xl font-bold mb-2">Recap Unavailable</h1>
+          <p className="text-muted-foreground mb-6">This classroom recap could not be found or requires enrollment access.</p>
+          <Link to="/classrooms"><Button>Back to Classrooms</Button></Link>
+        </div>
+      </div>
+    );
+  }
+
+  const hostId = typeof classroom?.host_id === 'string' ? classroom.host_id : classroom?.host_id?._id;
+  const isHost = Boolean(hostId && user?.id && hostId === user.id);
 
   return (
     <div className="min-h-screen bg-background pb-20">
       <Header />
       <div className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 pt-24 pb-8">
         <div className="mb-8">
-          <Link to="/virtual-classroom" className="text-muted-foreground hover:text-foreground inline-flex items-center gap-2 mb-4">
+          <Link to="/classrooms" className="text-muted-foreground hover:text-foreground inline-flex items-center gap-2 mb-4">
             <ArrowLeft className="h-4 w-4" /> Back to Classrooms
           </Link>
           <div className="flex justify-between items-start">
@@ -244,10 +291,10 @@ const ClassroomRecap = () => {
                 <CardContent className="space-y-4">
                   {classroom.recording_url && (
                     <div className="flex flex-col sm:flex-row gap-2">
-                      <Button variant="outline" className="flex-1" onClick={() => window.open(classroom.recording_url, '_blank')}>
+                      <Button variant="outline" className="flex-1" onClick={() => { if (/^https?:\/\//i.test(classroom.recording_url)) window.open(classroom.recording_url, '_blank', 'noopener,noreferrer'); }}>
                         <PlayCircle className="h-4 w-4 mr-2" /> Watch High Quality
                       </Button>
-                      <Button variant="secondary" className="flex-1" onClick={() => window.open(classroom.recording_url + "?audio=true", '_blank')}>
+                      <Button variant="secondary" className="flex-1" onClick={() => { if (/^https?:\/\//i.test(classroom.recording_url)) window.open(classroom.recording_url + "?audio=true", '_blank', 'noopener,noreferrer'); }}>
                         <Headphones className="h-4 w-4 mr-2" /> Audio Only (Low Bandwidth)
                       </Button>
                     </div>
@@ -260,8 +307,8 @@ const ClassroomRecap = () => {
                           <div key={i} className="flex justify-between items-center p-2 bg-muted/50 rounded text-sm">
                             <span>{m.title}</span>
                             <div className="space-x-2">
-                              <Button variant="ghost" size="sm" onClick={() => window.open(m.url, '_blank')}>View</Button>
-                              <Button variant="ghost" size="sm" className="text-xs" onClick={() => window.open(m.url + "?compress=true", '_blank')}>Low Res</Button>
+                              <Button variant="ghost" size="sm" onClick={() => { if (/^https?:\/\//i.test(m.url)) window.open(m.url, '_blank', 'noopener,noreferrer'); }}>View</Button>
+                              <Button variant="ghost" size="sm" className="text-xs" onClick={() => { if (/^https?:\/\//i.test(m.url)) window.open(m.url + "?compress=true", '_blank', 'noopener,noreferrer'); }}>Low Res</Button>
                             </div>
                           </div>
                         ))}

@@ -1,11 +1,21 @@
-import { useCallback, useState, useEffect } from "react";
+import { useCallback, useState, useEffect, useRef } from "react";
 import { useAuth } from "./useAuth";
 import { toast } from "@/hooks/use-toast";
+import type { SyncStatus } from "./useRealtimeSync";
+
+export interface ClassroomHostRef {
+  _id: string;
+  first_name?: string;
+  last_name?: string;
+  full_name?: string;
+  avatar?: string;
+  is_verified_host?: boolean;
+}
 
 export interface ClassroomRow {
   _id: string;
   id: string; // Map _id to id for backwards compatibility in UI
-  host_id: string;
+  host_id: string | ClassroomHostRef;
   title: string;
   subject: string | null;
   description: string;
@@ -14,11 +24,17 @@ export interface ClassroomRow {
   max_participants: number;
   participant_count: number;
   status: string;
-  join_code: string;
+  join_code?: string;
   visibility: string;
   type: string;
-  is_paid: boolean;
-  price: number;
+  is_paid?: boolean;
+  price?: number;
+  is_featured?: boolean;
+  rating_avg?: number;
+  rating_count?: number;
+  language?: string;
+  external_video_url?: string | null;
+  recording_url?: string | null;
   parent_series_id?: string;
   series_index?: number;
   series_total?: number;
@@ -32,9 +48,20 @@ export interface ParticipantRow {
   user_id: string;
   role: string;
   status: string;
+  reminders_opt_in?: boolean;
 }
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+
+const getAuthHeaders = (withJson = false): Record<string, string> => {
+  const headers: Record<string, string> = {};
+  if (withJson) headers['Content-Type'] = 'application/json';
+  const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null;
+  if (token && token !== 'null' && token !== 'undefined') {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+  return headers;
+};
 
 export const useVirtualClassroom = () => {
   const { user } = useAuth();
@@ -46,13 +73,14 @@ export const useVirtualClassroom = () => {
   const [hasMore, setHasMore] = useState(true);
   const [isOffline, setIsOffline] = useState(typeof navigator !== 'undefined' ? !navigator.onLine : false);
   const limit = 12;
+  const pageRef = useRef(1);
+  const joinedRef = useRef<Record<string, ParticipantRow>>({});
 
   const fetchAll = useCallback(async (isLoadMore = false, query = '', subject = 'All') => {
-    const currentPage = isLoadMore ? page + 1 : 1;
+    const currentPage = isLoadMore ? pageRef.current + 1 : 1;
     if (!isLoadMore) setLoading(true);
     setError(null);
-    
-    // If offline, attempt to load from cache
+
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       try {
         const cached = localStorage.getItem("virtual_classrooms_cache");
@@ -60,6 +88,7 @@ export const useVirtualClassroom = () => {
           const { classrooms: cachedClasses, joined: cachedJoined } = JSON.parse(cached);
           setClassrooms(cachedClasses);
           setJoined(cachedJoined);
+          joinedRef.current = cachedJoined;
         }
       } catch (e) {
         console.error("Failed to load cached classrooms", e);
@@ -69,36 +98,36 @@ export const useVirtualClassroom = () => {
     }
 
     try {
-      // 1. Fetch Classrooms
-      const res = await fetch(`${API_URL}/api/classrooms?page=${currentPage}&limit=${limit}${query ? `&q=${encodeURIComponent(query)}` : ''}&subject=${encodeURIComponent(subject)}`);
+      const res = await fetch(
+        `${API_URL}/api/classrooms?page=${currentPage}&limit=${limit}${query ? `&q=${encodeURIComponent(query)}` : ''}&subject=${encodeURIComponent(subject)}`,
+        { headers: getAuthHeaders(), credentials: 'include' }
+      );
       if (!res.ok) throw new Error('Failed to fetch classrooms');
       let data = await res.json();
-      
-      // Map _id to id for frontend compatibility
-      data = data.map((c: any) => ({ ...c, id: c._id }));
 
+      data = data.map((c: any) => ({ ...c, id: c._id }));
       setHasMore(data.length === limit);
-      
-      const joinedMap: Record<string, ParticipantRow> = isLoadMore ? { ...joined } : {};
-      
+
+      const joinedMap: Record<string, ParticipantRow> = isLoadMore ? { ...joinedRef.current } : {};
+
       if (user) {
-        const token = localStorage.getItem('token');
-        if (token) {
-          const pRes = await fetch(`${API_URL}/api/classrooms/my-participation`, {
-            headers: { 'Authorization': `Bearer ${token}` }
+        const pRes = await fetch(`${API_URL}/api/classrooms/my-participation`, {
+          headers: getAuthHeaders(),
+          credentials: 'include'
+        });
+        if (pRes.ok) {
+          const participations = await pRes.json();
+          participations.forEach((x: any) => {
+            joinedMap[x.classroom_id] = x;
           });
-          if (pRes.ok) {
-            const participations = await pRes.json();
-            participations.forEach((x: any) => {
-              joinedMap[x.classroom_id] = x;
-            });
-          }
         }
       }
-      
+
       setClassrooms(prev => isLoadMore ? [...prev, ...data] : data);
+      joinedRef.current = joinedMap;
       setJoined(joinedMap);
-      if (isLoadMore) setPage(currentPage);
+      pageRef.current = currentPage;
+      setPage(currentPage);
       
       // Update cache
       if (!isLoadMore) {
@@ -114,7 +143,7 @@ export const useVirtualClassroom = () => {
     } finally {
       setLoading(false);
     }
-  }, [user, page, joined]);
+  }, [user?.id]);
 
   const loadMore = (query = '', subject = 'All') => {
     if (!loading && hasMore) {
@@ -138,10 +167,11 @@ export const useVirtualClassroom = () => {
     };
   }, [fetchAll]);
 
-  const join = async (id: string, joinSeries = false) => {
+  const join = async (id: string, joinSeriesOrOpts: boolean | { joinSeries?: boolean; joinCode?: string } = false) => {
     if (!user) return toast({ title: "Sign in required", variant: "destructive" });
-    const token = localStorage.getItem('token');
-    
+    const joinSeries = typeof joinSeriesOrOpts === 'boolean' ? joinSeriesOrOpts : Boolean(joinSeriesOrOpts?.joinSeries);
+    const joinCode = typeof joinSeriesOrOpts === 'object' ? joinSeriesOrOpts?.joinCode : undefined;
+
     setJoined(prev => ({
       ...prev,
       [id]: { classroom_id: id, user_id: user.id, role: 'participant', status: 'registered' }
@@ -151,7 +181,9 @@ export const useVirtualClassroom = () => {
     try {
       const res = await fetch(`${API_URL}/api/classrooms/${id}/join${joinSeries ? '?join_series=true' : ''}`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` }
+        headers: getAuthHeaders(true),
+        credentials: 'include',
+        body: JSON.stringify(joinCode ? { join_code: joinCode } : {})
       });
       const data = await res.json();
       if (!res.ok) {
@@ -167,8 +199,7 @@ export const useVirtualClassroom = () => {
 
   const leave = async (id: string) => {
     if (!user) return;
-    const token = localStorage.getItem('token');
-    
+
     setJoined(prev => {
       const copy = { ...prev };
       delete copy[id];
@@ -179,7 +210,8 @@ export const useVirtualClassroom = () => {
     try {
       const res = await fetch(`${API_URL}/api/classrooms/${id}/leave`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` }
+        headers: getAuthHeaders(),
+        credentials: 'include'
       });
       if (!res.ok) {
         fetchAll();
@@ -194,17 +226,18 @@ export const useVirtualClassroom = () => {
 
   const create = async (payload: Partial<ClassroomRow>) => {
     if (!user) return toast({ title: "Sign in required", variant: "destructive" });
-    const token = localStorage.getItem('token');
     try {
+      const { is_paid: _paid, price: _price, ...safePayload } = payload as any;
       const res = await fetch(`${API_URL}/api/classrooms`, {
         method: 'POST',
-        headers: { 
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(payload)
+        headers: getAuthHeaders(true),
+        credentials: 'include',
+        body: JSON.stringify(safePayload)
       });
-      if (!res.ok) throw new Error('Failed to create');
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.message || 'Failed to create');
+      }
       toast({ title: "Classroom scheduled" });
       fetchAll();
     } catch (err: any) {
@@ -314,14 +347,33 @@ export const useVirtualClassroom = () => {
 
   const downloadCertificate = async (id: string) => {
     if (!user) return toast({ title: "Sign in required", variant: "destructive" });
-    const token = localStorage.getItem('token');
     try {
       const res = await fetch(`${API_URL}/api/classrooms/${id}/certificate`, {
-        headers: { 'Authorization': `Bearer ${token}` }
+        headers: getAuthHeaders(),
+        credentials: 'include'
       });
-      if (!res.ok) throw new Error('Failed to generate certificate');
       const data = await res.json();
-      // For MVP, we just show a toast, but in reality we could generate a PDF here
+      if (!res.ok) throw new Error(data.message || 'Failed to generate certificate');
+
+      const certText = [
+        'STUDENTHUB CERTIFICATE OF PARTICIPATION',
+        '========================================',
+        `Certificate ID : ${data.certificate_id}`,
+        `Course         : ${data.course_title}`,
+        `Participant    : ${data.student_name}`,
+        `Instructor     : ${data.host_name}`,
+        `Issued Date    : ${new Date(data.issued_at).toLocaleDateString()}`,
+      ].join('\n');
+      const blob = new Blob([certText], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${String(data.course_title || 'classroom').replace(/[^a-zA-Z0-9_-]+/g, '_')}_certificate.txt`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+
       toast({ title: "Certificate Ready", description: `Certificate for ${data.course_title} downloaded!` });
     } catch (err: any) {
       toast({ title: "Failed", description: err.message, variant: "destructive" });
@@ -406,7 +458,7 @@ export const useVirtualClassroom = () => {
   };
 
   return { 
-    classrooms, joined, loading, error, status: 'live', isOffline,
+    classrooms, joined, loading, error, status: (isOffline ? 'offline' : 'live') as SyncStatus, isOffline,
     join, leave, create, remove, refetch: fetchAll, loadMore, hasMore,
     editClassroom, cancelClassroom, toggleReminder, addRecording, submitRating,
     downloadCertificate, createPoll, votePoll, fetchHistory, addMaterial, addAnnouncement

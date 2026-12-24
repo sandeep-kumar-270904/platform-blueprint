@@ -851,12 +851,20 @@ io.on('connection', (socket) => {
         return socket.emit('socket_error', { message: 'Unauthorized access to classroom room' });
       }
 
-      const roomUsers = activeClassroomConnections.get(classroomId) || new Set();
-      if (roomUsers.has(verifiedUserId)) {
+      if (classroom.room_settings?.is_locked && !isHost && !isCoHost && !isAdmin) {
+        return socket.emit('socket_error', { message: 'Classroom is locked by the host' });
+      }
+
+      let roomUsers = activeClassroomConnections.get(classroomId);
+      if (!(roomUsers instanceof Map)) {
+        roomUsers = new Map();
+      }
+      const existingSocketId = roomUsers.get(verifiedUserId);
+      if (existingSocketId && existingSocketId !== socket.id && io.sockets.sockets.has(existingSocketId)) {
         socket.emit('already_connected');
         return;
       }
-      roomUsers.add(verifiedUserId);
+      roomUsers.set(verifiedUserId, socket.id);
       activeClassroomConnections.set(classroomId, roomUsers);
 
       if (!socket.joinedClassrooms) socket.joinedClassrooms = new Set();
@@ -877,7 +885,7 @@ io.on('connection', (socket) => {
     socket.leave(`classroom_${classroomId}`);
     if (socket.joinedClassrooms) socket.joinedClassrooms.delete(classroomId);
     const roomUsers = activeClassroomConnections.get(classroomId);
-    if (roomUsers) {
+    if (roomUsers instanceof Map && roomUsers.get(verifiedUserId) === socket.id) {
       roomUsers.delete(verifiedUserId);
       if (roomUsers.size === 0) activeClassroomConnections.delete(classroomId);
     }
@@ -1058,6 +1066,144 @@ io.on('connection', (socket) => {
   require('./sockets/teamChat')(io, socket);
   require('./sockets/skillCircleChat')(io, socket);
 
+  socket.on('send_chat_message', async (payload = {}) => {
+    try {
+      const roomId = payload?.roomId;
+      const rawText = payload?.message?.text;
+      const isPrivate = Boolean(payload?.message?.isPrivate);
+
+      if (!isValidObjectId(roomId) || !socket.rooms.has(`classroom_${roomId}`)) {
+        return socket.emit('socket_error', { message: 'Join the classroom before sending chat messages' });
+      }
+      if (!isNonEmptyString(rawText, 2000)) {
+        return socket.emit('socket_error', { message: 'Message text is invalid or too long' });
+      }
+
+      const classroom = await VirtualClassroom.findById(roomId).select('host_id co_hosts room_settings');
+      if (!classroom) {
+        return socket.emit('socket_error', { message: 'Classroom not found' });
+      }
+
+      const isHost = classroom.host_id?.toString() === verifiedUserId;
+      const isCoHost = Array.isArray(classroom.co_hosts) && classroom.co_hosts.some((id) => id.toString() === verifiedUserId);
+      const isPrivileged = isHost || isCoHost || socket.authUser.role === 'admin';
+      const settings = classroom.room_settings || {};
+      const chatMode = settings.chat_mode || ((settings.chat_enabled === false || settings.allow_chat === false) ? 'disabled' : 'everyone');
+
+      if (!isPrivileged) {
+        if (chatMode === 'disabled' || settings.chat_enabled === false || settings.allow_chat === false) {
+          return socket.emit('socket_error', { message: 'Chat is disabled for participants' });
+        }
+        if (chatMode === 'hosts_only' && !isPrivate) {
+          return socket.emit('socket_error', { message: 'Only direct messages to host are allowed' });
+        }
+      }
+
+      const safeMsg = {
+        id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        sender: socket.authUser.full_name || socket.authUser.username || 'Member',
+        senderId: verifiedUserId,
+        text: rawText.trim(),
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        isPrivate
+      };
+
+      if (isPrivate && !isPrivileged) {
+        const roomUsers = activeClassroomConnections.get(roomId);
+        const recipientSocketIds = new Set([socket.id]);
+        if (roomUsers instanceof Map) {
+          const hostSocketId = classroom.host_id ? roomUsers.get(classroom.host_id.toString()) : null;
+          if (hostSocketId) recipientSocketIds.add(hostSocketId);
+          (classroom.co_hosts || []).forEach((id) => {
+            const coSocketId = roomUsers.get(id.toString());
+            if (coSocketId) recipientSocketIds.add(coSocketId);
+          });
+        }
+        recipientSocketIds.forEach((sid) => io.to(sid).emit('chat_message_received', safeMsg));
+      } else {
+        const history = roomChatHistory.get(roomId) || [];
+        history.push(safeMsg);
+        if (history.length > 200) history.shift();
+        roomChatHistory.set(roomId, history);
+        io.to(`classroom_${roomId}`).emit('chat_message_received', safeMsg);
+      }
+    } catch (err) {
+      socket.emit('socket_error', { message: 'Failed to deliver message' });
+    }
+  });
+
+  socket.on('delete_chat_message', async (payload = {}) => {
+    try {
+      const { roomId, messageId } = payload || {};
+      if (!isValidObjectId(roomId) || !isNonEmptyString(String(messageId || ''), 64) || !socket.rooms.has(`classroom_${roomId}`)) {
+        return;
+      }
+      const classroom = await VirtualClassroom.findById(roomId).select('host_id co_hosts');
+      if (!classroom) return;
+
+      const isHost = classroom.host_id?.toString() === verifiedUserId;
+      const isCoHost = Array.isArray(classroom.co_hosts) && classroom.co_hosts.some((id) => id.toString() === verifiedUserId);
+      const history = roomChatHistory.get(roomId) || [];
+      const targetMsg = history.find((m) => m.id === messageId);
+      const isOwner = targetMsg && targetMsg.senderId === verifiedUserId;
+
+      if (!isHost && !isCoHost && !isOwner && socket.authUser.role !== 'admin') {
+        return socket.emit('socket_error', { message: 'Not authorized to delete this message' });
+      }
+
+      if (targetMsg) {
+        roomChatHistory.set(roomId, history.filter((m) => m.id !== messageId));
+      }
+      io.to(`classroom_${roomId}`).emit('chat_message_deleted', messageId);
+    } catch (err) {
+      socket.emit('socket_error', { message: 'Failed to delete message' });
+    }
+  });
+
+  socket.on('update_chat_mode', async (payload = {}) => {
+    try {
+      const { classroomId, mode } = payload || {};
+      if (!isValidObjectId(classroomId) || !['everyone', 'hosts_only', 'disabled'].includes(mode)) {
+        return socket.emit('socket_error', { message: 'Invalid chat mode update' });
+      }
+      const classroom = await VirtualClassroom.findById(classroomId);
+      if (!classroom) return;
+      const isHost = classroom.host_id?.toString() === verifiedUserId;
+      const isCoHost = Array.isArray(classroom.co_hosts) && classroom.co_hosts.some((id) => id.toString() === verifiedUserId);
+      if (!isHost && !isCoHost && socket.authUser.role !== 'admin') {
+        return socket.emit('socket_error', { message: 'Host permission required' });
+      }
+      classroom.room_settings = {
+        ...(classroom.room_settings?.toObject ? classroom.room_settings.toObject() : classroom.room_settings),
+        chat_mode: mode,
+        chat_enabled: mode !== 'disabled',
+        allow_chat: mode !== 'disabled'
+      };
+      await classroom.save();
+      io.to(`classroom_${classroomId}`).emit('chat_permissions_changed', mode);
+    } catch (err) {
+      socket.emit('socket_error', { message: 'Failed to update chat permissions' });
+    }
+  });
+
+  socket.on('end_classroom_session', async (payload = {}) => {
+    try {
+      const classroomId = typeof payload === 'string' ? payload : payload?.classroomId;
+      if (!isValidObjectId(classroomId)) return;
+      const classroom = await VirtualClassroom.findById(classroomId);
+      if (!classroom) return;
+      const isHost = classroom.host_id?.toString() === verifiedUserId;
+      if (!isHost && socket.authUser.role !== 'admin') {
+        return socket.emit('socket_error', { message: 'Only the host can end this session' });
+      }
+      classroom.status = 'completed';
+      await classroom.save();
+      io.to(`classroom_${classroomId}`).emit('session_ended', { classroomId });
+    } catch (err) {
+      socket.emit('socket_error', { message: 'Failed to end session' });
+    }
+  });
+
   socket.on('participant_joined', (data = {}) => {
     const classroomId = data?.classroomId;
     if (!isValidObjectId(classroomId) || !socket.rooms.has(`classroom_${classroomId}`)) return;
@@ -1084,7 +1230,7 @@ io.on('connection', (socket) => {
     if (socket.joinedClassrooms) {
       for (const cId of socket.joinedClassrooms) {
         const roomUsers = activeClassroomConnections.get(cId);
-        if (roomUsers) {
+        if (roomUsers instanceof Map && roomUsers.get(verifiedUserId) === socket.id) {
           roomUsers.delete(verifiedUserId);
           if (roomUsers.size === 0) activeClassroomConnections.delete(cId);
         }

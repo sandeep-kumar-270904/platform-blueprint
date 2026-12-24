@@ -22,6 +22,10 @@ const classroomPollSchema = new mongoose.Schema({
   voted_users: [{
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User'
+  }],
+  votes_by_user: [{
+    user_id: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    option_index: { type: Number, required: true }
   }]
 }, { timestamps: true });
 

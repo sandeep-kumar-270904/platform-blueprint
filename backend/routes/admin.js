@@ -1321,21 +1321,22 @@ router.get('/classrooms/reporting', authMiddleware, isAdmin, async (req, res) =>
     }, {});
     const timeSlots = Object.entries(hourCounts).map(([hour, count]) => ({ hour: parseInt(hour), count })).sort((a, b) => b.count - a.count).slice(0, 5);
 
-    // Revenue Overview
-    const paidClasses = classrooms.filter(c => c.is_paid && c.price);
-    const totalVolume = paidClasses.reduce((sum, c) => sum + (c.price || 0) * participants.filter(p => p.classroom_id?.toString() === c._id?.toString()).length, 0);
-    const refunds = participants.filter(p => p.refund_status === 'processed').length;
-    // mock pending payouts
-    const pendingPayouts = paidClasses.filter(c => c.status === 'completed').length * 25; 
+    // Free-platform overview (payments disabled for Virtual Classrooms)
+    const totalVolume = 0;
+    const refunds = 0;
+    const pendingPayouts = 0;
 
     // System Health
-    const technicalIssues = participants.filter(p => p.connection_quality === 'poor').length;
-    // mock error rates
-    const errorRates = { join: '1.2%', payment: '0.5%', scheduling: '0.1%' };
+    const technicalIssues = participants.filter(p => p.connection_quality === 'poor' || p.technical_issue).length;
+    const errorRates = {
+      join: totalParticipants > 0 ? `${((technicalIssues / totalParticipants) * 100).toFixed(1)}%` : '0.0%',
+      payment: '0.0%',
+      scheduling: '0.0%'
+    };
 
     // Moderation Queue
     const Report = require('../models/Report');
-    const pendingReports = await Report.countDocuments({ type: 'virtual_classroom', status: 'pending' });
+    const pendingReports = await Report.countDocuments({ content_type: 'classroom', status: 'pending' });
     const flaggedHosts = await User.countDocuments({ can_host_classrooms: false });
 
     // Base metrics

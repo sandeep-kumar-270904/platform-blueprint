@@ -18,19 +18,33 @@ import { ClassroomChat } from "@/components/classroom/ClassroomChat";
 import { useTranslation } from "react-i18next";
 import { formatToTimezone, generateICS, downloadICS } from "@/utils/calendarUtils";
 
+const isSafeUrl = (url?: string | null) => {
+  if (!url) return false;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
+
 const VirtualClassroom = () => {
-  const { user, profile } = useAuth();
+  const { user } = useAuth();
   const { t } = useTranslation();
-  const { classrooms, joined, loading, error, status, join, leave, create, remove, loadMore, hasMore, refetch, toggleReminder, submitRating, addRecording, editClassroom, cancelClassroom } = useVirtualClassroom();
+  const {
+    classrooms, joined, loading, error, status, join, leave, create, loadMore, hasMore,
+    refetch, toggleReminder, submitRating, addRecording, editClassroom, cancelClassroom,
+    addMaterial, addAnnouncement, downloadCertificate, fetchHistory
+  } = useVirtualClassroom();
   const [open, setOpen] = useState(false);
   const [chatRoom, setChatRoom] = useState<any>(null);
-  const [checkoutSession, setCheckoutSession] = useState<any>(null);
-  const [isProcessingPayment, setIsProcessingPayment] = useState(false);
-  const [promoCode, setPromoCode] = useState("");
-  const [discountStatus, setDiscountStatus] = useState<any>(null);
+  const [conflictWarning, setConflictWarning] = useState<string | null>(null);
+  const [pendingJoin, setPendingJoin] = useState<(() => void) | null>(null);
+  const [inviteDialog, setInviteDialog] = useState<any>(null);
+  const [inviteCodeInput, setInviteCodeInput] = useState("");
   const [subjectFilter, setSubjectFilter] = useState<string>("All");
   const [languageFilter, setLanguageFilter] = useState<string>("All");
-  const [form, setForm] = useState<any>({ duration_minutes: 60, max_participants: 50, visibility: "public", type: "interactive", is_paid: false, price: 0, is_series: false, series_count: 1, series_frequency: 'weekly', co_host_emails: [], tags: [], prerequisite_classes_str: '', discount_codes_str: '', language: 'English', status: 'scheduled' });
+  const [form, setForm] = useState<any>({ duration_minutes: 60, max_participants: 50, visibility: "public", type: "interactive", is_series: false, series_count: 2, series_frequency: 'weekly', co_host_emails: [], tags: [], prerequisite_classes_str: '', language: 'English', status: 'scheduled' });
   const [historyDialog, setHistoryDialog] = useState(false);
   const [historyData, setHistoryData] = useState<any[]>([]);
   const [collections, setCollections] = useState<any[]>([]);
@@ -64,12 +78,6 @@ const VirtualClassroom = () => {
     if (typeof payload.tags === 'string') {
       payload.tags = payload.tags.split(',').map((t: string) => t.trim()).filter(Boolean);
     }
-    if (payload.discount_codes_str) {
-      payload.discount_codes = payload.discount_codes_str.split(',').map((d: string) => {
-        const [code, percent_off, max_uses] = d.split(':');
-        return { code: code.trim().toUpperCase(), percent_off: parseInt(percent_off) || 10, max_uses: parseInt(max_uses) || 0 };
-      }).filter((d: any) => d.code);
-    }
 
     if (payload.prerequisite_classes_str) {
       payload.prerequisite_classes = payload.prerequisite_classes_str.split(',').map((id: string) => id.trim()).filter(Boolean);
@@ -77,104 +85,54 @@ const VirtualClassroom = () => {
 
     await create(payload);
     setOpen(false);
-    setForm({ duration_minutes: 60, max_participants: 50, visibility: "public", type: "interactive", is_paid: false, price: 0, is_series: false, series_count: 1, series_frequency: 'weekly', co_host_emails: [], tags: [], prerequisite_classes_str: '', language: 'English', status: 'scheduled' });
+    setForm({ duration_minutes: 60, max_participants: 50, visibility: "public", type: "interactive", is_series: false, series_count: 2, series_frequency: 'weekly', co_host_emails: [], tags: [], prerequisite_classes_str: '', language: 'English', status: 'scheduled' });
   };
 
-    const handleJoinAttempt = async (c: any) => {
+  const handleJoinAttempt = async (c: any, joinSeries = false, joinCode?: string) => {
+    if (!user) {
+      toast({ title: "Sign in required", variant: "destructive" });
+      return;
+    }
+    if (c.visibility === 'invite-only' && !joinCode) {
+      setInviteCodeInput("");
+      setInviteDialog({ classroom: c, joinSeries });
+      return;
+    }
     try {
       const token = localStorage.getItem('token');
       const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/classrooms/check-conflict`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+        },
+        credentials: 'include',
         body: JSON.stringify({ scheduled_at: c.scheduled_at, duration_minutes: c.duration_minutes, role: 'participant' })
       });
       if (res.ok) {
         const data = await res.json();
         if (data.conflict) {
           setConflictWarning(`You are already scheduled for "${data.conflicting_class}" at this time. Are you sure you want to RSVP?`);
-          setPendingJoin(() => () => join(c.id, c.is_paid ? 'mock_token' : undefined));
+          setPendingJoin(() => () => join(c.id, { joinSeries, joinCode }));
           return;
         }
       }
-      join(c.id, c.is_paid ? 'mock_token' : undefined);
-    } catch (err) {
-      join(c.id, c.is_paid ? 'mock_token' : undefined);
+      join(c.id, { joinSeries, joinCode });
+    } catch {
+      join(c.id, { joinSeries, joinCode });
     }
   };
+
   const isLive = (c: any) => {
     const start = new Date(c.scheduled_at).getTime();
     const end = start + c.duration_minutes * 60000;
     return Date.now() >= start && Date.now() <= end;
   };
 
-  const handleCheckout = async () => {
-    if (!checkoutSession || !user) return;
-    setIsProcessingPayment(true);
-    
-    try {
-      const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-      const token = localStorage.getItem('token');
-      const amountToCharge = discountStatus?.discounted_price !== undefined ? discountStatus.discounted_price : checkoutSession.price;
-      
-      await fetch(`${API_URL}/api/classrooms/${checkoutSession.id}/transactions`, {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount: amountToCharge, discount_code: discountStatus?.code })
-      });
-      
-      await join(checkoutSession.id);
-      setCheckoutSession(null);
-      setPromoCode("");
-      setDiscountStatus(null);
-      toast({ title: "RSVP Complete", description: "You have joined the class." });
-    } catch {
-      toast({ title: "Checkout failed", variant: "destructive" });
-    } finally {
-      setIsProcessingPayment(false);
-    }
-  };
-
-  const handleApplyPromo = async () => {
-    if (!promoCode || !checkoutSession) return;
-    try {
-      const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-      const token = localStorage.getItem('token');
-      const res = await fetch(`${API_URL}/api/classrooms/${checkoutSession.id}/apply-discount`, {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code: promoCode.trim().toUpperCase() })
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setDiscountStatus(data);
-        toast({ title: "Promo applied!" });
-      } else {
-        toast({ title: data.message || "Invalid promo code", variant: "destructive" });
-      }
-    } catch {
-      toast({ title: "Error applying code", variant: "destructive" });
-    }
-  };
-
-  const handleRefundRequest = async (classroomId: string) => {
-    if (!confirm("Are you sure you want to request a refund and leave this class?")) return;
-    try {
-      const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-      const token = localStorage.getItem('token');
-      const res = await fetch(`${API_URL}/api/classrooms/${classroomId}/refund`, {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      const data = await res.json();
-      if (res.ok) {
-        toast({ title: "Refund Requested", description: data.message });
-        refetch();
-      } else {
-        toast({ title: "Refund failed", description: data.message, variant: "destructive" });
-      }
-    } catch {
-      toast({ title: "Error", variant: "destructive" });
-    }
+  const handleOpenHistory = async () => {
+    const items = await fetchHistory();
+    setHistoryData(items);
+    setHistoryDialog(true);
   };
 
   const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
@@ -242,8 +200,13 @@ const VirtualClassroom = () => {
             <h1 className="text-3xl font-bold flex items-center gap-2"><Video className="h-6 w-6 text-primary" />{t("Virtual Classroom")}</h1>
             <p className="text-muted-foreground">{t("Live and scheduled learning sessions.")}</p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 flex-wrap">
             <SyncStatusIndicator status={status} />
+            {user && (
+              <Button variant="outline" onClick={handleOpenHistory}>
+                My History
+              </Button>
+            )}
             {user && (
               <Link to="/host-dashboard">
                 <Button variant="outline">Host Dashboard</Button>
@@ -286,33 +249,6 @@ const VirtualClassroom = () => {
                         </Select>
                       </div>
                     </div>
-                    <div className="md:col-span-2 grid grid-cols-2 gap-3 pt-2 border-t mt-2">
-                      <div className="flex items-center gap-2 pt-6">
-                        <input id="is_paid" 
-                          checked={form.is_paid || false} 
-                          onChange={(e) => setForm({ ...form, is_paid: e.target.checked, price: e.target.checked ? form.price || 5 : 0 })}
-                          className="h-4 w-4"
-                        />
-                        <Label htmlFor="is_paid">Paid Session</Label>
-                      </div>
-                      <div>
-                        <Label htmlFor="price">Price ($)</Label><Input id="price" 
-                          type="number" 
-                          min="1" 
-                          disabled={!form.is_paid} 
-                          value={form.price || 0} 
-                          onChange={e => setForm({ ...form, price: +e.target.value })} 
-                        />
-                      </div>
-                    </div>
-                    {form.is_paid && (
-                      <div className="md:col-span-2 pt-2 border-t mt-2">
-                        <Label htmlFor="discount-codes">Discount Codes (Optional)</Label>
-                        <Input id="discount-codes" placeholder="SUMMER:20:100 (Code:Percent:MaxUses), ..." value={form.discount_codes_str || ''} onChange={e => setForm({ ...form, discount_codes_str: e.target.value })} />
-                        <p className="text-[10px] text-muted-foreground mt-1">Format: CODE:PERCENT_OFF:MAX_USES, separated by commas.</p>
-                      </div>
-                    )}
-
                     <div className="md:col-span-2 grid grid-cols-2 gap-3 pt-2 border-t mt-2">
                       <div className="flex items-center gap-2 pt-6">
                         <input type="checkbox" id="is_series" checked={form.is_series} onChange={(e) => setForm({ ...form, is_series: e.target.checked })} className="h-4 w-4" />
@@ -463,13 +399,13 @@ const VirtualClassroom = () => {
               {filteredClassrooms.map(c => {
                 const live = isLive(c);
                 const participation = joined[c.id];
-              const isJoined = !!participation;
-              const full = c.participant_count >= c.max_participants;
-              
-              let joinLabel = participation?.status === "waitlisted" ? "Waitlisted" : "Joined";
-              if (participation?.status === "attending" && live) joinLabel = "Join Room";
+                const isJoined = !!participation && participation.status !== 'left';
+                const full = c.participant_count >= c.max_participants;
+                const hostObj = typeof c.host_id === 'object' ? c.host_id : null;
+                const hostIdStr = typeof c.host_id === 'string' ? c.host_id : hostObj?._id || '';
+                const isOwner = Boolean(user && hostIdStr === user.id);
 
-              return (
+                return (
                 <Card key={c.id} className="hover-scale flex flex-col">
                   <CardHeader>
                     <div className="flex items-center justify-between mb-2">
@@ -487,7 +423,7 @@ const VirtualClassroom = () => {
                       <div className="flex justify-between items-start gap-2">
                         <div>
                           <h3 className="font-bold line-clamp-2">{c.title}</h3>
-                          {c.series_total > 1 && (
+                          {(c.series_total ?? 1) > 1 && (
                             <Badge variant="outline" className="mt-1 text-xs text-muted-foreground border-primary/20">
                               Series ({c.series_index}/{c.series_total})
                             </Badge>
@@ -495,13 +431,14 @@ const VirtualClassroom = () => {
                         </div>
                         <div className="flex flex-col gap-2 items-end shrink-0">
                           {c.is_featured && <Badge className="bg-yellow-500 text-black border-yellow-500 hover:bg-yellow-400">★ Featured</Badge>}
-                          {c.is_paid && <Badge className="bg-green-600 hover:bg-green-700 whitespace-nowrap">${c.price}</Badge>}
+                          <Badge variant="secondary" className="whitespace-nowrap">Free</Badge>
+                          {c.visibility === 'invite-only' && <Badge variant="outline" className="text-xs">Private</Badge>}
                           {participation?.status === "waitlisted" && <Badge variant="outline" className="text-orange-500 border-orange-500">Waitlisted</Badge>}
                         </div>
                       </div>
                       <div className="flex justify-between items-center mt-1">
                         {c.subject && <Badge variant="outline" className="w-fit">{c.subject}</Badge>}
-                        {c.rating_count > 0 && (
+                        {(c.rating_count ?? 0) > 0 && (
                           <div className="flex items-center text-sm font-medium text-amber-500">
                             <Star className="h-4 w-4 fill-amber-500 mr-1" />
                             {c.rating_avg?.toFixed(1)} ({c.rating_count})
@@ -510,21 +447,21 @@ const VirtualClassroom = () => {
                       </div>
                       
                       <div className="flex items-center gap-2 mt-3 pt-3 border-t">
-                        {c.host_id?.avatar ? (
-                          <img src={c.host_id.avatar} alt="host" className="w-5 h-5 rounded-full" />
+                        {hostObj?.avatar ? (
+                          <img src={hostObj.avatar} alt="host" className="w-5 h-5 rounded-full" />
                         ) : (
                           <div className="w-5 h-5 rounded-full bg-primary/20 flex items-center justify-center text-[10px] font-bold">
-                            {(c.host_id?.first_name?.[0] || 'H')}
+                            {(hostObj?.first_name?.[0] || hostObj?.full_name?.[0] || 'H')}
                           </div>
                         )}
                         <span className="text-xs text-muted-foreground flex items-center gap-1">
-                          Hosted by {c.host_id?.first_name} {c.host_id?.last_name}
-                          {c.host_id?.is_verified_host && <CheckCircle2 className="h-3 w-3 text-blue-500" title="Verified Host" />}
+                          Hosted by {hostObj?.full_name || `${hostObj?.first_name || ''} ${hostObj?.last_name || ''}`.trim() || 'Instructor'}
+                          {hostObj?.is_verified_host && <CheckCircle2 className="h-3 w-3 text-blue-500" aria-label="Verified Host" />}
                         </span>
                       </div>
                   </CardHeader>
                   <CardContent className="space-y-2 text-sm flex-1">
-                    <div className="flex items-center gap-2"><Calendar className="h-4 w-4 text-primary" />{formatToTimezone(c.scheduled_at, profile?.timezone, profile?.language || 'en')}</div>
+                    <div className="flex items-center gap-2"><Calendar className="h-4 w-4 text-primary" />{formatToTimezone(c.scheduled_at, undefined, 'en')}</div>
                     <div className="flex items-center gap-2 text-muted-foreground"><Clock className="h-4 w-4" />{c.duration_minutes} min</div>
                     {c.description && <p className="text-muted-foreground line-clamp-2">{c.description}</p>}
                     
@@ -544,13 +481,15 @@ const VirtualClassroom = () => {
                           <Share2 className="h-3 w-3 mr-1" /> Share
                         </Button>
                       )}
-                      <Button variant="outline" size="sm" className="h-6 text-xs" onClick={() => handleFollow(c.host_id)}>
-                        <UserPlus className="h-3 w-3 mr-1" /> Follow Host
-                      </Button>
+                      {!isOwner && hostIdStr && (
+                        <Button variant="outline" size="sm" className="h-6 text-xs" onClick={() => handleFollow(hostIdStr)}>
+                          <UserPlus className="h-3 w-3 mr-1" /> Follow Host
+                        </Button>
+                      )}
                     </div>
                   </CardContent>
                   <CardFooter className="gap-2 flex-wrap pt-4">
-                    {c.host_id === user?.id ? (
+                    {isOwner ? (
                       // Host tools
                       <>
                         <Link to={`/classroom/${c.id}`} className="flex-1">
@@ -585,8 +524,8 @@ const VirtualClassroom = () => {
                       // Participant tools
                       <>
                         {participation?.status !== "waitlisted" && (
-                          c.external_video_url ? (
-                            <a href={c.external_video_url} target="_blank" rel="noopener noreferrer" className="flex-1" onClick={() => markExternalAttendance(c.id)}>
+                          isSafeUrl(c.external_video_url) ? (
+                            <a href={c.external_video_url!} target="_blank" rel="noopener noreferrer" className="flex-1" onClick={() => markExternalAttendance(c.id)}>
                               <Button variant={live ? "destructive" : "default"} size="sm" className="w-full">
                                 <ExternalLink className="h-4 w-4 mr-1" />
                                 {live ? "Join External Live" : "Open Link"}
@@ -607,8 +546,8 @@ const VirtualClassroom = () => {
                           </Button>
                         )}
                         
-                        {c.status === "completed" && c.recording_url && (
-                          <Button variant="outline" size="sm" onClick={() => window.open(c.recording_url, '_blank')}>
+                        {c.status === "completed" && isSafeUrl(c.recording_url) && (
+                          <Button variant="outline" size="sm" onClick={() => window.open(c.recording_url!, '_blank', 'noopener,noreferrer')}>
                             <PlayCircle className="h-4 w-4 mr-1" /> Watch
                           </Button>
                         )}
@@ -639,17 +578,17 @@ const VirtualClassroom = () => {
                           variant={c.participant_count >= c.max_participants ? "secondary" : "default"}
                           className="w-full"
                           disabled={isOffline}
-                          onClick={() => c.is_paid ? setCheckoutSession(c) : join(c.id)}
+                          onClick={() => handleJoinAttempt(c, false)}
                         >
-                          {full ? <><Clock className="h-4 w-4 mr-1" aria-hidden="true" />Join Waitlist (Free)</> : <><CheckCircle2 className="h-4 w-4 mr-1" aria-hidden="true" />RSVP {c.is_paid ? `($${c.price})` : ""}</>}
+                          {full ? <><Clock className="h-4 w-4 mr-1" aria-hidden="true" />Join Waitlist (Free)</> : <><CheckCircle2 className="h-4 w-4 mr-1" aria-hidden="true" />Join Free Session</>}
                         </Button>
                         {c.parent_series_id && (
                           <Button 
                             size="sm" 
                             variant="outline"
                             className="w-full border-primary text-primary hover:bg-primary hover:text-white"
-                            disabled={isOffline || c.is_paid}
-                            onClick={() => join(c.id, true)}
+                            disabled={isOffline}
+                            onClick={() => handleJoinAttempt(c, true)}
                           >
                             <Calendar className="h-4 w-4 mr-1" aria-hidden="true" /> Join Full Series
                           </Button>
@@ -658,7 +597,7 @@ const VirtualClassroom = () => {
                     )}
                     
                     {/* Add to Calendar button in a separate row if not live and not completed */}
-                    {isJoined && !live && c.status !== "completed" && c.host_id !== user?.id && (
+                    {isJoined && !live && c.status !== "completed" && !isOwner && (
                       <Button variant="outline" size="sm" className="w-full mt-2" onClick={() => downloadICS(c.title, generateICS(c.title, c.description, c.scheduled_at, c.duration_minutes, `${window.location.origin}/classroom/${c.id}`))}>
                         <Calendar className="h-4 w-4 mr-1" /> Add to Calendar
                       </Button>
@@ -673,7 +612,7 @@ const VirtualClassroom = () => {
         
         {!loading && hasMore && classrooms.length > 0 && (
           <div className="mt-8 flex justify-center">
-            <Button variant="outline" onClick={loadMore}>
+            <Button variant="outline" onClick={() => loadMore(searchQuery, subjectFilter)}>
               Load More Sessions
             </Button>
           </div>
@@ -686,48 +625,55 @@ const VirtualClassroom = () => {
           {chatRoom && <ClassroomChat classroomId={chatRoom.id} />}
         </DialogContent>
       </Dialog>
-      
-      {/* Checkout Modal */}
-      <Dialog open={!!checkoutSession} onOpenChange={(o) => !o && !isProcessingPayment && setCheckoutSession(null)}>
+
+      {/* Invite-Only Join Code Modal */}
+      <Dialog open={!!inviteDialog} onOpenChange={(o) => !o && setInviteDialog(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Complete RSVP Payment</DialogTitle>
+            <DialogTitle>Private Classroom Invite Code</DialogTitle>
           </DialogHeader>
-          <div className="py-4 space-y-4">
-            <div className="bg-muted p-4 rounded-lg flex justify-between items-center">
-              <div>
-                <p className="font-semibold">{checkoutSession?.title}</p>
-                <p className="text-sm text-muted-foreground">{checkoutSession?.subject}</p>
-              </div>
-              <div className="text-xl font-bold">${checkoutSession?.price}</div>
-            </div>
-            
-            <div className="space-y-3 border p-4 rounded-lg">
-              <h4 className="text-sm font-semibold">Payment Details (Mocked)</h4>
-              <Input placeholder="Card Number" disabled value="**** **** **** 4242" />
-              <div className="grid grid-cols-2 gap-3">
-                <Input placeholder="MM/YY" disabled value="12/26" />
-                <Input placeholder="CVC" disabled value="123" />
-              </div>
-            </div>
-            
-            <div className="flex gap-2">
-              <Input placeholder="Promo Code" value={promoCode} onChange={(e) => setPromoCode(e.target.value)} />
-              <Button variant="secondary" onClick={handleApplyPromo}>Apply</Button>
-            </div>
-            {discountStatus && (
-              <p className="text-sm text-green-600 font-medium">Promo applied! New price: ${discountStatus.discounted_price}</p>
-            )}
-            
-            <p className="text-xs text-muted-foreground text-center">
-              By confirming, you agree to the host's refund policy: {checkoutSession?.refund_policy || 'Refunds up to 24 hours before class.'}
+          <div className="space-y-3 py-2">
+            <p className="text-sm text-muted-foreground">
+              &ldquo;{inviteDialog?.classroom?.title}&rdquo; is invite-only. Enter the code shared by the host to join for free.
             </p>
+            <Input
+              placeholder="Enter invite code (e.g. A1B2C3D4)"
+              value={inviteCodeInput}
+              onChange={(e) => setInviteCodeInput(e.target.value)}
+            />
           </div>
           <DialogFooter>
-            <Button variant="outline" disabled={isProcessingPayment} onClick={() => { setCheckoutSession(null); setPromoCode(""); setDiscountStatus(null); }}>Cancel</Button>
-            <Button disabled={isProcessingPayment} onClick={handleCheckout}>
-              {isProcessingPayment ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Processing...</> : `Pay $${discountStatus?.discounted_price !== undefined ? discountStatus.discounted_price : checkoutSession?.price} & RSVP`}
+            <Button variant="outline" onClick={() => setInviteDialog(null)}>Cancel</Button>
+            <Button
+              disabled={!inviteCodeInput.trim()}
+              onClick={() => {
+                const target = inviteDialog;
+                const code = inviteCodeInput.trim();
+                setInviteDialog(null);
+                handleJoinAttempt(target.classroom, target.joinSeries, code);
+              }}
+            >
+              Verify & Join
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Schedule Conflict Confirmation Modal */}
+      <Dialog open={!!conflictWarning} onOpenChange={(o) => !o && setConflictWarning(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Schedule Conflict</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground py-2">{conflictWarning}</p>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setConflictWarning(null); setPendingJoin(null); }}>Cancel</Button>
+            <Button onClick={() => {
+              const fn = pendingJoin;
+              setConflictWarning(null);
+              setPendingJoin(null);
+              if (fn) fn();
+            }}>Join Anyway</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -899,7 +845,7 @@ const VirtualClassroom = () => {
                       <h4 className="font-bold">{c.title}</h4>
                       <div className="text-sm text-muted-foreground flex items-center gap-2 mt-1">
                         <Calendar className="h-4 w-4" /> 
-                        {formatToTimezone(c.scheduled_at, profile?.timezone, profile?.language || 'en')}
+                        {formatToTimezone(c.scheduled_at, undefined, 'en')}
                       </div>
                       {c.host_id?._id === user?.id && <Badge variant="outline" className="mt-2">Hosted by me</Badge>}
                     </div>

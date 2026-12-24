@@ -33,7 +33,12 @@ export const useClassroomChat = (classroomId: string | null) => {
   const fetchAll = useCallback(async () => {
     if (!classroomId) return;
     try {
-      const res = await fetch(`${API_URL}/api/classrooms/${classroomId}/messages`);
+      const token = localStorage.getItem('token');
+      const res = await fetch(`${API_URL}/api/classrooms/${classroomId}/messages`, {
+        headers: token ? { 'Authorization': `Bearer ${token}` } : {},
+        credentials: 'include'
+      });
+      if (!res.ok) throw new Error('Failed to load messages');
       let msgs = await res.json();
       msgs = msgs.map((m: any) => ({ ...m, id: m._id }));
       setMessages(msgs);
@@ -86,10 +91,11 @@ export const useClassroomChat = (classroomId: string | null) => {
     try {
       const res = await fetch(`${API_URL}/api/classrooms/${classroomId}/messages`, {
         method: 'POST',
-        headers: { 
-          'Authorization': `Bearer ${token}`,
+        headers: {
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
           'Content-Type': 'application/json'
         },
+        credentials: 'include',
         body: JSON.stringify({ content: content.trim(), parent_id: parentId })
       });
       if (!res.ok) throw new Error('Send failed');

@@ -62,6 +62,15 @@ const participantSchema = new mongoose.Schema({
   technical_issue_details: {
     type: String,
     default: null
+  },
+  attendance_minutes: {
+    type: Number,
+    default: 0
+  },
+  connection_quality: {
+    type: String,
+    enum: ['good', 'fair', 'poor'],
+    default: 'good'
   }
 }, { timestamps: true });
 

@@ -19,7 +19,8 @@ export const ResourcesTab = ({ classroomId, isHost }: { classroomId: string, isH
         const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
         const token = localStorage.getItem('token');
         const res = await fetch(`${API_URL}/api/classrooms/${classroomId}/resources`, {
-          headers: { 'Authorization': `Bearer ${token}` }
+          headers: token ? { 'Authorization': `Bearer ${token}` } : {},
+          credentials: 'include'
         });
         if (res.ok) {
           const data = await res.json();
@@ -86,8 +87,8 @@ export const ResourcesTab = ({ classroomId, isHost }: { classroomId: string, isH
         )}
       </div>
 
-      {/* Add Form */}
-      {adding ? (
+      {/* Add Form (Host only) */}
+      {isHost && (adding ? (
         <form onSubmit={handleAdd} className="space-y-3 p-3 border rounded-lg bg-card">
           <Input 
             placeholder="Title (e.g. Syllabus, Assignment 1)" 
@@ -121,7 +122,7 @@ export const ResourcesTab = ({ classroomId, isHost }: { classroomId: string, isH
         <Button variant="outline" size="sm" className="w-full gap-2 shrink-0" onClick={() => setAdding(true)}>
           <Plus className="h-4 w-4" /> Connect Resource / LMS
         </Button>
-      )}
+      ))}
     </div>
   );
 };

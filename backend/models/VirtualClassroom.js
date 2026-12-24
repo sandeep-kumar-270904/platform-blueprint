@@ -70,20 +70,13 @@ const classroomSchema = new mongoose.Schema({
     type: Number,
     default: 0
   },
-  discount_codes: [{
-    code: { type: String, required: true },
-    percent_off: { type: Number, required: true },
-    max_uses: { type: Number, default: 0 }, // 0 = unlimited
-    uses: { type: Number, default: 0 }
-  }],
-  is_featured: {
-    type: Boolean,
-    default: false
-  },
   room_settings: {
     mute_all: { type: Boolean, default: false },
     is_locked: { type: Boolean, default: false },
-    allow_chat: { type: Boolean, default: true }
+    allow_chat: { type: Boolean, default: true },
+    chat_enabled: { type: Boolean, default: true },
+    require_hand_raise: { type: Boolean, default: false },
+    chat_mode: { type: String, enum: ['everyone', 'hosts_only', 'disabled'], default: 'everyone' }
   },
   recording_url: {
     type: String,
@@ -143,10 +136,18 @@ const classroomSchema = new mongoose.Schema({
   materials: [{
     title: String,
     url: String,
+    type: { type: String, enum: ['link', 'gdrive', 'lms'], default: 'link' },
     uploaded_at: { type: Date, default: Date.now }
   }],
   announcements: [{
     message: String,
+    created_at: { type: Date, default: Date.now }
+  }],
+  qa_questions: [{
+    user_id: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    question: { type: String, required: true },
+    upvotes: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+    is_answered: { type: Boolean, default: false },
     created_at: { type: Date, default: Date.now }
   }]
 }, { timestamps: true });
