@@ -445,13 +445,13 @@
 
   .hero-line {
     display: block;
-    transform: translateY(105%);
+    transform: translateY(108%);
     opacity: 0;
-    animation: heroReveal 750ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    animation: heroReveal 850ms cubic-bezier(0.16, 1, 0.3, 1) 120ms forwards;
   }
 
   .hero-line--delay {
-    animation-delay: 110ms;
+    animation-delay: 240ms;
   }
 
   @keyframes heroReveal {

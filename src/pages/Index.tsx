@@ -457,9 +457,14 @@ const Index = () => {
     >
       <Header />
 
-      {/* Luminous Sky-Azure Hero + Embedded Demo Video Showcase (Compact Top Spacing so Video Sits High) */}
-      <section className="relative overflow-hidden border-b border-[#BBD9F8]/60 dark:border-[#1B3A70]">
-        {/* Ambient Radial Sky Blooms with Deep Inertial Multi-Plane Parallax */}
+      {/* Luminous Sky-Azure Hero + Embedded Demo Video Showcase (Reload Fade-In -> Multi-Beat Motion Choreography) */}
+      <motion.section
+        initial={shouldReduceMotion ? false : { opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={shouldReduceMotion ? { duration: 0.01 } : { duration: 0.38, ease: "easeOut" }}
+        className="relative overflow-hidden border-b border-[#BBD9F8]/60 dark:border-[#1B3A70]"
+      >
+        {/* Ambient Radial Sky Blooms with Reload Scale-In + Deep Inertial Multi-Plane Parallax */}
         <ParallaxLayer
           mode="scroll"
           travelY={150}
@@ -469,8 +474,15 @@ const Index = () => {
           stiffness={4.8}
           aria-hidden="true"
           className="pointer-events-none absolute -top-28 left-1/2 -translate-x-1/2 h-[480px] w-[900px]"
-          innerClassName="w-full h-full rounded-full bg-[radial-gradient(circle,rgba(255,255,255,0.92)_0%,rgba(220,238,255,0.35)_55%,transparent_75%)] dark:bg-[radial-gradient(circle,rgba(56,189,248,0.18)_0%,rgba(37,99,235,0.10)_50%,transparent_75%)] blur-2xl"
-        />
+          innerClassName="w-full h-full"
+        >
+          <motion.div
+            initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.72 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 1.05, delay: 0.12, ease: [0.16, 1, 0.3, 1] }}
+            className="w-full h-full rounded-full bg-[radial-gradient(circle,rgba(255,255,255,0.92)_0%,rgba(220,238,255,0.35)_55%,transparent_75%)] dark:bg-[radial-gradient(circle,rgba(56,189,248,0.18)_0%,rgba(37,99,235,0.10)_50%,transparent_75%)] blur-2xl"
+          />
+        </ParallaxLayer>
         <ParallaxLayer
           mode="scroll"
           travelY={-110}
@@ -479,8 +491,15 @@ const Index = () => {
           stiffness={4.8}
           aria-hidden="true"
           className="pointer-events-none absolute top-24 -left-24 h-[340px] w-[500px]"
-          innerClassName="w-full h-full rounded-full bg-[radial-gradient(circle,rgba(191,219,254,0.46)_0%,transparent_70%)] dark:bg-[radial-gradient(circle,rgba(37,99,235,0.20)_0%,transparent_70%)] blur-3xl"
-        />
+          innerClassName="w-full h-full"
+        >
+          <motion.div
+            initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.75, x: -48 }}
+            animate={{ opacity: 1, scale: 1, x: 0 }}
+            transition={{ duration: 1.15, delay: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            className="w-full h-full rounded-full bg-[radial-gradient(circle,rgba(191,219,254,0.46)_0%,transparent_70%)] dark:bg-[radial-gradient(circle,rgba(37,99,235,0.20)_0%,transparent_70%)] blur-3xl"
+          />
+        </ParallaxLayer>
         <ParallaxLayer
           mode="scroll"
           travelY={-130}
@@ -489,10 +508,17 @@ const Index = () => {
           stiffness={4.8}
           aria-hidden="true"
           className="pointer-events-none absolute -bottom-24 right-[-10%] h-[400px] w-[620px]"
-          innerClassName="w-full h-full rounded-full bg-[radial-gradient(circle,rgba(147,197,253,0.48)_0%,transparent_70%)] dark:bg-[radial-gradient(circle,rgba(96,165,250,0.22)_0%,transparent_70%)] blur-3xl"
-        />
+          innerClassName="w-full h-full"
+        >
+          <motion.div
+            initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.75, x: 48 }}
+            animate={{ opacity: 1, scale: 1, x: 0 }}
+            transition={{ duration: 1.15, delay: 0.28, ease: [0.16, 1, 0.3, 1] }}
+            className="w-full h-full rounded-full bg-[radial-gradient(circle,rgba(147,197,253,0.48)_0%,transparent_70%)] dark:bg-[radial-gradient(circle,rgba(96,165,250,0.22)_0%,transparent_70%)] blur-3xl"
+          />
+        </ParallaxLayer>
 
-        {/* Crisp Geometric Translucent Depth Rings + Radial Blooms */}
+        {/* Crisp Geometric Translucent Depth Rings: Reload Kinetic Burst + Continuous Floating Orbit + Scroll Parallax */}
         <ParallaxLayer
           mode="scroll"
           travelY={-165}
@@ -503,8 +529,21 @@ const Index = () => {
           stiffness={4.4}
           aria-hidden="true"
           className="pointer-events-none hidden md:block absolute top-28 left-[5%] h-44 w-44"
-          innerClassName="w-full h-full rounded-[34px] border border-[#93C5FD]/45 dark:border-[#60A5FA]/20 bg-white/25 dark:bg-white/[0.02] shadow-[0_12px_40px_-16px_rgba(37,99,235,0.25)]"
-        />
+          innerClassName="w-full h-full"
+        >
+          <motion.div
+            initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.38, rotate: -34, y: 40 }}
+            animate={{ opacity: 1, scale: 1, rotate: 0, y: 0 }}
+            transition={{ duration: 1.1, delay: 0.38, ease: [0.16, 1, 0.3, 1] }}
+            className="w-full h-full"
+          >
+            <motion.div
+              animate={shouldReduceMotion ? undefined : { y: [-8, 10, -8], rotate: [-3, 4, -3] }}
+              transition={{ duration: 7.5, repeat: Infinity, ease: "easeInOut" }}
+              className="w-full h-full rounded-[34px] border border-[#93C5FD]/50 dark:border-[#60A5FA]/25 bg-white/30 dark:bg-white/[0.025] shadow-[0_14px_44px_-16px_rgba(37,99,235,0.28)]"
+            />
+          </motion.div>
+        </ParallaxLayer>
         <ParallaxLayer
           mode="scroll"
           travelY={140}
@@ -515,8 +554,46 @@ const Index = () => {
           stiffness={4.4}
           aria-hidden="true"
           className="pointer-events-none hidden md:block absolute top-44 right-[4%] h-52 w-52"
-          innerClassName="w-full h-full rounded-full border border-[#60A5FA]/40 dark:border-[#38BDF8]/20 bg-white/20 dark:bg-white/[0.02] shadow-[0_12px_40px_-16px_rgba(37,99,235,0.22)]"
-        />
+          innerClassName="w-full h-full"
+        >
+          <motion.div
+            initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.38, rotate: 34, y: -36 }}
+            animate={{ opacity: 1, scale: 1, rotate: 0, y: 0 }}
+            transition={{ duration: 1.15, delay: 0.48, ease: [0.16, 1, 0.3, 1] }}
+            className="w-full h-full"
+          >
+            <motion.div
+              animate={shouldReduceMotion ? undefined : { y: [10, -10, 10], rotate: [4, -4, 4] }}
+              transition={{ duration: 8.5, repeat: Infinity, ease: "easeInOut" }}
+              className="w-full h-full rounded-full border border-[#60A5FA]/45 dark:border-[#38BDF8]/25 bg-white/25 dark:bg-white/[0.025] shadow-[0_14px_44px_-16px_rgba(37,99,235,0.24)]"
+            />
+          </motion.div>
+        </ParallaxLayer>
+        <ParallaxLayer
+          mode="scroll"
+          travelY={-125}
+          travelX={32}
+          rotateFrom={16}
+          rotateTo={-14}
+          rangePx={760}
+          stiffness={4.2}
+          aria-hidden="true"
+          className="pointer-events-none hidden lg:block absolute bottom-20 left-[3.5%] h-32 w-32"
+          innerClassName="w-full h-full"
+        >
+          <motion.div
+            initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.35, rotate: -45, x: -32 }}
+            animate={{ opacity: 1, scale: 1, rotate: 0, x: 0 }}
+            transition={{ duration: 1.15, delay: 0.62, ease: [0.16, 1, 0.3, 1] }}
+            className="w-full h-full"
+          >
+            <motion.div
+              animate={shouldReduceMotion ? undefined : { y: [-7, 9, -7], rotate: [6, -6, 6] }}
+              transition={{ duration: 9, repeat: Infinity, ease: "easeInOut" }}
+              className="w-full h-full rounded-[26px] border border-[#93C5FD]/40 dark:border-[#60A5FA]/20 bg-white/20 dark:bg-white/[0.02] shadow-[0_12px_36px_-14px_rgba(37,99,235,0.22)]"
+            />
+          </motion.div>
+        </ParallaxLayer>
 
         <div className="container relative z-10 w-full mx-auto pt-9 pb-14 sm:pt-12 sm:pb-16 md:pt-14 md:pb-20 text-center">
           <ParallaxLayer
@@ -531,28 +608,50 @@ const Index = () => {
           >
             <div className="mx-auto max-w-5xl text-center space-y-4">
               <DisplayHeading className="mx-auto text-[28px] sm:text-[38px] lg:text-[44px] font-sans font-semibold tracking-[-0.03em] leading-[1.15] text-[#0A1628] dark:text-white">
-                <span>Everything you need for </span>
-                <span className="inline-block align-bottom overflow-hidden py-0.5 -my-0.5">
-                  <AnimatePresence mode="wait" initial={false}>
-                    <motion.span
-                      key={HERO_JOURNEY_PHRASES[phraseIndex]}
-                      initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={shouldReduceMotion ? undefined : { opacity: 0, y: -12 }}
-                      transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
-                      className="inline-block text-[#1D4ED8] dark:text-[#60A5FA]"
-                    >
-                      {HERO_JOURNEY_PHRASES[phraseIndex]}
-                    </motion.span>
-                  </AnimatePresence>
+                <span className="hero-line-mask inline-block align-bottom">
+                  <span className="hero-line">Everything you need for&nbsp;</span>
+                </span>
+                <span className="hero-line-mask inline-block align-bottom">
+                  <span className="hero-line hero-line--delay">
+                    <AnimatePresence mode="wait" initial={false}>
+                      <motion.span
+                        key={HERO_JOURNEY_PHRASES[phraseIndex]}
+                        initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={shouldReduceMotion ? undefined : { opacity: 0, y: -12 }}
+                        transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+                        className="inline-block text-[#1D4ED8] dark:text-[#60A5FA]"
+                      >
+                        {HERO_JOURNEY_PHRASES[phraseIndex]}
+                      </motion.span>
+                    </AnimatePresence>
+                  </span>
                 </span>
               </DisplayHeading>
 
-              <p className="mx-auto max-w-2xl text-sm sm:text-base text-[#3B5270] dark:text-[#B8D1EE] leading-relaxed font-normal">
+              <motion.p
+                initial={shouldReduceMotion ? false : { opacity: 0, y: 26, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={
+                  shouldReduceMotion
+                    ? { duration: 0.01 }
+                    : { duration: 0.85, delay: 0.28, ease: [0.16, 1, 0.3, 1] }
+                }
+                className="mx-auto max-w-2xl text-sm sm:text-base text-[#3B5270] dark:text-[#B8D1EE] leading-relaxed font-normal"
+              >
                 Access peer study notes, track campus hackathons, prepare for placements, and connect with mentors and study groups in one unified workspace.
-              </p>
+              </motion.p>
 
-              <div className="pt-1 flex flex-wrap items-center justify-center gap-3">
+              <motion.div
+                initial={shouldReduceMotion ? false : { opacity: 0, y: 30, scale: 0.88 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={
+                  shouldReduceMotion
+                    ? { duration: 0.01 }
+                    : { duration: 0.85, delay: 0.42, ease: [0.16, 1, 0.3, 1] }
+                }
+                className="pt-1 flex flex-wrap items-center justify-center gap-3"
+              >
                 {!isDemoVisible && (
                   <Button
                     type="button"
@@ -569,18 +668,27 @@ const Index = () => {
                 <Button
                   size="lg"
                   asChild
-                  className="rounded-full px-6 h-10 text-[13.5px] font-medium bg-[#0B162B] hover:bg-[#17284A] text-white dark:bg-white dark:text-[#0B162B] dark:hover:bg-slate-100 shadow-sm transition-all"
+                  className="group relative overflow-hidden rounded-full px-6 h-10 text-[13.5px] font-medium bg-[#0B162B] hover:bg-[#17284A] text-white dark:bg-white dark:text-[#0B162B] dark:hover:bg-slate-100 shadow-sm transition-all"
                 >
                   <Link to={primaryHref}>
-                    {primaryLabel}
-                    <ArrowRight className="ml-2 h-3.5 w-3.5" aria-hidden="true" />
+                    {!shouldReduceMotion && (
+                      <motion.span
+                        aria-hidden="true"
+                        initial={{ x: "-130%" }}
+                        animate={{ x: "180%" }}
+                        transition={{ duration: 0.95, delay: 0.95, ease: [0.22, 1, 0.36, 1] }}
+                        className="pointer-events-none absolute inset-y-0 left-0 w-1/2 -skew-x-12 bg-gradient-to-r from-transparent via-white/30 dark:via-[#2563EB]/25 to-transparent"
+                      />
+                    )}
+                    <span className="relative z-10">{primaryLabel}</span>
+                    <ArrowRight className="relative z-10 ml-2 h-3.5 w-3.5 transition-transform duration-300 group-hover:translate-x-0.5" aria-hidden="true" />
                   </Link>
                 </Button>
-              </div>
+              </motion.div>
             </div>
           </ParallaxLayer>
 
-          {/* Smooth Borderless Autoplay Video Frame aligned to exact site grid margins */}
+          {/* Smooth Borderless Autoplay Video Frame with 3D Keynote Perspective Sweep + Specular Sheen */}
           {isDemoVisible && (
             <ParallaxLayer
               mode="scroll"
@@ -593,74 +701,98 @@ const Index = () => {
               stiffness={4.5}
               className="mt-9 sm:mt-11 w-full relative z-20"
             >
-              <div
-                ref={showcaseRef}
-                className="relative w-full h-[50vh] sm:h-[58vh] lg:h-[640px] min-h-[360px] max-h-[680px] rounded-[22px] overflow-hidden bg-[#061126] border border-[#BBD9F8]/60 dark:border-[#1E3D75]/80 shadow-[0_24px_64px_-16px_rgba(13,38,84,0.35)] dark:shadow-[0_24px_70px_-18px_rgba(0,0,0,0.78)]"
+              <motion.div
+                initial={
+                  shouldReduceMotion
+                    ? false
+                    : { opacity: 0, y: 84, scale: 0.89, rotateX: 11 }
+                }
+                animate={{ opacity: 1, y: 0, scale: 1, rotateX: 0 }}
+                transition={
+                  shouldReduceMotion
+                    ? { duration: 0.01 }
+                    : { duration: 1.15, delay: 0.46, ease: [0.16, 1, 0.3, 1] }
+                }
+                style={{ transformPerspective: 1400, transformOrigin: "50% 85%" }}
               >
-                {DEMO_DIRECT_VIDEO_URL ? (
-                  <>
-                    <video
-                      ref={videoRef}
-                      src={DEMO_DIRECT_VIDEO_URL}
-                      autoPlay
-                      muted={isMuted}
-                      loop
-                      playsInline
-                      className="w-full h-full object-cover"
-                    />
-                    <div className="absolute bottom-4 left-4 z-20 flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={togglePlayPause}
-                        aria-label={isPaused ? "Play demo video" : "Pause demo video"}
-                        className="h-9 px-3.5 rounded-full bg-black/55 hover:bg-black/75 text-white backdrop-blur-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                      >
-                        {isPaused ? (
-                          <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                        ) : (
-                          <Pause className="h-3.5 w-3.5" aria-hidden="true" />
-                        )}
-                        <span>{isPaused ? "Play" : "Pause"}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={toggleMute}
-                        aria-label={isMuted ? "Unmute demo video" : "Mute demo video"}
-                        className="h-9 w-9 rounded-full bg-black/55 hover:bg-black/75 text-white backdrop-blur-md inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                      >
-                        {isMuted ? (
-                          <VolumeX className="h-4 w-4" aria-hidden="true" />
-                        ) : (
-                          <Volume2 className="h-4 w-4" aria-hidden="true" />
-                        )}
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <iframe
-                    src={DEMO_VIDEO_EMBED_URL}
-                    title="StudentHub Platform Demo Video"
-                    allow="autoplay; fullscreen; picture-in-picture"
-                    allowFullScreen
-                    className="w-full h-full border-0"
-                  />
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => setIsDemoVisible(false)}
-                  aria-label="Close demo video"
-                  title="Close video"
-                  className="absolute top-3.5 left-3.5 z-20 h-9 px-3 rounded-full bg-black/55 hover:bg-black/80 text-white backdrop-blur-md border border-white/15 inline-flex items-center gap-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                <div
+                  ref={showcaseRef}
+                  className="relative w-full h-[50vh] sm:h-[58vh] lg:h-[640px] min-h-[360px] max-h-[680px] rounded-[22px] overflow-hidden bg-[#061126] border border-[#BBD9F8]/60 dark:border-[#1E3D75]/80 shadow-[0_24px_64px_-16px_rgba(13,38,84,0.35)] dark:shadow-[0_24px_70px_-18px_rgba(0,0,0,0.78)]"
                 >
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Close</span>
-                </button>
-              </div>
+                  {!shouldReduceMotion && (
+                    <motion.div
+                      aria-hidden="true"
+                      initial={{ x: "-120%", opacity: 0.9 }}
+                      animate={{ x: "145%", opacity: 0 }}
+                      transition={{ duration: 1.15, delay: 1.05, ease: [0.16, 1, 0.3, 1] }}
+                      className="pointer-events-none absolute inset-y-0 left-0 z-30 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-white/25 to-transparent"
+                    />
+                  )}
+                  {DEMO_DIRECT_VIDEO_URL ? (
+                    <>
+                      <video
+                        ref={videoRef}
+                        src={DEMO_DIRECT_VIDEO_URL}
+                        autoPlay
+                        muted={isMuted}
+                        loop
+                        playsInline
+                        className="w-full h-full object-cover"
+                      />
+                      <div className="absolute bottom-4 left-4 z-20 flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={togglePlayPause}
+                          aria-label={isPaused ? "Play demo video" : "Pause demo video"}
+                          className="h-9 px-3.5 rounded-full bg-black/55 hover:bg-black/75 text-white backdrop-blur-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                        >
+                          {isPaused ? (
+                            <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                          ) : (
+                            <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                          <span>{isPaused ? "Play" : "Pause"}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={toggleMute}
+                          aria-label={isMuted ? "Unmute demo video" : "Mute demo video"}
+                          className="h-9 w-9 rounded-full bg-black/55 hover:bg-black/75 text-white backdrop-blur-md inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                        >
+                          {isMuted ? (
+                            <VolumeX className="h-4 w-4" aria-hidden="true" />
+                          ) : (
+                            <Volume2 className="h-4 w-4" aria-hidden="true" />
+                          )}
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <iframe
+                      src={DEMO_VIDEO_EMBED_URL}
+                      title="StudentHub Platform Demo Video"
+                      allow="autoplay; fullscreen; picture-in-picture"
+                      allowFullScreen
+                      className="w-full h-full border-0"
+                    />
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setIsDemoVisible(false)}
+                    aria-label="Close demo video"
+                    title="Close video"
+                    className="absolute top-3.5 left-3.5 z-20 h-9 px-3 rounded-full bg-black/55 hover:bg-black/80 text-white backdrop-blur-md border border-white/15 inline-flex items-center gap-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Close</span>
+                  </button>
+                </div>
+              </motion.div>
             </ParallaxLayer>
           )}
         </div>
-      </section>
+      </motion.section>
 
       {/* Core Modules Grid — Seamless Sky-Azure Palette + Filmora Scroll Fade-Up + Column Parallax */}
       <section className="relative overflow-hidden py-16 md:py-20 bg-transparent">
