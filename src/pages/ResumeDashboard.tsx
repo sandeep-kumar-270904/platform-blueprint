@@ -320,7 +320,7 @@ const ResumeDashboard = () => {
   return (
     <div className="min-h-screen bg-background">
       <Header />
-      <div className="max-w-7xl mx-auto px-4 py-8 space-y-6">
+      <div className="container w-full mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-8 space-y-6">
         <SectionHeader
           as="h1"
           eyebrow="Career Studio"

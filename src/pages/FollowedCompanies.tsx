@@ -62,7 +62,7 @@ const FollowedCompanies: React.FC = () => {
   };
 
   return (
-    <div className="container mx-auto px-4 py-8 max-w-4xl">
+    <div className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-8">
       <div className="mb-6 flex items-center gap-4">
         <Button variant="ghost" size="icon" onClick={() => navigate('/jobs')}>
           <ArrowLeft className="h-5 w-5" />

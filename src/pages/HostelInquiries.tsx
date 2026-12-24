@@ -18,7 +18,7 @@ const HostelInquiries = () => {
     <div className="min-h-screen bg-background">
       <Header />
 
-      <div className="container mx-auto px-4 py-32 max-w-5xl">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-32">
         <ScrollReveal>
           <div className="mb-10">
             <h1 className="text-3xl font-bold tracking-tight mb-2">Hostel Inquiries</h1>

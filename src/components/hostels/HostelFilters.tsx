@@ -66,7 +66,7 @@ export const HostelFilters = ({ filters, setFilters }: HostelFiltersProps) => {
   const hasActiveFilters = filters.type !== "all" || filters.minPrice || filters.maxPrice || filters.amenities.length > 0 || filters.roomTypes.length > 0 || filters.search;
 
   return (
-    <div className="bg-secondary/20 p-4 rounded-xl border border-border/50 mb-8 max-w-5xl mx-auto">
+    <div className="bg-secondary/20 p-4 rounded-xl border border-border/50 mb-8 container w-full mx-auto">
       <div className="flex flex-col sm:flex-row gap-4 mb-4">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />

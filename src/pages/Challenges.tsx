@@ -58,7 +58,7 @@ export default function Challenges() {
 
 
   return (
-    <div className="container mx-auto p-6 max-w-5xl space-y-8">
+    <div className="container mx-auto p-6 space-y-8">
       <div className="flex items-center gap-3">
         <Swords className="w-8 h-8 text-orange-500" />
         <h1 className="text-3xl font-bold">Quiz Challenges</h1>

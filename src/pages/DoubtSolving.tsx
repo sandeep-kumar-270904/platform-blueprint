@@ -14,7 +14,7 @@ export default function DoubtSolving() {
     <div className="min-h-screen bg-background">
       <Header />
       
-      <main className="container mx-auto px-4 py-8 mt-16 max-w-7xl">
+      <main className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-8 mt-16">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
           <div>
             <h1 className="text-3xl font-bold tracking-tight mb-2">Doubt Solving & Ask-a-Senior</h1>

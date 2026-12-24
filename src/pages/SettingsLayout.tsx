@@ -32,7 +32,7 @@ export function SettingsLayout({ children }: SettingsLayoutProps) {
   return (
     <div className="min-h-screen bg-[var(--paper)]">
       <Header />
-      <div className="container mx-auto px-4 py-8 max-w-6xl">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-8">
         <div className="mb-8">
           <h2 className="text-3xl font-bold tracking-tight">Settings</h2>
           <p className="text-muted-foreground mt-2">

@@ -54,7 +54,7 @@ export default function AILearningPaths() {
   };
 
   return (
-    <div className="container mx-auto p-6 max-w-5xl space-y-8">
+    <div className="container mx-auto p-6 space-y-8">
       <div className="flex items-center gap-3">
         <div className="p-3 bg-purple-500/10 rounded-xl">
           <BrainCircuit className="w-8 h-8 text-purple-500" />

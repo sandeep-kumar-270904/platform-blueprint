@@ -68,7 +68,7 @@ export default function CreatorProfilePage() {
   };
 
   return (
-    <div className="container mx-auto p-4 md:p-6 lg:p-8 space-y-8 max-w-7xl animate-in fade-in duration-500">
+    <div className="container mx-auto p-4 md:p-6 lg:p-8 space-y-8 animate-in fade-in duration-500">
       <Button variant="ghost" onClick={() => navigate(-1)} className="mb-2 -ml-4 hover:bg-transparent hover:text-primary">
         <ArrowLeft className="mr-2 h-4 w-4" /> Back
       </Button>

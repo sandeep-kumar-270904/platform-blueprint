@@ -100,7 +100,7 @@ export default function GroupSettings({ group, onUpdate }: GroupSettingsProps) {
   };
 
   return (
-    <div className="space-y-6 max-w-4xl mx-auto">
+    <div className="space-y-6 container w-full mx-auto">
       {error && (
         <Alert variant="destructive">
           <AlertTriangle className="h-4 w-4" />

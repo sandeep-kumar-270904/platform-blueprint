@@ -82,7 +82,7 @@ export const RoommateProfileCompleteness: React.FC<CompletenessProps> = ({ profi
   if (score === 100) return null;
 
   return (
-    <div className="mb-8 space-y-4 max-w-4xl mx-auto">
+    <div className="mb-8 space-y-4 container w-full mx-auto">
       {score < 75 && (
         <Alert variant="destructive" className="bg-destructive/10 border-destructive/20 text-destructive">
           <AlertTriangle className="h-4 w-4" />

@@ -67,7 +67,7 @@ export default function PlacementDashboard() {
     return (
       <div className="min-h-screen bg-background">
         <Header />
-        <main id="main-content" className="container mx-auto px-4 py-8 max-w-7xl space-y-6">
+        <main id="main-content" className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-8 space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <SkeletonCard />
             <SkeletonCard />
@@ -82,7 +82,7 @@ export default function PlacementDashboard() {
     return (
       <div className="min-h-screen bg-background">
         <Header />
-        <main id="main-content" className="container mx-auto px-4 py-8 max-w-4xl">
+        <main id="main-content" className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-8">
           <ErrorState
             title="Unable to load placement dashboard"
             description="Make sure you are signed in and the backend server is reachable."
@@ -169,7 +169,7 @@ export default function PlacementDashboard() {
         onSkip={handleWizardComplete} 
       />
 
-      <main id="main-content" className="container mx-auto px-4 py-8 max-w-7xl space-y-6">
+      <main id="main-content" className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-8 space-y-6">
         <SectionHeader
           as="h1"
           eyebrow="Career & Placement"

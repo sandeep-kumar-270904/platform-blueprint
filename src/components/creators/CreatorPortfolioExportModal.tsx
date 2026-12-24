@@ -92,7 +92,7 @@ export const CreatorPortfolioExportModal: React.FC<CreatorPortfolioExportModalPr
 
       {/* Hidden Print Layout */}
       <div className="hidden print:block absolute top-0 left-0 w-full bg-white text-black p-8" style={{ minHeight: '100vh', zIndex: 9999 }}>
-        <div className="max-w-4xl mx-auto">
+        <div className="container w-full mx-auto">
           <div className="border-b-2 border-gray-200 pb-6 mb-8 text-center">
             <h1 className="text-4xl font-bold mb-2">{user?.name}'s Portfolio</h1>
             <p className="text-gray-500 text-lg">Curated Content Highlights</p>

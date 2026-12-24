@@ -237,7 +237,7 @@ export default function AptitudeTestSimulator() {
         </div>
       </header>
 
-      <div className="flex-1 container mx-auto px-4 py-8 max-w-6xl flex flex-col lg:flex-row gap-8">
+      <div className="flex-1 container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-8 flex flex-col lg:flex-row gap-8">
         
         {/* Main Question Area */}
         <div className="flex-1 flex flex-col">

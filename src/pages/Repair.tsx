@@ -236,7 +236,7 @@ const Repair = () => {
         </section>
       </ParallaxSection>
 
-      <div className="container mx-auto px-4 py-12 max-w-7xl">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-12">
         <div className="mb-8 space-y-4">
           <div className="flex flex-col sm:flex-row gap-4">
             <div className="relative flex-1">
@@ -453,7 +453,7 @@ const Repair = () => {
       )}
 
       {/* List Your Service Footer CTA */}
-      <div className="mt-16 mb-8 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="mt-16 mb-8 container w-full mx-auto px-4 sm:px-6 lg:px-8">
         <div className="bg-gradient-to-r from-blue-900/40 to-indigo-900/40 rounded-2xl p-8 border border-blue-500/20 flex flex-col md:flex-row items-center justify-between text-center md:text-left gap-6 shadow-xl">
           <div>
             <h3 className="text-xl font-bold text-white mb-2">{t('Are you a service provider?', 'Are you a service provider?')}</h3>

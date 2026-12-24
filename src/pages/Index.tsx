@@ -353,7 +353,7 @@ const Index = () => {
           innerClassName="w-full h-full rounded-full bg-[radial-gradient(circle,rgba(147,197,253,0.45)_0%,transparent_70%)] dark:bg-[radial-gradient(circle,rgba(96,165,250,0.20)_0%,transparent_70%)] blur-3xl"
         />
 
-        <div className="container relative z-10 max-w-5xl mx-auto px-4 pt-8 pb-12 sm:pt-11 sm:pb-14 md:pt-12 md:pb-16 text-center">
+        <div className="container relative z-10 w-full mx-auto pt-8 pb-12 sm:pt-10 sm:pb-14 md:pt-12 md:pb-16 text-center">
           <ParallaxLayer
             mode="scroll"
             travelY={8}
@@ -368,11 +368,11 @@ const Index = () => {
                 <span>Welcome to StudentHub</span>
               </div>
 
-              <DisplayHeading className="mx-auto max-w-5xl lg:whitespace-nowrap text-[26px] sm:text-[34px] lg:text-[40px] xl:text-[44px] font-sans font-semibold tracking-[-0.03em] leading-[1.12] text-[#0A1628] dark:text-white">
+              <DisplayHeading className="mx-auto max-w-6xl lg:whitespace-nowrap text-[26px] sm:text-[36px] lg:text-[42px] xl:text-[46px] font-sans font-semibold tracking-[-0.03em] leading-[1.12] text-[#0A1628] dark:text-white">
                 Everything you need for your student journey
               </DisplayHeading>
 
-              <p className="mx-auto max-w-xl text-sm sm:text-base text-[#3B5270] dark:text-[#B8D1EE] leading-relaxed font-normal">
+              <p className="mx-auto max-w-2xl text-sm sm:text-base text-[#3B5270] dark:text-[#B8D1EE] leading-relaxed font-normal">
                 Access peer study notes, track campus hackathons, prepare for placements, and connect with mentors and study groups in one unified workspace.
               </p>
 
@@ -402,7 +402,7 @@ const Index = () => {
             </div>
           </ParallaxLayer>
 
-          {/* Elevated Rounded Showcase Stage (Immediately Visible Hero Media Block + Smooth Depth Glide) */}
+          {/* Elevated Full-Width Showcase Stage (Immediately Visible Hero Media Block + Smooth Depth Glide) */}
           <ParallaxLayer
             mode="scroll"
             travelY={-12}
@@ -411,7 +411,7 @@ const Index = () => {
             rangePx={680}
             stiffness={7.5}
             disabled={isDemoPlaying}
-            className="mt-6 sm:mt-8 mx-auto max-w-4xl relative z-20"
+            className="mt-7 sm:mt-9 w-full relative z-20"
           >
             <div ref={showcaseRef}>
             <div className="rounded-[24px] p-2 sm:p-2.5 bg-white/65 dark:bg-[#0D2144]/75 backdrop-blur-xl border border-white/85 dark:border-[#294D8B]/80 shadow-[0_28px_80px_-20px_rgba(13,38,84,0.34)] dark:shadow-[0_28px_80px_-18px_rgba(0,0,0,0.75)]">
@@ -450,10 +450,12 @@ const Index = () => {
                   </div>
                 </div>
 
-                {/* Stage Content: Interactive Cobalt Showcase Preview OR Live Embedded Drive Video */}
+                {/* Stage Content: Full-Width Cobalt Showcase Preview OR Live Embedded Drive Video */}
                 <div
                   className={`relative w-full bg-[#0A1F47] ${
-                    isDemoPlaying ? "aspect-video" : "min-h-[300px] sm:min-h-0 sm:aspect-video"
+                    isDemoPlaying
+                      ? "h-[340px] sm:h-[460px] md:h-[540px] lg:h-[600px] xl:h-[640px]"
+                      : "min-h-[340px] sm:min-h-[410px] md:h-[480px] lg:h-[520px]"
                   }`}
                 >
                   <AnimatePresence mode="wait">
@@ -614,21 +616,32 @@ const Index = () => {
           className="pointer-events-none absolute bottom-10 -right-24 h-[420px] w-[560px]"
           innerClassName="w-full h-full rounded-full bg-[radial-gradient(circle,rgba(186,230,253,0.42)_0%,transparent_72%)] dark:bg-[radial-gradient(circle,rgba(56,189,248,0.12)_0%,transparent_72%)] blur-3xl"
         />
-        <div className="container relative z-10 max-w-6xl mx-auto px-4">
-          <div className="max-w-2xl mb-10 space-y-2.5">
-            <ScrollReveal distance={20} duration={0.72}>
-              <SectionHeading as="h2" className="font-sans font-semibold tracking-[-0.025em] text-[#0A1628] dark:text-white">
-                One coherent workspace across campus life
-              </SectionHeading>
-            </ScrollReveal>
-            <ScrollReveal distance={18} duration={0.72} delay={0.08}>
-              <p className="text-sm sm:text-base text-[#3B5270] dark:text-[#B8D1EE] leading-relaxed">
-                Navigate directly between academics, interview prep, mentorship, events, and student services without juggling disconnected tools.
-              </p>
+        <div className="container relative z-10 w-full mx-auto">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-10">
+            <div className="max-w-2xl space-y-2.5">
+              <ScrollReveal distance={20} duration={0.72}>
+                <SectionHeading as="h2" className="font-sans font-semibold tracking-[-0.025em] text-[#0A1628] dark:text-white">
+                  One coherent workspace across campus life
+                </SectionHeading>
+              </ScrollReveal>
+              <ScrollReveal distance={18} duration={0.72} delay={0.08}>
+                <p className="text-sm sm:text-base text-[#3B5270] dark:text-[#B8D1EE] leading-relaxed">
+                  Navigate directly between academics, interview prep, mentorship, events, and student services without juggling disconnected tools.
+                </p>
+              </ScrollReveal>
+            </div>
+            <ScrollReveal distance={18} duration={0.72} delay={0.12}>
+              <Link
+                to="/learning-resources"
+                className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#1D4ED8] dark:text-[#60A5FA] hover:underline shrink-0"
+              >
+                <span>Browse all workspace modules</span>
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
             </ScrollReveal>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 xl:gap-7">
             {WORKSPACE_MODULES.map((mod, idx) => {
               const colTravel = [14, -18, 12][idx % 3];
               return (
@@ -703,7 +716,7 @@ const Index = () => {
           className="pointer-events-none absolute -top-20 right-[-8%] h-[360px] w-[520px]"
           innerClassName="w-full h-full rounded-full bg-[radial-gradient(circle,rgba(191,219,254,0.45)_0%,transparent_72%)] dark:bg-[radial-gradient(circle,rgba(37,99,235,0.16)_0%,transparent_72%)] blur-3xl"
         />
-        <div className="container relative z-10 max-w-6xl mx-auto px-4">
+        <div className="container relative z-10 w-full mx-auto">
           <div className="max-w-2xl mb-10 space-y-2.5">
             <ScrollReveal distance={20} duration={0.72}>
               <SectionHeading as="h2" className="font-sans font-semibold tracking-[-0.025em] text-[#0A1628] dark:text-white">
@@ -717,7 +730,7 @@ const Index = () => {
             </ScrollReveal>
           </div>
 
-          <div className="flex flex-col md:flex-row gap-6 items-stretch">
+          <div className="flex flex-col md:flex-row gap-6 xl:gap-7 items-stretch">
             {WORKFLOW_STEPS.map((item, idx) => (
               <HowItWorksCard
                 key={item.step}
@@ -743,53 +756,66 @@ const Index = () => {
           className="pointer-events-none absolute -top-12 left-1/2 -translate-x-1/2 h-[340px] w-[620px]"
           innerClassName="w-full h-full rounded-full bg-[radial-gradient(circle,rgba(219,234,254,0.65)_0%,transparent_70%)] dark:bg-[radial-gradient(circle,rgba(37,99,235,0.14)_0%,transparent_70%)] blur-3xl"
         />
-        <div className="container relative z-10 max-w-2xl mx-auto px-4">
-          <div className="text-center mb-8 space-y-2">
-            <ScrollReveal distance={20} duration={0.72}>
-              <SectionHeading as="h2" className="font-sans font-semibold tracking-[-0.025em] text-[#0A1628] dark:text-white">
-                Frequently asked questions
-              </SectionHeading>
-            </ScrollReveal>
-            <ScrollReveal distance={18} duration={0.72} delay={0.08}>
-              <p className="text-sm sm:text-base text-[#3B5270] dark:text-[#B8D1EE]">
-                Key details about access, accounts, and workspace modules.
-              </p>
+        <div className="container relative z-10 w-full mx-auto">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+            <div className="lg:col-span-5 space-y-3">
+              <ScrollReveal distance={20} duration={0.72}>
+                <SectionHeading as="h2" className="font-sans font-semibold tracking-[-0.025em] text-[#0A1628] dark:text-white">
+                  Frequently asked questions
+                </SectionHeading>
+              </ScrollReveal>
+              <ScrollReveal distance={18} duration={0.72} delay={0.08}>
+                <p className="text-sm sm:text-base text-[#3B5270] dark:text-[#B8D1EE] leading-relaxed max-w-md">
+                  Key details about access, accounts, and workspace modules across StudentHub.
+                </p>
+              </ScrollReveal>
+              <ScrollReveal distance={16} duration={0.72} delay={0.14}>
+                <div className="pt-2">
+                  <Link
+                    to="/qa-board"
+                    className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#1D4ED8] dark:text-[#60A5FA] hover:underline"
+                  >
+                    <span>Ask a question on the Q&amp;A Board</span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                </div>
+              </ScrollReveal>
+            </div>
+
+            <ScrollReveal
+              distance={20}
+              duration={0.72}
+              delay={0.12}
+              className="lg:col-span-7 rounded-2xl bg-white/80 dark:bg-[#0B1E42]/80 backdrop-blur-md border border-[#C6E0FA] dark:border-[#1E3D75] px-6 sm:px-8 py-2 shadow-xs"
+            >
+              <Accordion type="single" collapsible className="w-full">
+                <AccordionItem value="item-1">
+                  <AccordionTrigger className="text-left text-[15px] font-medium text-[#0A1628] dark:text-white">
+                    Is StudentHub free for students?
+                  </AccordionTrigger>
+                  <AccordionContent className="text-sm text-[#425A78] dark:text-[#AFC8E8] leading-relaxed">
+                    Yes. Core student features including Notes Hub, Study Groups, Events, Quiz Hub, Resume Builder, and Placement Prep are free to use.
+                  </AccordionContent>
+                </AccordionItem>
+                <AccordionItem value="item-2">
+                  <AccordionTrigger className="text-left text-[15px] font-medium text-[#0A1628] dark:text-white">
+                    Do I need a university email to start?
+                  </AccordionTrigger>
+                  <AccordionContent className="text-sm text-[#425A78] dark:text-[#AFC8E8] leading-relaxed">
+                    You can browse public events and resources right away and register with any valid email address. Institutional verification unlocks campus-specific community trust badges.
+                  </AccordionContent>
+                </AccordionItem>
+                <AccordionItem value="item-3" className="border-b-0">
+                  <AccordionTrigger className="text-left text-[15px] font-medium text-[#0A1628] dark:text-white">
+                    What can I manage from the Command Center?
+                  </AccordionTrigger>
+                  <AccordionContent className="text-sm text-[#425A78] dark:text-[#AFC8E8] leading-relaxed">
+                    Once signed in, your dashboard aggregates recent modules, registered events, scheduled virtual classrooms, mentor bookings, placement readiness, and real-time notifications in one view.
+                  </AccordionContent>
+                </AccordionItem>
+              </Accordion>
             </ScrollReveal>
           </div>
-
-          <ScrollReveal
-            distance={20}
-            duration={0.72}
-            delay={0.12}
-            className="rounded-2xl bg-white/80 dark:bg-[#0B1E42]/80 backdrop-blur-md border border-[#C6E0FA] dark:border-[#1E3D75] px-6 py-2 shadow-xs"
-          >
-            <Accordion type="single" collapsible className="w-full">
-              <AccordionItem value="item-1">
-                <AccordionTrigger className="text-left text-[15px] font-medium text-[#0A1628] dark:text-white">
-                  Is StudentHub free for students?
-                </AccordionTrigger>
-                <AccordionContent className="text-sm text-[#425A78] dark:text-[#AFC8E8] leading-relaxed">
-                  Yes. Core student features including Notes Hub, Study Groups, Events, Quiz Hub, Resume Builder, and Placement Prep are free to use.
-                </AccordionContent>
-              </AccordionItem>
-              <AccordionItem value="item-2">
-                <AccordionTrigger className="text-left text-[15px] font-medium text-[#0A1628] dark:text-white">
-                  Do I need a university email to start?
-                </AccordionTrigger>
-                <AccordionContent className="text-sm text-[#425A78] dark:text-[#AFC8E8] leading-relaxed">
-                  You can browse public events and resources right away and register with any valid email address. Institutional verification unlocks campus-specific community trust badges.
-                </AccordionContent>
-              </AccordionItem>
-              <AccordionItem value="item-3" className="border-b-0">
-                <AccordionTrigger className="text-left text-[15px] font-medium text-[#0A1628] dark:text-white">
-                  What can I manage from the Command Center?
-                </AccordionTrigger>
-                <AccordionContent className="text-sm text-[#425A78] dark:text-[#AFC8E8] leading-relaxed">
-                  Once signed in, your dashboard aggregates recent modules, registered events, scheduled virtual classrooms, mentor bookings, placement readiness, and real-time notifications in one view.
-                </AccordionContent>
-              </AccordionItem>
-            </Accordion>
-          </ScrollReveal>
         </div>
       </section>
 
@@ -804,7 +830,7 @@ const Index = () => {
           className="pointer-events-none absolute top-10 -right-24 h-[380px] w-[540px]"
           innerClassName="w-full h-full rounded-full bg-[radial-gradient(circle,rgba(147,197,253,0.38)_0%,transparent_72%)] dark:bg-[radial-gradient(circle,rgba(56,189,248,0.14)_0%,transparent_72%)] blur-3xl"
         />
-        <div className="container relative z-10 max-w-6xl mx-auto px-4">
+        <div className="container relative z-10 w-full mx-auto">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
             <div className="max-w-xl space-y-2">
               <ScrollReveal distance={20} duration={0.72}>
@@ -819,7 +845,7 @@ const Index = () => {
               </ScrollReveal>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2 shrink-0 xl:hidden">
               <button
                 type="button"
                 onClick={() => scrollTestimonials("left")}
@@ -839,10 +865,10 @@ const Index = () => {
             </div>
           </div>
 
-          {/* Horizontal Card Track (exact Filmora tall rounded card rhythm in Frosted White / Cobalt) */}
+          {/* Full-Viewport 4-Card Row on Desktop / Horizontal Card Track on Mobile & Tablet */}
           <div
             ref={testimonialTrackRef}
-            className="flex gap-5 overflow-x-auto pb-4 snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="flex gap-5 xl:gap-6 overflow-x-auto xl:overflow-visible pb-4 snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             {TESTIMONIAL_CARDS.map((card, idx) => (
               <ScrollReveal
@@ -850,7 +876,7 @@ const Index = () => {
                 distance={20}
                 duration={0.72}
                 delay={idx * 0.08}
-                className="w-[310px] sm:w-[345px] lg:w-[360px] shrink-0 snap-start"
+                className="w-[310px] sm:w-[345px] xl:w-auto xl:flex-1 xl:min-w-0 shrink-0 snap-start"
               >
                 <div className="group relative h-full min-h-[380px] overflow-hidden rounded-[22px] p-6 bg-white/85 dark:bg-[#0B1E42]/85 backdrop-blur-md border border-[#C6E0FA]/90 dark:border-[#1E3D75] shadow-[0_12px_36px_-16px_rgba(15,53,112,0.16)] flex flex-col justify-between transition-all duration-300 hover:border-[#2C569F] dark:hover:border-[#60A5FA] hover:shadow-[0_20px_48px_-16px_rgba(8,25,61,0.45)]">
                   {card.type === "quote" && (
@@ -950,37 +976,39 @@ const Index = () => {
             distance={18}
             duration={0.72}
             delay={0.1}
-            className="mt-10 pt-8 border-t border-[#BBD9F8]/70 dark:border-[#1B3A70] flex flex-col md:flex-row md:items-center justify-between gap-6"
+            className="mt-10 pt-8 border-t border-[#BBD9F8]/70 dark:border-[#1B3A70]"
           >
-            <div className="space-y-1">
-              <h3 className="font-sans font-semibold text-xl sm:text-2xl tracking-[-0.025em] text-[#0A1628] dark:text-white">
-                Join the StudentHub Community
-              </h3>
-              <p className="text-sm text-[#3B5270] dark:text-[#B8D1EE]">
-                Connect with students, discover new ideas, and stay active across campus groups.
-              </p>
-            </div>
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+              <div className="space-y-1">
+                <h3 className="font-sans font-semibold text-xl sm:text-2xl tracking-[-0.025em] text-[#0A1628] dark:text-white">
+                  Join the StudentHub Community
+                </h3>
+                <p className="text-sm text-[#3B5270] dark:text-[#B8D1EE]">
+                  Connect with students, discover new ideas, and stay active across campus groups.
+                </p>
+              </div>
 
-            <div className="flex flex-wrap items-center gap-3">
-              {COMMUNITY_LINKS.map((item) => (
-                <Link
-                  key={item.href}
-                  to={item.href}
-                  aria-label={item.label}
-                  title={item.label}
-                  className={`h-10 w-10 rounded-full flex items-center justify-center shadow-sm transition-transform hover:-translate-y-0.5 hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] ${item.bg}`}
-                >
-                  <item.icon className="h-4 w-4" aria-hidden="true" />
-                </Link>
-              ))}
+              <div className="flex flex-wrap items-center gap-3">
+                {COMMUNITY_LINKS.map((item) => (
+                  <Link
+                    key={item.href}
+                    to={item.href}
+                    aria-label={item.label}
+                    title={item.label}
+                    className={`h-10 w-10 rounded-full flex items-center justify-center shadow-sm transition-transform hover:-translate-y-0.5 hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] ${item.bg}`}
+                  >
+                    <item.icon className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                ))}
+              </div>
             </div>
           </ScrollReveal>
         </div>
       </section>
 
-      {/* Clean Honest Footer — Integrated Sky / Navy Surface */}
+      {/* Clean Honest Footer — Full-Viewport Sky / Navy Surface */}
       <footer className="border-t border-[#BBD9F8]/70 dark:border-[#1B3A70] bg-[#EAF4FF]/85 dark:bg-[#061126] py-14">
-        <ScrollReveal distance={20} duration={0.72} className="container max-w-6xl mx-auto px-4">
+        <ScrollReveal distance={20} duration={0.72} className="container w-full mx-auto">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-10">
             <div className="col-span-2 md:col-span-1 space-y-3">
               <div className="flex items-center gap-2">

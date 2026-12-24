@@ -260,7 +260,7 @@ const QuizCreate = () => {
   return (
     <div className="min-h-screen bg-muted/30">
       <Header />
-      <div className="container max-w-4xl mx-auto py-8 px-4">
+      <div className="container mx-auto py-8 px-4 sm:px-6 lg:px-8 xl:px-10">
         <Button variant="ghost" className="mb-6" onClick={() => navigate('/quizzes')}>
           <ArrowLeft className="h-4 w-4 mr-2" /> Back to Quizzes
         </Button>

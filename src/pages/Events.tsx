@@ -160,7 +160,7 @@ export default function Events() {
       
       {/* COMMAND BAR */}
       <div className="py-5 bg-background relative z-10 border-b border-border">
-        <div className="container mx-auto px-4 max-w-7xl">
+        <div className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             {/* Search */}
             <div className="w-full md:max-w-xl">
@@ -216,7 +216,7 @@ export default function Events() {
         </div>
       </div>
 
-      <div className="container mx-auto px-4 py-8 max-w-7xl">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-8">
         <div className="flex flex-col lg:flex-row gap-8 items-start">
           
           {/* DESKTOP SIDEBAR FILTER */}

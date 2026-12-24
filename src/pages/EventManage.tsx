@@ -136,7 +136,7 @@ export default function EventManage() {
       
       {/* Premium Dashboard Header */}
       <div className="bg-muted pt-24 pb-12 border-b">
-        <div className="container mx-auto px-4 max-w-6xl">
+        <div className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10">
           <Button variant="ghost" size="sm" className="mb-6 -ml-3 text-muted-foreground hover:text-foreground" onClick={() => navigate('/events')}>
             <ArrowLeft className="w-4 h-4 mr-2" /> Back to Events
           </Button>
@@ -167,7 +167,7 @@ export default function EventManage() {
         </div>
       </div>
 
-      <div className="container mx-auto px-4 py-12 max-w-6xl">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-12">
         <Tabs defaultValue="overview" className="w-full">
           <TabsList className="mb-8 bg-muted/50 p-1.5 rounded-xl border border-muted flex flex-wrap h-auto">
             <TabsTrigger value="overview" className="gap-2 rounded-lg py-2.5 px-6"><BarChart3 className="w-4 h-4" /> Overview</TabsTrigger>

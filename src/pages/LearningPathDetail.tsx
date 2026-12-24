@@ -167,7 +167,7 @@ const LearningPathDetail = () => {
         </div>
       </div>
 
-      <div className="container mx-auto px-4 py-12 max-w-4xl">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-12">
         <h2 className="text-2xl font-bold mb-8">Courses in this Path</h2>
         
         <div className="space-y-4">

@@ -146,7 +146,7 @@ export default function AdminAlumniPanel() {
   return (
     <div className="min-h-screen bg-gray-50/50">
       <Header />
-      <main className="max-w-6xl mx-auto p-4 md:p-6 mt-6 pb-20">
+      <main className="container w-full mx-auto p-4 md:p-6 mt-6 pb-20">
         <div className="flex items-center justify-between mb-6">
           <div>
             <h1 className="text-3xl font-bold font-serif text-foreground">Alumni Management</h1>

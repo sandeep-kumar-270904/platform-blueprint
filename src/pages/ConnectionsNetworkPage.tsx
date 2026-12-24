@@ -201,7 +201,7 @@ export const ConnectionsNetworkPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-gray-50/50">
       <Header />
-      <main className="max-w-5xl mx-auto p-4 md:p-6 mt-6 pb-20 space-y-8">
+      <main className="container w-full mx-auto p-4 md:p-6 mt-6 pb-20 space-y-8">
         
         <div>
           <h1 className="text-3xl font-bold tracking-tight mb-2">My Network</h1>

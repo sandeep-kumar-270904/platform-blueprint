@@ -99,7 +99,7 @@ const QABoard = () => {
           </Button>
         </div>
 
-        <div className="max-w-4xl mx-auto space-y-3">
+        <div className="container w-full mx-auto space-y-3">
           {loading ? (
             <div className="flex justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>
           ) : questions.length === 0 ? (

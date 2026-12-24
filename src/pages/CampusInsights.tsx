@@ -52,7 +52,7 @@ const CampusInsights: React.FC = () => {
   if (!data) return null;
 
   return (
-    <div className="container mx-auto px-4 py-8 max-w-7xl">
+    <div className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-8">
       <div className="flex justify-between items-center mb-8">
         <div className="flex items-center gap-4">
           <Button variant="ghost" onClick={() => navigate('/jobs')} className="text-gray-500 -ml-4">

@@ -157,7 +157,7 @@ export const MessagingPage: React.FC = () => {
     <div className="min-h-screen bg-gray-50 flex flex-col">
       <Header />
       
-      <main className="flex-1 max-w-6xl w-full mx-auto md:p-6 flex flex-col md:flex-row gap-6 mt-4 h-[calc(100vh-80px)]">
+      <main className="flex-1 container w-full w-full mx-auto md:p-6 flex flex-col md:flex-row gap-6 mt-4 h-[calc(100vh-80px)]">
         
         {/* Sidebar */}
         <div className={`w-full md:w-1/3 bg-white border rounded-xl flex flex-col overflow-hidden shadow-sm ${activeConversation ? 'hidden md:flex' : 'flex'}`}>

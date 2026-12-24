@@ -192,7 +192,7 @@ export const Header = () => {
           isScrolled ? "py-0 shadow-sm" : "py-1"
         )}
       >
-        <div className="container mx-auto px-4 flex h-16 items-center justify-between gap-4">
+        <div className="container mx-auto flex h-16 items-center justify-between gap-4">
           {/* Left: Brand Mark */}
           <div className="flex items-center shrink-0">
             <Link

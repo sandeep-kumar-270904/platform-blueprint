@@ -54,7 +54,7 @@ export default function UserProfile() {
     return (
       <div className="min-h-screen bg-[var(--paper)]">
         <Header />
-        <div className="container mx-auto px-4 pt-24 pb-12 max-w-5xl">
+        <div className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 pt-24 pb-12">
           <Skeleton className="h-64 w-full rounded-xl mb-8" />
           <div className="grid md:grid-cols-3 gap-6">
             <div className="md:col-span-1 space-y-6">
@@ -84,7 +84,7 @@ export default function UserProfile() {
     <div className="min-h-screen bg-[var(--paper)]">
       <Header />
       
-      <main className="container mx-auto px-4 pt-24 pb-12 max-w-5xl">
+      <main className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 pt-24 pb-12">
         {/* Hero Section */}
         <div className="bg-white rounded-2xl shadow-sm border overflow-hidden mb-8">
           <div className="h-32 bg-gradient-to-r from-blue-500 to-indigo-600"></div>

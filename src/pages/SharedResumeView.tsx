@@ -140,7 +140,7 @@ const SharedResumeView = () => {
       </div>
       
       <div className="flex-1 p-8">
-        <div className="max-w-4xl mx-auto h-[80vh] shadow-xl rounded-lg overflow-hidden bg-white">
+        <div className="container w-full mx-auto h-[80vh] shadow-xl rounded-lg overflow-hidden bg-white">
           <PDFViewer width="100%" height="100%" className="border-none">
             <ResumePDF resume={resume} />
           </PDFViewer>

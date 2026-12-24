@@ -159,7 +159,7 @@ export default function AMADetailPage() {
   return (
     <div className="min-h-screen bg-background">
       <Header />
-      <div className="container mx-auto px-4 py-12 max-w-5xl">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-12">
         <div className="flex flex-col md:flex-row gap-8">
           
           <div className="w-full md:w-1/3 space-y-6">

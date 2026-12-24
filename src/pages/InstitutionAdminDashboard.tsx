@@ -31,7 +31,7 @@ export default function InstitutionAdminDashboard() {
   return (
     <div className="min-h-screen bg-background flex flex-col">
       <Header />
-      <main className="flex-1 container mx-auto px-4 py-8 max-w-6xl">
+      <main className="flex-1 container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-8">
         <h1 className="text-3xl font-bold mb-2">Institution Command Center</h1>
         <p className="text-muted-foreground mb-8">Overview of your students' quiz engagement and performance.</p>
 

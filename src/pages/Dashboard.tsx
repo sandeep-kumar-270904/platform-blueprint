@@ -440,7 +440,7 @@ const Dashboard = () => {
     <div className="min-h-screen bg-background">
       <Header />
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-5 pb-10 space-y-5">
+      <div className="container mx-auto pt-5 pb-10 space-y-5">
         {/* Impersonation Banner (Preserved for Admin Impersonation Route) */}
         {impersonateUserId && (
           <div className="bg-[var(--status-error-bg)] border border-[var(--status-error-border)] text-[var(--status-error-fg)] p-4 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">

@@ -47,7 +47,7 @@ const Wellness = () => {
         </section>
       </ParallaxSection>
 
-      <div className="container mx-auto px-4 py-12 max-w-4xl">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-12">
         <ScrollReveal delay={0.1}>
           <Card className="mb-8">
             <CardHeader>

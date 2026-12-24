@@ -414,7 +414,7 @@ export default function SkillSwap() {
               </div>
             )}
             
-            <div className="max-w-4xl mx-auto flex gap-4">
+            <div className="container w-full mx-auto flex gap-4">
               <div className="relative flex-1">
                 <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                 <Input 
@@ -437,7 +437,7 @@ export default function SkillSwap() {
             ) : offersData?.data?.length === 0 ? (
               <p className="text-center text-muted-foreground py-12">No skill offers found. Be the first to post one!</p>
             ) : (
-              <div className="grid md:grid-cols-2 gap-6 max-w-4xl mx-auto">
+              <div className="grid md:grid-cols-2 gap-6 container w-full mx-auto">
                 {offersData?.data?.map((offer: SkillOffer, index: number) => (
                   <ScrollReveal key={offer._id} delay={0.05 * (index + 1)}>
                     <OfferCard 
@@ -460,7 +460,7 @@ export default function SkillSwap() {
                  <p className="text-sm">Try adding more skills to your 'wants to learn' list or post a new offer.</p>
                </div>
             ) : (
-              <div className="grid md:grid-cols-2 gap-6 max-w-4xl mx-auto">
+              <div className="grid md:grid-cols-2 gap-6 container w-full mx-auto">
                 {matches?.map((match: SkillMatch, i: number) => (
                   <MatchCard key={i} match={match} onRequest={handleRequestExchange} />
                 ))}
@@ -469,7 +469,7 @@ export default function SkillSwap() {
           </TabsContent>
 
           <TabsContent value="requests">
-            <div className="max-w-4xl mx-auto space-y-8">
+            <div className="container w-full mx-auto space-y-8">
               <div>
                 <h3 className="text-lg font-bold mb-4">Incoming Requests</h3>
                 {requestsLoading ? <p>Loading...</p> : requests?.incoming?.length === 0 ? <p className="text-sm text-muted-foreground">No incoming requests.</p> : (
@@ -555,7 +555,7 @@ export default function SkillSwap() {
           </TabsContent>
 
           <TabsContent value="sessions">
-            <div className="max-w-4xl mx-auto space-y-8">
+            <div className="container w-full mx-auto space-y-8">
               <div>
                 <h3 className="text-lg font-bold mb-4">My Skill Sessions</h3>
                 {sessionsLoading ? <p>Loading...</p> : sessions?.length === 0 ? <p className="text-sm text-muted-foreground">No sessions scheduled.</p> : (
@@ -666,7 +666,7 @@ export default function SkillSwap() {
             ) : myOffers?.length === 0 ? (
               <p className="text-center text-muted-foreground py-12">You haven't posted any offers yet.</p>
             ) : (
-              <div className="grid md:grid-cols-2 gap-6 max-w-4xl mx-auto">
+              <div className="grid md:grid-cols-2 gap-6 container w-full mx-auto">
                 {myOffers?.map((offer: SkillOffer) => (
                   <Card key={offer._id}>
                     <CardHeader>

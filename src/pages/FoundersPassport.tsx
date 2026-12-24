@@ -158,7 +158,7 @@ const FoundersPassport = () => {
             </Card>
           </ScrollReveal>
         ) : (
-          <div className="max-w-4xl mx-auto space-y-8">
+          <div className="container w-full mx-auto space-y-8">
             {/* Identity Card */}
             <ScrollReveal>
               <motion.div

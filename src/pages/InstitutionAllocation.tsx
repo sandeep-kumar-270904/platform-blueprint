@@ -124,7 +124,7 @@ const InstitutionAllocation = () => {
   return (
     <div className="min-h-screen bg-background pb-12">
       <Header />
-      <div className="container mx-auto px-4 py-8 max-w-6xl">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-8">
         <Button variant="ghost" className="mb-6 pl-0" onClick={() => navigate('/institution-dashboard')}>
           <ArrowLeft className="h-4 w-4 mr-2" /> Back to Dashboard
         </Button>

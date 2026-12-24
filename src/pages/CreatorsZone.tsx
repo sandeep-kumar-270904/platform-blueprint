@@ -546,7 +546,7 @@ const CreatorsZone: React.FC = () => {
           </TabsContent>
 
           <TabsContent value="analytics" className="pt-4">
-            <div className="max-w-6xl mx-auto">
+            <div className="container w-full mx-auto">
               <CreatorAnalytics />
             </div>
           </TabsContent>

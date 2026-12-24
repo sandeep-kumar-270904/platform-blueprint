@@ -150,7 +150,7 @@ const LiveQuizHost = () => {
     <div className="min-h-screen bg-muted/30 flex flex-col">
       <Header />
       
-      <div className="container max-w-5xl mx-auto px-4 py-8 flex-1 flex flex-col">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-8 flex-1 flex flex-col">
         <div className="flex justify-between items-center mb-6">
           <h1 className="text-2xl font-bold">Hosting: {quiz.title}</h1>
           {sessionInfo && (

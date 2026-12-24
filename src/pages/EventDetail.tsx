@@ -469,7 +469,7 @@ const EventDetail = () => {
   return (
     <div className="min-h-screen bg-background text-foreground">
       <Header />
-      <div className="container mx-auto px-4 pt-24 pb-32 md:pb-12 max-w-6xl">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 pt-24 pb-32 md:pb-12">
         <Button variant="ghost" onClick={() => navigate("/events")} className="mb-6 -ml-4">
           <ArrowLeft className="mr-2 h-4 w-4" /> Back to Events
         </Button>

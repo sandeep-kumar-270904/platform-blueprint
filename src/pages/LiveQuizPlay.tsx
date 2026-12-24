@@ -158,7 +158,7 @@ const LiveQuizPlay = () => {
       )}
       <Header />
       
-      <div className="container max-w-5xl mx-auto px-4 py-8 flex-1 flex flex-col">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-8 flex-1 flex flex-col">
         {sessionState === 'waiting_room' && pacingMode === 'host' && (
           <Card className="flex-1 border-0 shadow-md text-center py-12 flex flex-col items-center justify-center bg-background">
             <Loader2 className="h-12 w-12 text-primary animate-spin mb-6" />

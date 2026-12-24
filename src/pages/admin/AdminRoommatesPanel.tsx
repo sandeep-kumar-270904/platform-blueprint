@@ -101,7 +101,7 @@ export default function AdminRoommatesPanel() {
   if (loading) return <div className="p-8 text-center">Loading Roommate Admin...</div>;
 
   return (
-    <div className="container mx-auto p-6 max-w-7xl">
+    <div className="container mx-auto p-6">
       <div className="mb-8">
         <h1 className="text-3xl font-bold tracking-tight">Roommate Finder Moderation</h1>
         <p className="text-muted-foreground mt-2">Manage roommate profiles, monitor connection activity, and enforce community guidelines.</p>

@@ -65,14 +65,14 @@ export const LearningResourceDetail = () => {
 
   if (isStudyMode) {
     return (
-      <div className="container mx-auto py-6 px-4 max-w-6xl">
+      <div className="container mx-auto py-6 px-4 sm:px-6 lg:px-8 xl:px-10">
         <StudyMode resource={resource} onExit={() => setIsStudyMode(false)} />
       </div>
     );
   }
 
   return (
-    <div className="container mx-auto py-8 px-4 max-w-5xl">
+    <div className="container mx-auto py-8 px-4 sm:px-6 lg:px-8 xl:px-10">
       <Button variant="ghost" onClick={() => navigate(-1)} className="mb-6 -ml-4">
         <ArrowLeft className="w-4 h-4 mr-2" /> Back to Resources
       </Button>

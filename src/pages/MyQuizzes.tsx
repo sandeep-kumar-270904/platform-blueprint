@@ -114,7 +114,7 @@ const MyQuizzes = () => {
     <div className="min-h-screen bg-muted/30">
       <Header />
       
-      <div className="container max-w-6xl mx-auto px-4 py-12">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-12">
         <div className="flex justify-between items-end mb-8">
           <div>
             <h1 className="text-4xl font-bold tracking-tight mb-2">My Quiz Dashboard</h1>

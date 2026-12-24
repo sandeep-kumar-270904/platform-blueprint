@@ -225,7 +225,7 @@ const TechNews = () => {
       <section className="relative pt-24 pb-12 overflow-hidden border-b border-border/10">
         <div className="container mx-auto px-4 relative z-10">
           <ScrollReveal direction="down">
-            <div className="mx-auto max-w-4xl text-center">
+            <div className="mx-auto container w-full text-center">
               <Badge variant="outline" className="mb-6 bg-black text-white hover:bg-black/90 border-0 px-4 py-1 font-semibold tracking-wide">
                 <Newspaper className="mr-2 h-4 w-4" />
                 Latest Updates
@@ -291,7 +291,7 @@ const TechNews = () => {
         </div>
       </section>
 
-      <div className="container mx-auto px-4 py-10 flex-1 max-w-6xl">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-10 flex-1">
         
         {!adminMode && !searchInput && (
           <>
@@ -353,7 +353,7 @@ const TechNews = () => {
         </div>
 
         {/* Feed */}
-        <div className="max-w-4xl mx-auto space-y-8">
+        <div className="container w-full mx-auto space-y-8">
           {loading && articles.length === 0 ? (
             <div className="space-y-8">
               {[1, 2, 3].map(i => (

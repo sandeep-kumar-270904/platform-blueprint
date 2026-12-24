@@ -18,7 +18,7 @@ const JobsPortal = () => {
     <div className="min-h-screen bg-background flex flex-col">
       <Header />
       <main id="main-content" className="container mx-auto px-4 py-8 flex-1">
-        <div className="max-w-4xl mx-auto space-y-6">
+        <div className="container w-full mx-auto space-y-6">
           <SectionHeader
             as="h1"
             eyebrow="Opportunities"

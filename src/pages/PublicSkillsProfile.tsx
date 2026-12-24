@@ -28,7 +28,7 @@ export default function PublicSkillsProfile() {
     return (
       <div className="min-h-screen bg-background">
         <Header />
-        <main className="container mx-auto px-4 pt-24 pb-12 max-w-4xl space-y-8">
+        <main className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 pt-24 pb-12 space-y-8">
           <Skeleton className="h-32 w-full rounded-lg" />
           <div className="grid md:grid-cols-2 gap-6">
             <Skeleton className="h-48 w-full" />
@@ -43,7 +43,7 @@ export default function PublicSkillsProfile() {
     return (
       <div className="min-h-screen bg-background">
         <Header />
-        <main className="container mx-auto px-4 pt-24 pb-12 max-w-4xl">
+        <main className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 pt-24 pb-12">
           <EmptyState 
             icon={Lock}
             title="Profile is Private"
@@ -59,7 +59,7 @@ export default function PublicSkillsProfile() {
   return (
     <div className="min-h-screen bg-background flex flex-col">
       <Header />
-      <main className="container mx-auto px-4 pt-24 pb-12 max-w-4xl flex-grow">
+      <main className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 pt-24 pb-12 flex-grow">
         
         {/* Profile Header */}
         <div className="bg-card/60 backdrop-blur border border-border/50 rounded-2xl p-6 md:p-8 flex flex-col md:flex-row items-center md:items-start gap-6 shadow-sm mb-8">

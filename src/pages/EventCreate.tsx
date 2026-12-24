@@ -725,7 +725,7 @@ export default function EventCreate() {
 
       {/* Sticky Bottom Action Bar */}
       <div className="sticky bottom-0 z-40 bg-background border-t p-4 pb-safe shadow-[0_-10px_40px_rgba(0,0,0,0.1)]">
-        <div className="container mx-auto max-w-2xl lg:max-w-6xl flex justify-between items-center">
+        <div className="container mx-auto max-w-2xl lg: flex justify-between items-center">
            <div>
              {currentStep > 1 && (
                <Button variant="outline" onClick={handleBack}>

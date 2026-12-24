@@ -83,7 +83,7 @@ const Hostels = () => {
       </ParallaxSection>
 
       <div className="container mx-auto px-4 py-12">
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-end mb-8 max-w-5xl mx-auto gap-4">
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-end mb-8 container w-full mx-auto gap-4">
           <div>
             <h2 className="text-2xl font-bold">Available Hostels</h2>
             <p className="text-muted-foreground">Discover verified listings around campus</p>
@@ -142,7 +142,7 @@ const Hostels = () => {
                   <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
                 </div>
               ) : showEmptyState ? (
-                <div className="max-w-5xl mx-auto text-center py-24 bg-secondary/20 rounded-xl border border-border/50">
+                <div className="container w-full mx-auto text-center py-24 bg-secondary/20 rounded-xl border border-border/50">
                   <Building2 className="h-16 w-16 mx-auto text-muted-foreground opacity-50 mb-4" />
                   <h3 className="text-xl font-bold text-foreground mb-2">No hostels listed yet</h3>
                   <p className="text-muted-foreground mb-6 max-w-md mx-auto">
@@ -153,7 +153,7 @@ const Hostels = () => {
                   </Button>
                 </div>
               ) : showNoMatches ? (
-                <div className="max-w-5xl mx-auto text-center py-24 bg-secondary/20 rounded-xl border border-border/50">
+                <div className="container w-full mx-auto text-center py-24 bg-secondary/20 rounded-xl border border-border/50">
                   <SearchX className="h-16 w-16 mx-auto text-muted-foreground opacity-50 mb-4" />
                   <h3 className="text-xl font-bold text-foreground mb-2">No hostels match your search</h3>
                   <p className="text-muted-foreground mb-6 max-w-md mx-auto">
@@ -164,7 +164,7 @@ const Hostels = () => {
                   </Button>
                 </div>
               ) : viewMode === "grid" ? (
-                <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 max-w-5xl mx-auto animate-in fade-in duration-300">
+                <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 container w-full mx-auto animate-in fade-in duration-300">
                   {hostels?.map((hostel: Hostel, index: number) => (
                     <ScrollReveal key={hostel._id} delay={0.1 * (index + 1)}>
                       <HostelCard 
@@ -175,7 +175,7 @@ const Hostels = () => {
                   ))}
                 </div>
               ) : (
-                <div className="max-w-5xl mx-auto animate-in fade-in duration-300">
+                <div className="container w-full mx-auto animate-in fade-in duration-300">
                   <HostelsMapView hostels={hostels || []} onSelectHostel={setSelectedHostel} />
                 </div>
               )}
@@ -195,7 +195,7 @@ const Hostels = () => {
                 <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
               </div>
             ) : showEmptyState ? (
-              <div className="max-w-5xl mx-auto text-center py-24 bg-secondary/20 rounded-xl border border-border/50">
+              <div className="container w-full mx-auto text-center py-24 bg-secondary/20 rounded-xl border border-border/50">
                 <Building2 className="h-16 w-16 mx-auto text-muted-foreground opacity-50 mb-4" />
                 <h3 className="text-xl font-bold text-foreground mb-2">No hostels listed yet</h3>
                 <p className="text-muted-foreground mb-6 max-w-md mx-auto">
@@ -206,7 +206,7 @@ const Hostels = () => {
                 </Button>
               </div>
             ) : showNoMatches ? (
-              <div className="max-w-5xl mx-auto text-center py-24 bg-secondary/20 rounded-xl border border-border/50">
+              <div className="container w-full mx-auto text-center py-24 bg-secondary/20 rounded-xl border border-border/50">
                 <SearchX className="h-16 w-16 mx-auto text-muted-foreground opacity-50 mb-4" />
                 <h3 className="text-xl font-bold text-foreground mb-2">No hostels match your search</h3>
                 <p className="text-muted-foreground mb-6 max-w-md mx-auto">
@@ -217,7 +217,7 @@ const Hostels = () => {
                 </Button>
               </div>
             ) : viewMode === "grid" ? (
-              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 max-w-5xl mx-auto animate-in fade-in duration-300">
+              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 container w-full mx-auto animate-in fade-in duration-300">
                 {hostels?.map((hostel: Hostel, index: number) => (
                   <ScrollReveal key={hostel._id} delay={0.1 * (index + 1)}>
                     <HostelCard 
@@ -228,7 +228,7 @@ const Hostels = () => {
                 ))}
               </div>
             ) : (
-              <div className="max-w-5xl mx-auto animate-in fade-in duration-300">
+              <div className="container w-full mx-auto animate-in fade-in duration-300">
                 <HostelsMapView hostels={hostels || []} onSelectHostel={setSelectedHostel} />
               </div>
             )}

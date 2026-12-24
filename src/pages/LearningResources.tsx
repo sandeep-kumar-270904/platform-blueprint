@@ -66,7 +66,7 @@ export const LearningResources = () => {
   return (
     <div className="min-h-screen bg-background flex flex-col">
       <Header />
-      <div className="container mx-auto py-8 px-4 max-w-7xl flex-1">
+      <div className="container mx-auto py-8 px-4 sm:px-6 lg:px-8 xl:px-10 flex-1">
         
         {/* Top Controls Row */}
         <div className="flex flex-col md:flex-row gap-4 items-start md:items-center justify-between mb-6 border-b pb-4 mt-4">

@@ -74,7 +74,7 @@ export const DeveloperSettings: React.FC = () => {
   if (loading) return <div className="p-12 flex justify-center"><Loader2 className="h-8 w-8 animate-spin" /></div>;
 
   return (
-    <div className="space-y-6 max-w-4xl mx-auto">
+    <div className="space-y-6 container w-full mx-auto">
       <div>
         <h2 className="text-2xl font-bold tracking-tight">Developer API Access</h2>
         <p className="text-muted-foreground">Generate scoped read-only tokens to use your resume data in personal projects or portfolios.</p>

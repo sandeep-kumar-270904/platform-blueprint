@@ -90,7 +90,7 @@ export default function AMASessionsPage() {
             ) : upcoming.length === 0 ? (
               <p className="text-center text-muted-foreground py-12">No upcoming AMAs currently scheduled.</p>
             ) : (
-              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 max-w-6xl mx-auto">
+              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 container w-full mx-auto">
                 {upcoming.map((session, idx) => (
                   <ScrollReveal key={session._id} delay={0.1 * idx}>
                     <SessionCard session={session} user={user} busy={busy} onRegister={handleRegister} />
@@ -106,7 +106,7 @@ export default function AMASessionsPage() {
             ) : past.length === 0 ? (
               <p className="text-center text-muted-foreground py-12">No past AMAs found.</p>
             ) : (
-              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 max-w-6xl mx-auto">
+              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 container w-full mx-auto">
                 {past.map((session, idx) => (
                   <ScrollReveal key={session._id} delay={0.1 * idx}>
                     <SessionCard session={session} user={user} busy={busy} onRegister={handleRegister} />

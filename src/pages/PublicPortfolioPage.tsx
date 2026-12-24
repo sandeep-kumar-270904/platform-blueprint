@@ -66,7 +66,7 @@ export const PublicPortfolioPage = () => {
 
   return (
     <main className={`min-h-screen py-14 px-4 ${themeClass}`}>
-      <div className="max-w-4xl mx-auto space-y-12">
+      <div className="container w-full mx-auto space-y-12">
         <header className="text-center space-y-3 border-b border-black/10 pb-8">
           <h1 className="text-3xl sm:text-5xl font-bold tracking-tight">
             {data?.personalInfo?.fullName || 'Student Portfolio'}

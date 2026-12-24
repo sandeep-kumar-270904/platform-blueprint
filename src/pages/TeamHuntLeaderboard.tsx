@@ -21,7 +21,7 @@ export default function TeamHuntLeaderboard() {
   const getInitials = (name?: string) => name ? name.substring(0, 2).toUpperCase() : "?";
 
   return (
-    <div className="container py-8 max-w-5xl mx-auto space-y-8 animate-in fade-in duration-500">
+    <div className="container py-8 mx-auto space-y-8 animate-in fade-in duration-500">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h1 className="text-3xl font-bold flex items-center gap-2">

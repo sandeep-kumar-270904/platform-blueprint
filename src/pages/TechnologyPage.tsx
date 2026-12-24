@@ -52,7 +52,7 @@ export const TechnologyPage = () => {
   }, [technologySlug, navigate]);
 
   return (
-    <div className="container mx-auto py-8 px-4 max-w-7xl">
+    <div className="container mx-auto py-8 px-4 sm:px-6 lg:px-8 xl:px-10">
       <Button variant="ghost" onClick={() => navigate('/learning-resources')} className="mb-6 -ml-4">
         <ArrowLeft className="w-4 h-4 mr-2" /> Back to Discover
       </Button>

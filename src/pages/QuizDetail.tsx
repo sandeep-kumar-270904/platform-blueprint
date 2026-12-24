@@ -192,7 +192,7 @@ const QuizDetail = () => {
     <div className="min-h-screen bg-muted/30">
       <Header />
       
-      <div className="container max-w-5xl mx-auto px-4 py-8">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-8">
         <Button variant="ghost" className="mb-6" onClick={() => navigate('/quizzes')}>
           <ArrowLeft className="h-4 w-4 mr-2" /> Back to Quizzes
         </Button>

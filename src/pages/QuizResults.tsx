@@ -56,7 +56,7 @@ const QuizResults = () => {
   return (
     <div className="min-h-screen bg-background pb-20">
       <Header />
-      <div className="container mx-auto px-4 py-8 max-w-4xl">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-8">
         <ScrollReveal>
           <div className="flex flex-col md:flex-row gap-6 mb-8 items-center justify-between">
             <div>

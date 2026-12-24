@@ -33,7 +33,7 @@ export default function PlacementResumeTools() {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <div className="max-w-7xl mx-auto px-4 py-8">
+      <div className="container w-full mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-8">
         <button 
           onClick={() => navigate('/placement')}
           className="flex items-center text-slate-500 hover:text-slate-800 mb-6 transition-colors"

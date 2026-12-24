@@ -59,7 +59,7 @@ export default function TeacherDashboard() {
   if (loading) return <div className="p-8 text-center"><Loader2 className="w-8 h-8 animate-spin mx-auto" /></div>;
 
   return (
-    <div className="container mx-auto p-6 max-w-7xl space-y-8">
+    <div className="container mx-auto p-6 space-y-8">
       <div className="flex items-center gap-3">
         <BookOpen className="w-8 h-8 text-blue-500" />
         <h1 className="text-3xl font-bold">Teacher Dashboard</h1>

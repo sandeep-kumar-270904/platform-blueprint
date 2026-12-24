@@ -57,7 +57,7 @@ export default function QuestionDetail() {
     <div className="min-h-screen bg-background">
       <Header />
       
-      <main className="container mx-auto px-4 py-8 mt-16 max-w-5xl">
+      <main className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-8 mt-16">
         <Button variant="ghost" className="mb-6 -ml-4" onClick={() => navigate(-1)}>
           <ArrowLeft className="w-4 h-4 mr-2" /> Back to Feed
         </Button>

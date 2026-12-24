@@ -72,7 +72,7 @@ const Forum = () => {
           </div>
         </div>
 
-        <div className="max-w-4xl mx-auto">
+        <div className="container w-full mx-auto">
           <Tabs value={tab} onValueChange={(v) => setTab(v as any)} className="mb-4">
             <TabsList className="grid grid-cols-3 w-full max-w-md mx-auto">
               <TabsTrigger value="recent">Recent</TabsTrigger>

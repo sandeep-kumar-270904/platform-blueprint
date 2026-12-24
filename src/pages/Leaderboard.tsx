@@ -88,7 +88,7 @@ export default function Leaderboard() {
   };
 
   return (
-    <div className="container mx-auto p-4 md:p-8 max-w-4xl space-y-8">
+    <div className="container mx-auto p-4 md:p-8 space-y-8">
       <div className="flex flex-col md:flex-row justify-between items-center gap-4">
         <div>
           <h1 className="text-4xl font-extrabold tracking-tight">Leaderboards</h1>

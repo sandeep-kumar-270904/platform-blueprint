@@ -78,7 +78,7 @@ const Roadmaps = () => {
           </TabsList>
 
           <TabsContent value="roadmaps" className="space-y-6">
-            <div className="flex flex-col md:flex-row gap-3 max-w-4xl mx-auto">
+            <div className="flex flex-col md:flex-row gap-3 container w-full mx-auto">
               <Input placeholder="Search roadmaps..." value={search} onChange={(e) => setSearch(e.target.value)} />
               {user && (
                 <Dialog open={createOpen} onOpenChange={setCreateOpen}>
@@ -93,7 +93,7 @@ const Roadmaps = () => {
             ) : filtered.length === 0 ? (
               <p className="text-center text-muted-foreground py-12">No roadmaps yet.</p>
             ) : (
-              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 max-w-6xl mx-auto">
+              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 container w-full mx-auto">
                 {filtered.map((rm, i) => {
                   const completedCount = 0; // approximated below from completedSteps when opened
                   return (
@@ -130,13 +130,13 @@ const Roadmaps = () => {
           </TabsContent>
 
           <TabsContent value="cheatsheets" className="space-y-6">
-            <div className="flex justify-end max-w-6xl mx-auto"><SyncStatusIndicator status={sheetsStatus} /></div>
+            <div className="flex justify-end container w-full mx-auto"><SyncStatusIndicator status={sheetsStatus} /></div>
             {sheetsLoading ? (
               <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
             ) : sheets.length === 0 ? (
               <p className="text-center text-muted-foreground py-12">No cheat sheets yet.</p>
             ) : (
-              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 max-w-6xl mx-auto">
+              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 container w-full mx-auto">
                 {sheets.map((s, i) => (
                   <ScrollReveal key={s.id} delay={Math.min(0.05 * i, 0.3)}>
                     <Card className="hover-lift">

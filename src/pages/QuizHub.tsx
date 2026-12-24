@@ -82,7 +82,7 @@ const QuizHub = () => {
       </ParallaxSection>
 
       <div className="container mx-auto px-4 py-12">
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-8 max-w-7xl mx-auto">
+        <div className="grid grid-cols-1 lg:grid-cols-4 gap-8 container w-full mx-auto">
           {/* Sidebar */}
           <div className="hidden lg:block lg:col-span-1">
             <QuizSidebar onSelectCategory={setCategory} currentCategory={category} />

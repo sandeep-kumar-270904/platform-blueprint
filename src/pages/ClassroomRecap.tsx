@@ -114,7 +114,7 @@ const ClassroomRecap = () => {
   return (
     <div className="min-h-screen bg-background pb-20">
       <Header />
-      <div className="container mx-auto px-4 pt-24 pb-8 max-w-5xl">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 pt-24 pb-8">
         <div className="mb-8">
           <Link to="/virtual-classroom" className="text-muted-foreground hover:text-foreground inline-flex items-center gap-2 mb-4">
             <ArrowLeft className="h-4 w-4" /> Back to Classrooms

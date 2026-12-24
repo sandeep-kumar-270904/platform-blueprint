@@ -10,7 +10,7 @@ export default function AdminClassroomsPanel() {
   return (
     <div className="min-h-screen bg-slate-50">
       <Header />
-      <div className="max-w-6xl mx-auto p-6 space-y-6">
+      <div className="container w-full mx-auto p-6 space-y-6">
         <div className="flex items-center gap-4 mb-6">
           <button onClick={() => navigate('/admin')} className="p-2 hover:bg-slate-200 rounded-full" aria-label="Go back to Admin Panel">
             <ArrowLeft className="w-5 h-5" />

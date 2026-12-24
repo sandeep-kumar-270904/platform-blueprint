@@ -166,7 +166,7 @@ const StudyGroupDetail = () => {
   return (
     <div className="min-h-screen bg-background">
       <Header />
-      <div className="container mx-auto px-4 pt-24 pb-12 max-w-6xl">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 pt-24 pb-12">
         <Button variant="ghost" className="mb-6 -ml-4" onClick={() => navigate('/study-groups')}>
           <ArrowLeft className="mr-2 h-4 w-4" /> Back to Directory
         </Button>

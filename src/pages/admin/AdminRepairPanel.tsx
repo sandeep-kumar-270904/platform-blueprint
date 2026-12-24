@@ -388,7 +388,7 @@ export const AdminRepairPanel = () => {
   return (
     <div className="min-h-screen bg-background">
       <Header />
-      <main className="container max-w-6xl mx-auto px-4 py-8 mt-16">
+      <main className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-8 mt-16">
         <div className="mb-8">
           <h1 className="text-3xl font-bold tracking-tight">Repair & Maintenance Admin</h1>
           <p className="text-muted-foreground">Manage service providers, handle reports, and view platform requests.</p>

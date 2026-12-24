@@ -145,7 +145,7 @@ const AdminQuizReports = () => {
     <div className="min-h-screen bg-muted/30 flex flex-col">
       <Header />
       
-      <div className="container max-w-6xl mx-auto px-4 py-8 flex-1">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-8 flex-1">
         <div className="flex justify-between items-center mb-8">
           <div>
             <h1 className="text-3xl font-bold flex items-center gap-2">
