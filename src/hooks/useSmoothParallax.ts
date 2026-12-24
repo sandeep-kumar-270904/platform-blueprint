@@ -9,6 +9,14 @@ export interface SmoothParallaxOptions {
   travelY?: number;
   /** Horizontal pixel travel across full progress range */
   travelX?: number;
+  /** Optional asymmetric entry->exit horizontal offset across scrub range */
+  xFrom?: number;
+  xTo?: number;
+  /** Optional asymmetric entry->exit vertical offset across scrub range */
+  yFrom?: number;
+  yTo?: number;
+  /** Fraction (0..1] of viewport transit over which arrival transforms settle (default 1; ~0.46 locks flat at viewport midpoint) */
+  arrivalSpan?: number;
   /** Base scale applied continuously (useful for framed images so edges never reveal during travel) */
   baseScale?: number;
   /** Scale multiplier when entering / at start (defaults to baseScale) */
@@ -40,7 +48,7 @@ export interface SmoothParallaxOptions {
 interface ParallaxRegistration {
   measureEl: HTMLElement;
   targetEl: HTMLElement;
-  options: Required<SmoothParallaxOptions>;
+  options: ResolvedParallaxOptions;
   currentX: number;
   currentY: number;
   currentScale: number;
@@ -56,15 +64,20 @@ interface ParallaxRegistration {
   initialized: boolean;
 }
 
-const DEFAULT_OPTIONS: Required<SmoothParallaxOptions> = {
-  mode: "viewport",
+const DEFAULT_OPTIONS = {
+  mode: "viewport" as ParallaxMode,
   travelY: 0,
   travelX: 0,
+  xFrom: undefined as number | undefined,
+  xTo: undefined as number | undefined,
+  yFrom: undefined as number | undefined,
+  yTo: undefined as number | undefined,
+  arrivalSpan: 1,
   baseScale: 1,
   scaleFrom: 1,
   scaleTo: 1,
   rangePx: 700,
-  stiffness: 8.4,
+  stiffness: 9.2,
   opacityFrom: 1,
   opacityTo: 1,
   rotateFrom: 0,
@@ -74,6 +87,8 @@ const DEFAULT_OPTIONS: Required<SmoothParallaxOptions> = {
   minWidth: 0,
   disabled: false,
 };
+
+type ResolvedParallaxOptions = typeof DEFAULT_OPTIONS;
 
 function clamp(value: number, min: number, max: number): number {
   return value < min ? min : value > max ? max : value;
@@ -217,14 +232,24 @@ class SmoothParallaxManager {
         const elCenter = rect.top + rect.height * 0.5;
         // +1 when entering from bottom, 0 at viewport midpoint, -1 when leaving past top
         const normalized = clamp((elCenter - viewportMid) / Math.max(halfSpan, 1), -1, 1);
-        const unitProgress = (1 - normalized) * 0.5; // 0 (bottom) -> 1 (top)
+        const unitProgress = (1 - normalized) * 0.5; // 0 (entering bottom) -> 1 (leaving top)
+        const scrubProgress = clamp(unitProgress / clamp(options.arrivalSpan, 0.15, 1), 0, 1);
 
-        entry.targetX = normalized * options.travelX;
-        entry.targetY = normalized * options.travelY;
-        entry.targetScale = lerp(options.scaleFrom, options.scaleTo, unitProgress);
-        entry.targetOpacity = lerp(options.opacityFrom, options.opacityTo, unitProgress);
-        entry.targetRotate = lerp(options.rotateFrom, options.rotateTo, unitProgress);
-        entry.targetRotateX = lerp(options.rotateXFrom, options.rotateXTo, unitProgress);
+        const scrubX =
+          options.xFrom !== undefined || options.xTo !== undefined
+            ? lerp(options.xFrom ?? 0, options.xTo ?? 0, scrubProgress)
+            : 0;
+        const scrubY =
+          options.yFrom !== undefined || options.yTo !== undefined
+            ? lerp(options.yFrom ?? 0, options.yTo ?? 0, scrubProgress)
+            : 0;
+
+        entry.targetX = normalized * options.travelX + scrubX;
+        entry.targetY = normalized * options.travelY + scrubY;
+        entry.targetScale = lerp(options.scaleFrom, options.scaleTo, scrubProgress);
+        entry.targetOpacity = lerp(options.opacityFrom, options.opacityTo, scrubProgress);
+        entry.targetRotate = lerp(options.rotateFrom, options.rotateTo, scrubProgress);
+        entry.targetRotateX = lerp(options.rotateXFrom, options.rotateXTo, scrubProgress);
       }
     }
 
@@ -327,6 +352,11 @@ export function useSmoothParallax<
   const mode = options.mode ?? DEFAULT_OPTIONS.mode;
   const travelY = options.travelY ?? DEFAULT_OPTIONS.travelY;
   const travelX = options.travelX ?? DEFAULT_OPTIONS.travelX;
+  const xFrom = options.xFrom;
+  const xTo = options.xTo;
+  const yFrom = options.yFrom;
+  const yTo = options.yTo;
+  const arrivalSpan = options.arrivalSpan ?? DEFAULT_OPTIONS.arrivalSpan;
   const baseScale = options.baseScale ?? DEFAULT_OPTIONS.baseScale;
   const scaleFrom = options.scaleFrom ?? baseScale;
   const scaleTo = options.scaleTo ?? baseScale;
@@ -348,10 +378,15 @@ export function useSmoothParallax<
     const targetEl = targetRef.current;
     if (!measureEl || !targetEl || typeof window === "undefined") return;
 
-    const resolved: Required<SmoothParallaxOptions> = {
+    const resolved: ResolvedParallaxOptions = {
       mode,
       travelY,
       travelX,
+      xFrom,
+      xTo,
+      yFrom,
+      yTo,
+      arrivalSpan,
       baseScale,
       scaleFrom,
       scaleTo,
@@ -396,6 +431,11 @@ export function useSmoothParallax<
     mode,
     travelY,
     travelX,
+    xFrom,
+    xTo,
+    yFrom,
+    yTo,
+    arrivalSpan,
     baseScale,
     scaleFrom,
     scaleTo,
