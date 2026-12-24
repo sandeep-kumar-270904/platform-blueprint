@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
 
 const PAGE_EASE = "cubic-bezier(0.16, 1, 0.3, 1)";
-const PAGE_DURATION_S = 1.04;
+const PAGE_DURATION_S = 1.18;
 const PAGE_DISTANCE_PX = 44;
 
 function isSkippable(el: HTMLElement): boolean {

@@ -31,16 +31,16 @@ function getHiddenTransform(
 ): string {
   switch (direction) {
     case "down":
-      return `translate3d(0, -${distance}px, 0) scale(0.93)`;
+      return `translate3d(0, -${distance}px, 0) scale(0.90)`;
     case "left":
-      return `translate3d(${distance}px, 0, 0) scale(0.93)`;
+      return `translate3d(${distance}px, 0, 0) scale(0.90)`;
     case "right":
-      return `translate3d(-${distance}px, 0, 0) scale(0.93)`;
+      return `translate3d(-${distance}px, 0, 0) scale(0.90)`;
     case "scale":
-      return "scale(0.90)";
+      return "scale(0.88)";
     case "up":
     default:
-      return `translate3d(0, ${distance}px, 0) scale(0.93)`;
+      return `translate3d(0, ${distance}px, 0) scale(0.90)`;
   }
 }
 
@@ -54,8 +54,8 @@ function getHiddenTransform(
 export function useScrollReveal<T extends HTMLElement = HTMLDivElement>({
   delay = 0,
   direction = "up",
-  distance = 54,
-  duration = 0.78,
+  distance = 68,
+  duration = 0.92,
   masked = false,
   triggerOnMount = false,
 }: UseScrollRevealOptions = {}) {

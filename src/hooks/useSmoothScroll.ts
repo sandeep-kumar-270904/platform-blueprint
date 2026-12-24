@@ -81,8 +81,8 @@ export function useSmoothScroll() {
       const maxScroll = getMaxScroll();
       targetY = Math.min(Math.max(targetY, 0), maxScroll);
 
-      // Exponential smoothing (~10.5 stiffness): crisp, liquid-smooth glide with tight responsiveness across 60/120/144Hz
-      const alpha = 1 - Math.exp(-10.5 * dt);
+      // Exponential smoothing (~6.8 stiffness): buttery Lenis-style liquid glide across 60/120/144Hz
+      const alpha = 1 - Math.exp(-6.8 * dt);
       currentY += (targetY - currentY) * alpha;
 
       const remaining = Math.abs(targetY - currentY);
