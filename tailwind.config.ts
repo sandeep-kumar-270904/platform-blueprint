@@ -8,18 +8,18 @@ export default {
     container: {
       center: true,
       padding: {
-        DEFAULT: "1rem",
-        sm: "1.5rem",
-        lg: "2rem",
-        xl: "2.5rem",
-        "2xl": "3rem",
+        DEFAULT: "1.25rem",
+        sm: "1.75rem",
+        lg: "2.5rem",
+        xl: "3rem",
+        "2xl": "3.5rem",
       },
       screens: {
-        sm: "100%",
-        md: "100%",
-        lg: "100%",
-        xl: "100%",
-        "2xl": "100%",
+        sm: "640px",
+        md: "768px",
+        lg: "1024px",
+        xl: "1280px",
+        "2xl": "1520px",
       },
     },
     extend: {

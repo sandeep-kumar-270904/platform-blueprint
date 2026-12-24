@@ -464,7 +464,7 @@ const Index = () => {
           innerClassName="w-full h-full rounded-full bg-[radial-gradient(circle,rgba(147,197,253,0.45)_0%,transparent_70%)] dark:bg-[radial-gradient(circle,rgba(96,165,250,0.20)_0%,transparent_70%)] blur-3xl"
         />
 
-        <div className="container relative z-10 w-full mx-auto pt-3 sm:pt-4 md:pt-5 pb-10 sm:pb-12">
+        <div className="container relative z-10 w-full mx-auto pt-9 pb-14 sm:pt-12 sm:pb-16 md:pt-14 md:pb-20 text-center">
           <ParallaxLayer
             mode="scroll"
             travelY={8}
@@ -473,18 +473,16 @@ const Index = () => {
             rangePx={680}
             stiffness={8}
           >
-            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 lg:gap-8 text-left">
-              <div className="flex-1 min-w-0 space-y-2">
-                <DisplayHeading className="w-full lg:whitespace-nowrap text-[26px] sm:text-[36px] lg:text-[42px] xl:text-[48px] font-sans font-semibold tracking-[-0.03em] leading-[1.1] text-[#0A1628] dark:text-white">
-                  Everything you need for your student journey
-                </DisplayHeading>
+            <div className="mx-auto max-w-4xl text-center space-y-4">
+              <DisplayHeading className="mx-auto lg:whitespace-nowrap text-[28px] sm:text-[38px] lg:text-[44px] font-sans font-semibold tracking-[-0.03em] leading-[1.12] text-[#0A1628] dark:text-white">
+                Everything you need for your student journey
+              </DisplayHeading>
 
-                <p className="max-w-3xl text-sm sm:text-base text-[#3B5270] dark:text-[#B8D1EE] leading-relaxed font-normal">
-                  Access peer study notes, track campus hackathons, prepare for placements, and connect with mentors and study groups in one unified workspace.
-                </p>
-              </div>
+              <p className="mx-auto max-w-2xl text-sm sm:text-base text-[#3B5270] dark:text-[#B8D1EE] leading-relaxed font-normal">
+                Access peer study notes, track campus hackathons, prepare for placements, and connect with mentors and study groups in one unified workspace.
+              </p>
 
-              <div className="flex flex-wrap items-center gap-3 shrink-0">
+              <div className="pt-1 flex flex-wrap items-center justify-center gap-3">
                 {!isDemoVisible && (
                   <Button
                     type="button"
@@ -512,7 +510,7 @@ const Index = () => {
             </div>
           </ParallaxLayer>
 
-          {/* Smooth Borderless Full-Width Autoplay Video Frame (No White Chrome, No 3 Dots, No Extra Deck) */}
+          {/* Smooth Borderless Autoplay Video Frame (Balanced Proportions, Clean Top/Bottom Breathing Room) */}
           {isDemoVisible && (
             <ParallaxLayer
               mode="scroll"
@@ -521,11 +519,11 @@ const Index = () => {
               scaleTo={1.01}
               rangePx={680}
               stiffness={7.5}
-              className="mt-5 sm:mt-6 w-full relative z-20"
+              className="mt-9 sm:mt-11 mx-auto w-full max-w-[1140px] relative z-20"
             >
               <div
                 ref={showcaseRef}
-                className="relative w-full h-[52vh] sm:h-[62vh] lg:h-[74vh] min-h-[380px] max-h-[820px] rounded-[22px] overflow-hidden bg-[#061126] shadow-[0_24px_70px_-18px_rgba(8,25,61,0.42)] dark:shadow-[0_24px_70px_-18px_rgba(0,0,0,0.78)]"
+                className="relative w-full aspect-video max-h-[620px] rounded-[22px] overflow-hidden bg-[#061126] border border-[#BBD9F8]/60 dark:border-[#1E3D75]/80 shadow-[0_24px_64px_-16px_rgba(13,38,84,0.35)] dark:shadow-[0_24px_70px_-18px_rgba(0,0,0,0.78)]"
               >
                 {DEMO_DIRECT_VIDEO_URL ? (
                   <>
@@ -849,9 +847,9 @@ const Index = () => {
           </div>
         </div>
 
-        {/* Continuous Slow & Steady Right-to-Left Marquee (15 Student Stories, Pause on Hover/Focus) */}
-        <ScrollReveal distance={20} duration={0.72}>
-          <div className="marquee-shell marquee-fade-mask relative z-10 w-full overflow-hidden py-2">
+        {/* Continuous Slow & Steady Right-to-Left Marquee aligned to site container */}
+        <ScrollReveal distance={20} duration={0.72} className="container relative z-10 w-full mx-auto">
+          <div className="marquee-shell marquee-fade-mask w-full overflow-hidden py-2">
             <div className="animate-marquee-rtl">
               {[0, 1].map((copyIndex) => (
                 <div
