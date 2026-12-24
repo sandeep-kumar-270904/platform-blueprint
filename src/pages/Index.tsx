@@ -510,7 +510,7 @@ const Index = () => {
             </div>
           </ParallaxLayer>
 
-          {/* Smooth Borderless Autoplay Video Frame (Balanced Proportions, Clean Top/Bottom Breathing Room) */}
+          {/* Smooth Borderless Autoplay Video Frame aligned to exact site grid margins */}
           {isDemoVisible && (
             <ParallaxLayer
               mode="scroll"
@@ -519,11 +519,11 @@ const Index = () => {
               scaleTo={1.01}
               rangePx={680}
               stiffness={7.5}
-              className="mt-9 sm:mt-11 mx-auto w-full max-w-[1140px] relative z-20"
+              className="mt-9 sm:mt-11 w-full relative z-20"
             >
               <div
                 ref={showcaseRef}
-                className="relative w-full aspect-video max-h-[620px] rounded-[22px] overflow-hidden bg-[#061126] border border-[#BBD9F8]/60 dark:border-[#1E3D75]/80 shadow-[0_24px_64px_-16px_rgba(13,38,84,0.35)] dark:shadow-[0_24px_70px_-18px_rgba(0,0,0,0.78)]"
+                className="relative w-full h-[50vh] sm:h-[58vh] lg:h-[640px] min-h-[360px] max-h-[680px] rounded-[22px] overflow-hidden bg-[#061126] border border-[#BBD9F8]/60 dark:border-[#1E3D75]/80 shadow-[0_24px_64px_-16px_rgba(13,38,84,0.35)] dark:shadow-[0_24px_70px_-18px_rgba(0,0,0,0.78)]"
               >
                 {DEMO_DIRECT_VIDEO_URL ? (
                   <>
