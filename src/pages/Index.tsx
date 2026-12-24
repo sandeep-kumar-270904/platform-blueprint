@@ -11,6 +11,8 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import { DisplayHeading, SectionHeading } from "@/components/ui/typography";
+import { ScrollReveal } from "@/components/animations/ScrollReveal";
+import { useScrollReveal } from "@/hooks/useScrollReveal";
 import { useAuth } from "@/hooks/useAuth";
 import {
   BookOpen,
@@ -144,62 +146,66 @@ const HowItWorksCard = ({
   shouldReduceMotion,
 }: WorkflowCardProps) => {
   const [isActive, setIsActive] = useState(false);
+  const { ref: revealRef, style: revealStyle } = useScrollReveal<HTMLDivElement>({
+    delay: index * 0.11,
+    distance: 24,
+    duration: 0.7,
+  });
 
   return (
     <motion.div
       layout={!shouldReduceMotion}
-      tabIndex={0}
-      initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0.01, y: 20 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: "some" }}
       transition={
         shouldReduceMotion
           ? { duration: 0.05 }
-          : {
-              opacity: { duration: 0.5, delay: index * 0.1, ease: [0.16, 1, 0.3, 1] },
-              y: { duration: 0.5, delay: index * 0.1, ease: [0.16, 1, 0.3, 1] },
-              layout: { duration: 0.65, ease: [0.16, 1, 0.3, 1] },
-            }
+          : { layout: { duration: 0.65, ease: [0.22, 1, 0.36, 1] } }
       }
       onMouseEnter={() => setIsActive(true)}
       onMouseLeave={() => setIsActive(false)}
       onFocus={() => setIsActive(true)}
       onBlur={() => setIsActive(false)}
       style={{ flex: isActive ? 2.2 : 1 }}
-      className="group relative overflow-hidden rounded-2xl border border-[#C6E0FA] dark:border-[#1E3D75] bg-white/90 dark:bg-[#0B1E42]/90 backdrop-blur-md shadow-xs cursor-pointer transition-[border-color,box-shadow] duration-300 hover:border-[#2C569F] dark:hover:border-[#60A5FA] hover:shadow-[0_22px_52px_-16px_rgba(8,25,61,0.55)] flex flex-col justify-between min-h-[360px] md:min-h-[410px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
+      className="flex min-h-[360px] md:min-h-[410px]"
     >
-      {/* Midnight-navy radial hover wash matching Hero cards */}
       <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-10 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-400 bg-gradient-to-br from-[#0F2F6B] via-[#0D2657] to-[#08193D]"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-10 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-400 bg-[radial-gradient(circle_at_85%_88%,rgba(96,165,250,0.34)_0%,transparent_65%)]"
-      />
-
-      {/* Top copy */}
-      <div className="relative z-20 p-5 sm:p-6 space-y-2">
-        <span className="inline-flex items-center justify-center rounded-lg px-2.5 py-0.5 font-mono text-xs font-semibold bg-[#E1F0FE] dark:bg-[#143366] text-[#1D4ED8] dark:text-[#60A5FA] group-hover:bg-white/15 group-hover:text-[#93C5FD] transition-colors duration-300">
-          {step}
-        </span>
-        <h3 className="text-base sm:text-lg font-semibold tracking-[-0.015em] text-[#0A1628] dark:text-white group-hover:text-white transition-colors duration-300">
-          {title}
-        </h3>
-        <p className="text-xs sm:text-sm text-[#425A78] dark:text-[#AFC8E8] group-hover:text-[#DCEBFF] transition-colors duration-300 leading-relaxed">
-          {description}
-        </p>
-      </div>
-
-      {/* Scroll-revealed step visual (/image1.png, /image2.png, /image3.png) */}
-      <div className="relative z-20 mx-4 mb-4 overflow-hidden rounded-xl border border-[#DCEBFC] dark:border-[#1E3D75] bg-white aspect-[4/3]">
-        <img
-          src={image}
-          alt={title}
-          loading="eager"
-          decoding="async"
-          className="w-full h-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-105 group-focus-visible:scale-105"
+        ref={revealRef}
+        style={revealStyle}
+        tabIndex={0}
+        className="group relative w-full h-full overflow-hidden rounded-2xl border border-[#C6E0FA] dark:border-[#1E3D75] bg-white/90 dark:bg-[#0B1E42]/90 backdrop-blur-md shadow-xs cursor-pointer transition-[border-color,box-shadow] duration-300 hover:border-[#2C569F] dark:hover:border-[#60A5FA] hover:shadow-[0_22px_52px_-16px_rgba(8,25,61,0.55)] flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
+      >
+        {/* Midnight-navy radial hover wash matching Hero cards */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-10 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-400 bg-gradient-to-br from-[#0F2F6B] via-[#0D2657] to-[#08193D]"
         />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-10 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-400 bg-[radial-gradient(circle_at_85%_88%,rgba(96,165,250,0.34)_0%,transparent_65%)]"
+        />
+
+        {/* Top copy */}
+        <div className="relative z-20 p-5 sm:p-6 space-y-2">
+          <span className="inline-flex items-center justify-center rounded-lg px-2.5 py-0.5 font-mono text-xs font-semibold bg-[#E1F0FE] dark:bg-[#143366] text-[#1D4ED8] dark:text-[#60A5FA] group-hover:bg-white/15 group-hover:text-[#93C5FD] transition-colors duration-300">
+            {step}
+          </span>
+          <h3 className="text-base sm:text-lg font-semibold tracking-[-0.015em] text-[#0A1628] dark:text-white group-hover:text-white transition-colors duration-300">
+            {title}
+          </h3>
+          <p className="text-xs sm:text-sm text-[#425A78] dark:text-[#AFC8E8] group-hover:text-[#DCEBFF] transition-colors duration-300 leading-relaxed">
+            {description}
+          </p>
+        </div>
+
+        {/* Scroll-revealed step visual (/image1.png, /image2.png, /image3.png) */}
+        <div className="relative z-20 mx-4 mb-4 overflow-hidden rounded-xl border border-[#DCEBFC] dark:border-[#1E3D75] bg-white aspect-[4/3]">
+          <img
+            src={image}
+            alt={title}
+            loading="eager"
+            decoding="async"
+            className="w-full h-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-105 group-focus-visible:scale-105"
+          />
+        </div>
       </div>
     </motion.div>
   );
@@ -247,9 +253,9 @@ const Index = () => {
 
         <div className="container relative z-10 max-w-5xl mx-auto px-4 pt-8 pb-12 sm:pt-11 sm:pb-14 md:pt-12 md:pb-16 text-center">
           <motion.div
-            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 12 }}
+            initial={shouldReduceMotion ? false : { opacity: 0.01, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+            transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
             className="space-y-3.5"
           >
             <div className="inline-flex items-center gap-2 rounded-full px-3.5 py-1 bg-white/80 dark:bg-[#0D234A]/85 backdrop-blur-md border border-[#C6E1FA] dark:border-[#244A88] shadow-xs text-xs font-medium text-[#0F3570] dark:text-[#93C5FD]">
@@ -293,9 +299,9 @@ const Index = () => {
           {/* Elevated Rounded Showcase Stage (Positioned High in Viewport + Live Demo Video) */}
           <motion.div
             ref={showcaseRef}
-            initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 16 }}
+            initial={shouldReduceMotion ? false : { opacity: 0.01, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
+            transition={{ duration: 0.75, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
             className="mt-6 sm:mt-8 mx-auto max-w-4xl"
           >
             <div className="rounded-[24px] p-2 sm:p-2.5 bg-white/65 dark:bg-[#0D2144]/75 backdrop-blur-xl border border-white/85 dark:border-[#294D8B]/80 shadow-[0_28px_80px_-20px_rgba(13,38,84,0.34)] dark:shadow-[0_28px_80px_-18px_rgba(0,0,0,0.75)]">
@@ -477,59 +483,66 @@ const Index = () => {
         </div>
       </section>
 
-      {/* Core Modules Grid — Seamless Sky-Azure Palette */}
+      {/* Core Modules Grid — Seamless Sky-Azure Palette + Staggered Scroll Fade-Up */}
       <section className="py-16 md:py-20 bg-transparent">
         <div className="container max-w-6xl mx-auto px-4">
-          <div className="max-w-2xl mb-10 space-y-2.5">
+          <ScrollReveal distance={24} duration={0.7} className="max-w-2xl mb-10 space-y-2.5">
             <SectionHeading as="h2" className="font-sans font-semibold tracking-[-0.025em] text-[#0A1628] dark:text-white">
               One coherent workspace across campus life
             </SectionHeading>
             <p className="text-sm sm:text-base text-[#3B5270] dark:text-[#B8D1EE] leading-relaxed">
               Navigate directly between academics, interview prep, mentorship, events, and student services without juggling disconnected tools.
             </p>
-          </div>
+          </ScrollReveal>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {WORKSPACE_MODULES.map((mod) => (
-              <Link
+            {WORKSPACE_MODULES.map((mod, idx) => (
+              <ScrollReveal
                 key={mod.id}
-                to={mod.href}
-                className="group block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
+                distance={24}
+                duration={0.7}
+                delay={(idx % 3) * 0.09}
+                className="h-full"
               >
-                <Card
-                  variant="interactive"
-                  className="relative overflow-hidden h-full rounded-2xl border border-[#C6E0FA]/90 dark:border-[#1E3D75] bg-white/80 dark:bg-[#0B1E42]/80 backdrop-blur-md shadow-[0_8px_28px_-14px_rgba(15,53,112,0.16)] transition-all duration-300 group-hover:border-[#2C569F] dark:group-hover:border-[#60A5FA] group-hover:shadow-[0_20px_48px_-16px_rgba(8,25,61,0.55)]"
+                <Link
+                  to={mod.href}
+                  className="group block h-full rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
                 >
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 bg-gradient-to-br from-[#0F2F6B] via-[#0D2657] to-[#08193D]"
-                  />
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 bg-[radial-gradient(circle_at_85%_88%,rgba(96,165,250,0.34)_0%,transparent_65%)]"
-                  />
-                  <CardContent className="relative z-10 p-6 flex flex-col h-full gap-4">
-                    <div className="h-10 w-10 rounded-xl bg-[#E1F0FE] dark:bg-[#143366] text-[#1D4ED8] dark:text-[#60A5FA] flex items-center justify-center shrink-0 transition-colors duration-300 group-hover:bg-white/15 group-hover:text-white">
-                      <mod.icon className="h-5 w-5" aria-hidden="true" />
-                    </div>
-                    <div className="space-y-1.5 flex-1">
-                      <h3 className="text-[15px] font-semibold tracking-[-0.015em] text-[#0A1628] dark:text-white group-hover:text-white transition-colors duration-300">
-                        {mod.title}
-                      </h3>
-                      <p className="text-sm text-[#425A78] dark:text-[#AFC8E8] group-hover:text-[#BFDBFE] transition-colors duration-300 leading-relaxed">
-                        {mod.description}
-                      </p>
-                    </div>
-                    <div className="pt-2 flex items-center text-xs font-semibold text-[#1D4ED8] dark:text-[#60A5FA] group-hover:text-[#93C5FD] transition-colors duration-300">
-                      <span>Open module</span>
-                      <ArrowRight
-                        className="ml-1.5 h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
-                        aria-hidden="true"
-                      />
-                    </div>
-                  </CardContent>
-                </Card>
-              </Link>
+                  <Card
+                    variant="interactive"
+                    className="relative overflow-hidden h-full rounded-2xl border border-[#C6E0FA]/90 dark:border-[#1E3D75] bg-white/80 dark:bg-[#0B1E42]/80 backdrop-blur-md shadow-[0_8px_28px_-14px_rgba(15,53,112,0.16)] transition-all duration-300 group-hover:border-[#2C569F] dark:group-hover:border-[#60A5FA] group-hover:shadow-[0_20px_48px_-16px_rgba(8,25,61,0.55)]"
+                  >
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 bg-gradient-to-br from-[#0F2F6B] via-[#0D2657] to-[#08193D]"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 bg-[radial-gradient(circle_at_85%_88%,rgba(96,165,250,0.34)_0%,transparent_65%)]"
+                    />
+                    <CardContent className="relative z-10 p-6 flex flex-col h-full gap-4">
+                      <div className="h-10 w-10 rounded-xl bg-[#E1F0FE] dark:bg-[#143366] text-[#1D4ED8] dark:text-[#60A5FA] flex items-center justify-center shrink-0 transition-colors duration-300 group-hover:bg-white/15 group-hover:text-white">
+                        <mod.icon className="h-5 w-5" aria-hidden="true" />
+                      </div>
+                      <div className="space-y-1.5 flex-1">
+                        <h3 className="text-[15px] font-semibold tracking-[-0.015em] text-[#0A1628] dark:text-white group-hover:text-white transition-colors duration-300">
+                          {mod.title}
+                        </h3>
+                        <p className="text-sm text-[#425A78] dark:text-[#AFC8E8] group-hover:text-[#BFDBFE] transition-colors duration-300 leading-relaxed">
+                          {mod.description}
+                        </p>
+                      </div>
+                      <div className="pt-2 flex items-center text-xs font-semibold text-[#1D4ED8] dark:text-[#60A5FA] group-hover:text-[#93C5FD] transition-colors duration-300">
+                        <span>Open module</span>
+                        <ArrowRight
+                          className="ml-1.5 h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
+                          aria-hidden="true"
+                        />
+                      </div>
+                    </CardContent>
+                  </Card>
+                </Link>
+              </ScrollReveal>
             ))}
           </div>
         </div>
@@ -538,14 +551,14 @@ const Index = () => {
       {/* Calm 3-Step Workflow — Interactive Scroll-Reveal Illustrations */}
       <section className="py-16 md:py-20 bg-white/45 dark:bg-[#081734]/65 backdrop-blur-sm border-y border-[#BBD9F8]/70 dark:border-[#1B3A70]">
         <div className="container max-w-6xl mx-auto px-4">
-          <div className="max-w-2xl mb-10 space-y-2.5">
+          <ScrollReveal distance={24} duration={0.7} className="max-w-2xl mb-10 space-y-2.5">
             <SectionHeading as="h2" className="font-sans font-semibold tracking-[-0.025em] text-[#0A1628] dark:text-white">
               How StudentHub works
             </SectionHeading>
             <p className="text-sm sm:text-base text-[#3B5270] dark:text-[#B8D1EE] leading-relaxed">
               Structured around daily academic momentum rather than cluttered dashboards.
             </p>
-          </div>
+          </ScrollReveal>
 
           <div className="flex flex-col md:flex-row gap-6 items-stretch">
             {WORKFLOW_STEPS.map((item, idx) => (
@@ -566,16 +579,21 @@ const Index = () => {
       {/* FAQ — Cohesive Sky Surface */}
       <section className="py-16 md:py-20 bg-transparent">
         <div className="container max-w-2xl mx-auto px-4">
-          <div className="text-center mb-8 space-y-2">
+          <ScrollReveal distance={24} duration={0.7} className="text-center mb-8 space-y-2">
             <SectionHeading as="h2" className="font-sans font-semibold tracking-[-0.025em] text-[#0A1628] dark:text-white">
               Frequently asked questions
             </SectionHeading>
             <p className="text-sm sm:text-base text-[#3B5270] dark:text-[#B8D1EE]">
               Key details about access, accounts, and workspace modules.
             </p>
-          </div>
+          </ScrollReveal>
 
-          <div className="rounded-2xl bg-white/80 dark:bg-[#0B1E42]/80 backdrop-blur-md border border-[#C6E0FA] dark:border-[#1E3D75] px-6 py-2 shadow-xs">
+          <ScrollReveal
+            distance={24}
+            duration={0.7}
+            delay={0.1}
+            className="rounded-2xl bg-white/80 dark:bg-[#0B1E42]/80 backdrop-blur-md border border-[#C6E0FA] dark:border-[#1E3D75] px-6 py-2 shadow-xs"
+          >
             <Accordion type="single" collapsible className="w-full">
               <AccordionItem value="item-1">
                 <AccordionTrigger className="text-left text-[15px] font-medium text-[#0A1628] dark:text-white">
@@ -602,14 +620,14 @@ const Index = () => {
                 </AccordionContent>
               </AccordionItem>
             </Accordion>
-          </div>
+          </ScrollReveal>
         </div>
       </section>
 
       {/* Focused Bottom CTA Band — Deep PayConnect Cobalt */}
       <section className="py-16 md:py-20 bg-gradient-to-br from-[#0F2F6B] via-[#0B224B] to-[#08193D] text-white border-t border-[#214685]">
         <div className="container max-w-5xl mx-auto px-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-8">
-          <div className="space-y-3 max-w-xl">
+          <ScrollReveal distance={24} duration={0.7} className="space-y-3 max-w-xl">
             <h2 className="font-sans font-semibold text-2xl sm:text-3xl tracking-[-0.025em] leading-tight text-white">
               Ready to organize your academic and career workflow?
             </h2>
@@ -627,24 +645,26 @@ const Index = () => {
                 Real-time notifications & workspace sync
               </span>
             </div>
-          </div>
+          </ScrollReveal>
 
-          <Button
-            size="lg"
-            asChild
-            className="rounded-full px-7 h-11 bg-white text-[#0A1628] hover:bg-[#E8F2FF] font-medium shrink-0"
-          >
-            <Link to={primaryHref}>
-              {user ? "Go to Command Center" : "Create Account"}
-              <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" />
-            </Link>
-          </Button>
+          <ScrollReveal distance={24} duration={0.7} delay={0.12} className="shrink-0">
+            <Button
+              size="lg"
+              asChild
+              className="rounded-full px-7 h-11 bg-white text-[#0A1628] hover:bg-[#E8F2FF] font-medium shrink-0"
+            >
+              <Link to={primaryHref}>
+                {user ? "Go to Command Center" : "Create Account"}
+                <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" />
+              </Link>
+            </Button>
+          </ScrollReveal>
         </div>
       </section>
 
       {/* Clean Honest Footer — Integrated Sky / Navy Surface */}
       <footer className="border-t border-[#BBD9F8]/70 dark:border-[#1B3A70] bg-[#EAF4FF]/85 dark:bg-[#061126] py-14">
-        <div className="container max-w-6xl mx-auto px-4">
+        <ScrollReveal distance={24} duration={0.7} className="container max-w-6xl mx-auto px-4">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-10">
             <div className="col-span-2 md:col-span-1 space-y-3">
               <div className="flex items-center gap-2">
@@ -704,7 +724,7 @@ const Index = () => {
               <Link to="/terms" className="hover:text-[#0A1628] dark:hover:text-white transition-colors">Terms</Link>
             </div>
           </div>
-        </div>
+        </ScrollReveal>
       </footer>
 
       {showBackToTop && (
