@@ -8,6 +8,13 @@ import { ProtectedRoute } from "./components/auth/ProtectedRoute";
 const Index = lazy(() => import("./pages/Index"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const NotesHub = lazy(() => import("./pages/NotesHub"));
+const AdminQuizzesOverview = lazy(() => import("./pages/admin/AdminQuizzesOverview"));
+const QuizAnalyticsDashboard = lazy(() => import("./pages/QuizAnalyticsDashboard"));
+const AptitudePractice = lazy(() => import("./pages/AptitudePractice"));
+const AptitudeTopicSession = lazy(() => import("./pages/AptitudeTopicSession"));
+const AptitudeTestSimulator = lazy(() => import("./pages/AptitudeTestSimulator"));
+const AptitudeTestResult = lazy(() => import("./pages/AptitudeTestResult"));
+const InstitutionAllocation = lazy(() => import("./pages/InstitutionAllocation"));
 const Auth = lazy(() => import("./pages/Auth"));
 const ForgotPassword = lazy(() => import("./pages/auth/ForgotPassword"));
 const ResetPassword = lazy(() => import("./pages/auth/ResetPassword"));
@@ -298,6 +305,7 @@ const App = () => (
           <Route path="/gd-live/:sessionId/play" element={<ProtectedRoute><CollaborativeQuizPlay /></ProtectedRoute>} />
           <Route path="/attempts/:attemptId/results" element={<ProtectedRoute><QuizResults /></ProtectedRoute>} />
           <Route path="/my-quizzes" element={<ProtectedRoute><MyQuizzes /></ProtectedRoute>} />
+          <Route path="/quiz/analytics" element={<ProtectedRoute><QuizAnalyticsDashboard /></ProtectedRoute>} />
           <Route path="/creator-dashboard" element={<ProtectedRoute><CreatorDashboard /></ProtectedRoute>} />
           <Route path="/analytics/:id" element={<ProtectedRoute><CreatorAnalytics /></ProtectedRoute>} />
           <Route path="/leaderboard" element={<ProtectedRoute><Leaderboard /></ProtectedRoute>} />
@@ -313,6 +321,10 @@ const App = () => (
           <Route path="/placement/interview-prep" element={<ProtectedRoute><InterviewPrep /></ProtectedRoute>} />
           <Route path="/placement/interview-prep/:id" element={<ProtectedRoute><CompanyPrepDetail /></ProtectedRoute>} />
           <Route path="/placement/mock-interviews" element={<ProtectedRoute><MockInterviews /></ProtectedRoute>} />
+          <Route path="/placement/aptitude" element={<ProtectedRoute><AptitudePractice /></ProtectedRoute>} />
+          <Route path="/placement/aptitude/practice/:category/:topic" element={<ProtectedRoute><AptitudeTopicSession /></ProtectedRoute>} />
+          <Route path="/placement/aptitude/test/setup" element={<ProtectedRoute><AptitudeTestSimulator /></ProtectedRoute>} />
+          <Route path="/placement/aptitude/test/results/:id" element={<ProtectedRoute><AptitudeTestResult /></ProtectedRoute>} />
           
           <Route path="/study-groups" element={<ProtectedRoute><StudyGroups /></ProtectedRoute>} />
           <Route path="/study-groups/:id" element={<ProtectedRoute><StudyGroupDetail /></ProtectedRoute>} />
@@ -355,6 +367,7 @@ const App = () => (
           <Route path="/admin/placement" element={<ProtectedRoute><AdminPlacementPanel /></ProtectedRoute>} />
           <Route path="/admin/study-groups" element={<ProtectedRoute><AdminStudyGroupsPanel /></ProtectedRoute>} />
           <Route path="/admin/quiz-reports" element={<ProtectedRoute><AdminQuizReports /></ProtectedRoute>} />
+          <Route path="/admin/quizzes-overview" element={<ProtectedRoute><AdminQuizzesOverview /></ProtectedRoute>} />
           <Route path="/admin/news-moderation" element={<ProtectedRoute><AdminNewsModeration /></ProtectedRoute>} />
           <Route path="/admin/classrooms" element={<ProtectedRoute><AdminClassroomsPanel /></ProtectedRoute>} />
           <Route path="/admin/skill-swap" element={<ProtectedRoute><AdminSkillSwapPanel /></ProtectedRoute>} />
@@ -375,15 +388,15 @@ const App = () => (
           <Route path="/settings" element={<ProtectedRoute><ProfileSettings /></ProtectedRoute>} />
           <Route path="/settings/notifications" element={<ProtectedRoute><NotificationSettings /></ProtectedRoute>} />
           <Route path="/settings/account" element={<ProtectedRoute><AccountSettings /></ProtectedRoute>} />
-          
+          <Route path="/institutions/scholarships/:id/allocation" element={<ProtectedRoute><InstitutionAllocation /></ProtectedRoute>} />
+
+          <Route path="/public/testimonial/:token" element={<PublicTestimonialForm />} />
+          <Route path="/public/recommendation/:token" element={<PublicRecommendationForm />} />
+          <Route path="/resume/workshops" element={<ResumeWorkshops />} />
+          <Route path="/resume/workshops/:id" element={<WorkshopSession />} />
+          <Route path="/resume/developer" element={<DeveloperSettings />} />
+
           <Route path="*" element={<NotFound />} />
-          
-        <Route path="/public/testimonial/:token" element={<PublicTestimonialForm />} />
-        <Route path="/public/recommendation/:token" element={<PublicRecommendationForm />} />
-      
-        <Route path="/resume/workshops" element={<ResumeWorkshops />} />
-        <Route path="/resume/workshops/:id" element={<WorkshopSession />} />
-        <Route path="/resume/developer" element={<DeveloperSettings />} />
                   </Routes>
                 </Suspense>
               </ShellRouterWrapper>

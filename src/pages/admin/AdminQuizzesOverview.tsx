@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import api from '@/lib/api';
-import socketService from '../../services/socketService';
+import { createAuthenticatedSocket } from '@/lib/socket';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
 import { Badge } from '../../components/ui/badge';
 import { Link } from 'react-router-dom';
@@ -68,8 +68,8 @@ const AdminQuizzesOverview: React.FC = () => {
   useEffect(() => {
     fetchData();
 
-    const socket = socketService.connect();
-    
+    const socket = createAuthenticatedSocket();
+
     const handleUpdate = () => {
       fetchData(); // Silently refresh data
     };
@@ -78,6 +78,7 @@ const AdminQuizzesOverview: React.FC = () => {
 
     return () => {
       socket.off('admin:quizOverviewChanged', handleUpdate);
+      socket.disconnect();
     };
   }, []);
 
