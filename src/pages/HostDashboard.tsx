@@ -353,14 +353,14 @@ export default function HostDashboard() {
         
         <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
           <h1 className="text-3xl font-bold">Host Dashboard</h1>
-          {user?.is_verified_host && (
+          {(user?.is_verified_host || user?.role === 'admin') && (
             <Button onClick={() => setCreateDialog(true)}>
               <Plus className="h-4 w-4 mr-2" /> Schedule Free Session
             </Button>
           )}
         </div>
         
-        {user && !user.is_verified_host && (
+        {user && !user.is_verified_host && user.role !== 'admin' && (
           <div className="bg-amber-100 dark:bg-amber-900/30 border border-amber-300 dark:border-amber-700 p-4 rounded-lg mb-6 flex items-start sm:items-center justify-between flex-col sm:flex-row gap-4">
             <div>
               <h3 className="font-semibold text-amber-900 dark:text-amber-200">Host Verification Required</h3>
