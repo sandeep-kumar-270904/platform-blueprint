@@ -211,17 +211,17 @@ export const Header = () => {
           {/* Center: Clean Grouped Top Navigation (>= 1024px) */}
           <nav
             aria-label="Primary navigation"
-            className="hidden lg:flex items-center justify-center gap-4 xl:gap-6 min-w-0"
+            className="hidden lg:flex items-center justify-center gap-5 xl:gap-7 min-w-0"
           >
             {user && (
               <Link
                 to="/dashboard"
                 aria-current={location.pathname === "/dashboard" ? "page" : undefined}
                 className={cn(
-                  "text-sm font-medium shrink-0 px-2 py-1.5 rounded-md transition-colors hover:text-foreground",
+                  "text-[13px] font-medium tracking-[-0.01em] shrink-0 px-1.5 py-1 transition-colors",
                   location.pathname === "/dashboard"
-                    ? "text-primary font-semibold bg-primary/10"
-                    : "text-muted-foreground hover:bg-muted/60"
+                    ? "text-primary font-semibold"
+                    : "text-foreground/80 hover:text-foreground dark:text-slate-300 dark:hover:text-white"
                 )}
               >
                 Dashboard
@@ -240,10 +240,10 @@ export const Header = () => {
                     <NavigationMenuItem>
                       <NavigationMenuTrigger
                         className={cn(
-                          "text-[13.5px] font-medium tracking-[-0.01em] h-9 bg-transparent px-2 transition-colors",
+                          "text-[13px] font-medium tracking-[-0.01em] h-8 px-1.5 bg-transparent hover:bg-transparent focus:bg-transparent data-[active]:bg-transparent data-[state=open]:bg-transparent transition-colors",
                           isActiveGroup
                             ? "text-primary font-semibold"
-                            : "text-muted-foreground hover:text-foreground"
+                            : "text-foreground/85 hover:text-foreground dark:text-slate-300 dark:hover:text-white"
                         )}
                       >
                         {group.title}
