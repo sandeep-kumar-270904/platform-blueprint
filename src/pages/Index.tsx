@@ -105,23 +105,105 @@ const WORKSPACE_MODULES = [
 const WORKFLOW_STEPS = [
   {
     step: "01",
-    title: "Set up your workspace",
+    title: "Create Your Profile",
     description:
-      "Sign in and add your university, degree, and preparation track so your Command Center reflects your real goals.",
+      "Sign up and set your university, academic track, interests, and career goals so your workspace adapts to you.",
+    image: "/image1.png",
   },
   {
     step: "02",
-    title: "Learn & prepare together",
+    title: "Connect & Learn",
     description:
-      "Join study groups, share structured notes, book mentor sessions, and work through targeted interview prep.",
+      "Join peer study groups, share structured notes, book mentor sessions, and collaborate across forums.",
+    image: "/image2.png",
   },
   {
     step: "03",
-    title: "Track real progress",
+    title: "Achieve Success",
     description:
-      "Keep upcoming events, scheduled classrooms, resumes, and team milestones organized from one unified top bar.",
+      "Build ATS-ready resumes, practice technical interviews, track applications, and land top opportunities.",
+    image: "/image3.png",
   },
 ];
+
+interface WorkflowCardProps {
+  step: string;
+  title: string;
+  description: string;
+  image: string;
+  index: number;
+  shouldReduceMotion: boolean | null;
+}
+
+const HowItWorksCard = ({
+  step,
+  title,
+  description,
+  image,
+  index,
+  shouldReduceMotion,
+}: WorkflowCardProps) => {
+  const [isActive, setIsActive] = useState(false);
+
+  return (
+    <motion.div
+      layout={!shouldReduceMotion}
+      tabIndex={0}
+      initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0.01, y: 20 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: "some" }}
+      transition={
+        shouldReduceMotion
+          ? { duration: 0.05 }
+          : {
+              opacity: { duration: 0.5, delay: index * 0.1, ease: [0.16, 1, 0.3, 1] },
+              y: { duration: 0.5, delay: index * 0.1, ease: [0.16, 1, 0.3, 1] },
+              layout: { duration: 0.65, ease: [0.16, 1, 0.3, 1] },
+            }
+      }
+      onMouseEnter={() => setIsActive(true)}
+      onMouseLeave={() => setIsActive(false)}
+      onFocus={() => setIsActive(true)}
+      onBlur={() => setIsActive(false)}
+      style={{ flex: isActive ? 2.2 : 1 }}
+      className="group relative overflow-hidden rounded-2xl border border-[#C6E0FA] dark:border-[#1E3D75] bg-white/90 dark:bg-[#0B1E42]/90 backdrop-blur-md shadow-xs cursor-pointer transition-[border-color,box-shadow] duration-300 hover:border-[#2C569F] dark:hover:border-[#60A5FA] hover:shadow-[0_22px_52px_-16px_rgba(8,25,61,0.55)] flex flex-col justify-between min-h-[360px] md:min-h-[410px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
+    >
+      {/* Midnight-navy radial hover wash matching Hero cards */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-10 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-400 bg-gradient-to-br from-[#0F2F6B] via-[#0D2657] to-[#08193D]"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-10 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-400 bg-[radial-gradient(circle_at_85%_88%,rgba(96,165,250,0.34)_0%,transparent_65%)]"
+      />
+
+      {/* Top copy */}
+      <div className="relative z-20 p-5 sm:p-6 space-y-2">
+        <span className="inline-flex items-center justify-center rounded-lg px-2.5 py-0.5 font-mono text-xs font-semibold bg-[#E1F0FE] dark:bg-[#143366] text-[#1D4ED8] dark:text-[#60A5FA] group-hover:bg-white/15 group-hover:text-[#93C5FD] transition-colors duration-300">
+          {step}
+        </span>
+        <h3 className="text-base sm:text-lg font-semibold tracking-[-0.015em] text-[#0A1628] dark:text-white group-hover:text-white transition-colors duration-300">
+          {title}
+        </h3>
+        <p className="text-xs sm:text-sm text-[#425A78] dark:text-[#AFC8E8] group-hover:text-[#DCEBFF] transition-colors duration-300 leading-relaxed">
+          {description}
+        </p>
+      </div>
+
+      {/* Scroll-revealed step visual (/image1.png, /image2.png, /image3.png) */}
+      <div className="relative z-20 mx-4 mb-4 overflow-hidden rounded-xl border border-[#DCEBFC] dark:border-[#1E3D75] bg-white aspect-[4/3]">
+        <img
+          src={image}
+          alt={title}
+          loading="eager"
+          decoding="async"
+          className="w-full h-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-105 group-focus-visible:scale-105"
+        />
+      </div>
+    </motion.div>
+  );
+};
 
 const Index = () => {
   const { user } = useAuth();
@@ -453,7 +535,7 @@ const Index = () => {
         </div>
       </section>
 
-      {/* Calm 3-Step Workflow — Cohesive Frosted Sky Band */}
+      {/* Calm 3-Step Workflow — Interactive Scroll-Reveal Illustrations */}
       <section className="py-16 md:py-20 bg-white/45 dark:bg-[#081734]/65 backdrop-blur-sm border-y border-[#BBD9F8]/70 dark:border-[#1B3A70]">
         <div className="container max-w-6xl mx-auto px-4">
           <div className="max-w-2xl mb-10 space-y-2.5">
@@ -465,32 +547,17 @@ const Index = () => {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {WORKFLOW_STEPS.map((item) => (
-              <div
+          <div className="flex flex-col md:flex-row gap-6 items-stretch">
+            {WORKFLOW_STEPS.map((item, idx) => (
+              <HowItWorksCard
                 key={item.step}
-                className="group relative overflow-hidden rounded-2xl border border-[#C6E0FA] dark:border-[#1E3D75] bg-white/85 dark:bg-[#0B1E42]/85 backdrop-blur-md p-6 shadow-xs transition-all duration-300 hover:border-[#2C569F] dark:hover:border-[#60A5FA] hover:shadow-[0_20px_48px_-16px_rgba(8,25,61,0.55)]"
-              >
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 bg-gradient-to-br from-[#0F2F6B] via-[#0D2657] to-[#08193D]"
-                />
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 bg-[radial-gradient(circle_at_85%_88%,rgba(96,165,250,0.34)_0%,transparent_65%)]"
-                />
-                <div className="relative z-10 space-y-3">
-                  <span className="inline-block font-mono text-xs font-semibold text-[#1D4ED8] dark:text-[#60A5FA] group-hover:text-[#93C5FD] transition-colors duration-300">
-                    {item.step}
-                  </span>
-                  <h3 className="text-base font-semibold tracking-[-0.015em] text-[#0A1628] dark:text-white group-hover:text-white transition-colors duration-300">
-                    {item.title}
-                  </h3>
-                  <p className="text-sm text-[#425A78] dark:text-[#AFC8E8] group-hover:text-[#BFDBFE] transition-colors duration-300 leading-relaxed">
-                    {item.description}
-                  </p>
-                </div>
-              </div>
+                index={idx}
+                step={item.step}
+                title={item.title}
+                description={item.description}
+                image={item.image}
+                shouldReduceMotion={shouldReduceMotion}
+              />
             ))}
           </div>
         </div>
