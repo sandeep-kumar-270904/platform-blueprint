@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/accordion";
 import { DisplayHeading, SectionHeading } from "@/components/ui/typography";
 import { ScrollReveal } from "@/components/animations/ScrollReveal";
+import { ParallaxLayer } from "@/components/animations/ParallaxLayer";
 import { useScrollReveal } from "@/hooks/useScrollReveal";
 import { useAuth } from "@/hooks/useAuth";
 import {
@@ -198,15 +199,24 @@ const HowItWorksCard = ({
           </p>
         </div>
 
-        {/* Scroll-revealed step visual (/image1.png, /image2.png, /image3.png) */}
+        {/* Scroll-revealed step visual (/image1.png, /image2.png, /image3.png) with ultra-smooth inside-frame parallax */}
         <div className="relative z-20 mx-4 mb-4 overflow-hidden rounded-xl border border-[#DCEBFC] dark:border-[#1E3D75] bg-white aspect-[4/3]">
-          <img
-            src={image}
-            alt={title}
-            loading="eager"
-            decoding="async"
-            className="w-full h-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-105 group-focus-visible:scale-105"
-          />
+          <ParallaxLayer
+            mode="viewport"
+            travelY={-10}
+            baseScale={1.09}
+            stiffness={7}
+            className="w-full h-full"
+            innerClassName="w-full h-full origin-[50%_22%]"
+          >
+            <img
+              src={image}
+              alt={title}
+              loading="eager"
+              decoding="async"
+              className="w-full h-full object-cover object-top transition-transform duration-700 ease-out group-hover:scale-105 group-focus-visible:scale-105"
+            />
+          </ParallaxLayer>
         </div>
       </div>
     </motion.div>
@@ -310,61 +320,100 @@ const Index = () => {
 
       {/* Luminous Sky-Azure Hero + Embedded Demo Video Showcase (Compact Top Spacing so Video Sits High) */}
       <section className="relative overflow-hidden border-b border-[#BBD9F8]/60 dark:border-[#1B3A70]">
-        {/* Ambient Radial Sky Blooms (subtle depth instead of plain flat blue) */}
-        <div
+        {/* Ambient Radial Sky Blooms with Damped Multi-Plane Parallax */}
+        <ParallaxLayer
+          mode="scroll"
+          travelY={90}
+          scaleFrom={1}
+          scaleTo={1.08}
+          rangePx={720}
+          stiffness={6.5}
           aria-hidden="true"
-          className="pointer-events-none absolute -top-28 left-1/2 -translate-x-1/2 h-[480px] w-[900px] rounded-full bg-[radial-gradient(circle,rgba(255,255,255,0.92)_0%,rgba(220,238,255,0.35)_55%,transparent_75%)] dark:bg-[radial-gradient(circle,rgba(56,189,248,0.16)_0%,rgba(37,99,235,0.08)_50%,transparent_75%)] blur-2xl"
+          className="pointer-events-none absolute -top-28 left-1/2 -translate-x-1/2 h-[480px] w-[900px]"
+          innerClassName="w-full h-full rounded-full bg-[radial-gradient(circle,rgba(255,255,255,0.92)_0%,rgba(220,238,255,0.35)_55%,transparent_75%)] dark:bg-[radial-gradient(circle,rgba(56,189,248,0.16)_0%,rgba(37,99,235,0.08)_50%,transparent_75%)] blur-2xl"
         />
-        <div
+        <ParallaxLayer
+          mode="scroll"
+          travelY={-55}
+          travelX={18}
+          rangePx={760}
+          stiffness={6}
           aria-hidden="true"
-          className="pointer-events-none absolute -bottom-24 right-[-10%] h-[400px] w-[620px] rounded-full bg-[radial-gradient(circle,rgba(147,197,253,0.45)_0%,transparent_70%)] dark:bg-[radial-gradient(circle,rgba(96,165,250,0.20)_0%,transparent_70%)] blur-3xl"
+          className="pointer-events-none absolute top-24 -left-24 h-[340px] w-[500px]"
+          innerClassName="w-full h-full rounded-full bg-[radial-gradient(circle,rgba(191,219,254,0.42)_0%,transparent_70%)] dark:bg-[radial-gradient(circle,rgba(37,99,235,0.18)_0%,transparent_70%)] blur-3xl"
+        />
+        <ParallaxLayer
+          mode="scroll"
+          travelY={-75}
+          travelX={-24}
+          rangePx={760}
+          stiffness={6}
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-24 right-[-10%] h-[400px] w-[620px]"
+          innerClassName="w-full h-full rounded-full bg-[radial-gradient(circle,rgba(147,197,253,0.45)_0%,transparent_70%)] dark:bg-[radial-gradient(circle,rgba(96,165,250,0.20)_0%,transparent_70%)] blur-3xl"
         />
 
         <div className="container relative z-10 max-w-5xl mx-auto px-4 pt-8 pb-12 sm:pt-11 sm:pb-14 md:pt-12 md:pb-16 text-center">
-          <div className="space-y-3.5">
-            <div className="inline-flex items-center gap-2 rounded-full px-3.5 py-1 bg-white/80 dark:bg-[#0D234A]/85 backdrop-blur-md border border-[#C6E1FA] dark:border-[#244A88] shadow-xs text-xs font-medium text-[#0F3570] dark:text-[#93C5FD]">
-              <Sparkles className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#60A5FA]" aria-hidden="true" />
-              <span>Welcome to StudentHub</span>
-            </div>
-
-            <DisplayHeading className="mx-auto max-w-5xl lg:whitespace-nowrap text-[26px] sm:text-[34px] lg:text-[40px] xl:text-[44px] font-sans font-semibold tracking-[-0.03em] leading-[1.12] text-[#0A1628] dark:text-white">
-              Everything you need for your student journey
-            </DisplayHeading>
-
-            <p className="mx-auto max-w-xl text-sm sm:text-base text-[#3B5270] dark:text-[#B8D1EE] leading-relaxed font-normal">
-              Access peer study notes, track campus hackathons, prepare for placements, and connect with mentors and study groups in one unified workspace.
-            </p>
-
-            {/* Canopy-Inspired High-Contrast Demo CTA + Get Started */}
-            <div className="pt-1 flex flex-wrap items-center justify-center gap-3">
-              <Button
-                type="button"
-                size="lg"
-                onClick={handleWatchDemo}
-                className="rounded-full px-6 h-10 text-[13.5px] font-medium bg-[#FF4438] hover:bg-[#E6362A] text-white shadow-[0_10px_26px_-8px_rgba(255,68,56,0.55)] transition-all hover:-translate-y-0.5"
-              >
-                <Play className="mr-2 h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                {isDemoPlaying ? "Playing Demo" : "Watch Demo"}
-              </Button>
-
-              <Button
-                size="lg"
-                asChild
-                className="rounded-full px-6 h-10 text-[13.5px] font-medium bg-[#0B162B] hover:bg-[#17284A] text-white dark:bg-white dark:text-[#0B162B] dark:hover:bg-slate-100 shadow-sm transition-all"
-              >
-                <Link to={primaryHref}>
-                  {primaryLabel}
-                  <ArrowRight className="ml-2 h-3.5 w-3.5" aria-hidden="true" />
-                </Link>
-              </Button>
-            </div>
-          </div>
-
-          {/* Elevated Rounded Showcase Stage (Immediately Visible Hero Media Block + Live Demo Video) */}
-          <div
-            ref={showcaseRef}
-            className="mt-6 sm:mt-8 mx-auto max-w-4xl"
+          <ParallaxLayer
+            mode="scroll"
+            travelY={8}
+            scaleFrom={1}
+            scaleTo={0.985}
+            rangePx={680}
+            stiffness={8}
           >
+            <div className="space-y-3.5">
+              <div className="inline-flex items-center gap-2 rounded-full px-3.5 py-1 bg-white/80 dark:bg-[#0D234A]/85 backdrop-blur-md border border-[#C6E1FA] dark:border-[#244A88] shadow-xs text-xs font-medium text-[#0F3570] dark:text-[#93C5FD]">
+                <Sparkles className="h-3.5 w-3.5 text-[#2563EB] dark:text-[#60A5FA]" aria-hidden="true" />
+                <span>Welcome to StudentHub</span>
+              </div>
+
+              <DisplayHeading className="mx-auto max-w-5xl lg:whitespace-nowrap text-[26px] sm:text-[34px] lg:text-[40px] xl:text-[44px] font-sans font-semibold tracking-[-0.03em] leading-[1.12] text-[#0A1628] dark:text-white">
+                Everything you need for your student journey
+              </DisplayHeading>
+
+              <p className="mx-auto max-w-xl text-sm sm:text-base text-[#3B5270] dark:text-[#B8D1EE] leading-relaxed font-normal">
+                Access peer study notes, track campus hackathons, prepare for placements, and connect with mentors and study groups in one unified workspace.
+              </p>
+
+              {/* Canopy-Inspired High-Contrast Demo CTA + Get Started */}
+              <div className="pt-1 flex flex-wrap items-center justify-center gap-3">
+                <Button
+                  type="button"
+                  size="lg"
+                  onClick={handleWatchDemo}
+                  className="rounded-full px-6 h-10 text-[13.5px] font-medium bg-[#FF4438] hover:bg-[#E6362A] text-white shadow-[0_10px_26px_-8px_rgba(255,68,56,0.55)] transition-all hover:-translate-y-0.5"
+                >
+                  <Play className="mr-2 h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                  {isDemoPlaying ? "Playing Demo" : "Watch Demo"}
+                </Button>
+
+                <Button
+                  size="lg"
+                  asChild
+                  className="rounded-full px-6 h-10 text-[13.5px] font-medium bg-[#0B162B] hover:bg-[#17284A] text-white dark:bg-white dark:text-[#0B162B] dark:hover:bg-slate-100 shadow-sm transition-all"
+                >
+                  <Link to={primaryHref}>
+                    {primaryLabel}
+                    <ArrowRight className="ml-2 h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                </Button>
+              </div>
+            </div>
+          </ParallaxLayer>
+
+          {/* Elevated Rounded Showcase Stage (Immediately Visible Hero Media Block + Smooth Depth Glide) */}
+          <ParallaxLayer
+            mode="scroll"
+            travelY={-12}
+            scaleFrom={1}
+            scaleTo={1.012}
+            rangePx={680}
+            stiffness={7.5}
+            disabled={isDemoPlaying}
+            className="mt-6 sm:mt-8 mx-auto max-w-4xl relative z-20"
+          >
+            <div ref={showcaseRef}>
             <div className="rounded-[24px] p-2 sm:p-2.5 bg-white/65 dark:bg-[#0D2144]/75 backdrop-blur-xl border border-white/85 dark:border-[#294D8B]/80 shadow-[0_28px_80px_-20px_rgba(13,38,84,0.34)] dark:shadow-[0_28px_80px_-18px_rgba(0,0,0,0.75)]">
               <div className="rounded-[18px] overflow-hidden bg-white dark:bg-[#081732] border border-[#CFE5FC] dark:border-[#1E3D75]">
                 {/* Crisp App Window Bar */}
@@ -540,13 +589,32 @@ const Index = () => {
                 </div>
               </div>
             </div>
-          </div>
+            </div>
+          </ParallaxLayer>
         </div>
       </section>
 
-      {/* Core Modules Grid — Seamless Sky-Azure Palette + Filmora Scroll Fade-Up */}
-      <section className="py-16 md:py-20 bg-transparent">
-        <div className="container max-w-6xl mx-auto px-4">
+      {/* Core Modules Grid — Seamless Sky-Azure Palette + Filmora Scroll Fade-Up + Column Parallax */}
+      <section className="relative overflow-hidden py-16 md:py-20 bg-transparent">
+        <ParallaxLayer
+          mode="viewport"
+          travelY={-70}
+          travelX={16}
+          stiffness={6.5}
+          aria-hidden="true"
+          className="pointer-events-none absolute top-12 -left-28 h-[380px] w-[540px]"
+          innerClassName="w-full h-full rounded-full bg-[radial-gradient(circle,rgba(147,197,253,0.34)_0%,transparent_72%)] dark:bg-[radial-gradient(circle,rgba(37,99,235,0.14)_0%,transparent_72%)] blur-3xl"
+        />
+        <ParallaxLayer
+          mode="viewport"
+          travelY={64}
+          travelX={-18}
+          stiffness={6.5}
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-10 -right-24 h-[420px] w-[560px]"
+          innerClassName="w-full h-full rounded-full bg-[radial-gradient(circle,rgba(186,230,253,0.42)_0%,transparent_72%)] dark:bg-[radial-gradient(circle,rgba(56,189,248,0.12)_0%,transparent_72%)] blur-3xl"
+        />
+        <div className="container relative z-10 max-w-6xl mx-auto px-4">
           <div className="max-w-2xl mb-10 space-y-2.5">
             <ScrollReveal distance={20} duration={0.72}>
               <SectionHeading as="h2" className="font-sans font-semibold tracking-[-0.025em] text-[#0A1628] dark:text-white">
@@ -561,61 +629,81 @@ const Index = () => {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {WORKSPACE_MODULES.map((mod, idx) => (
-              <ScrollReveal
-                key={mod.id}
-                distance={20}
-                duration={0.72}
-                delay={(idx % 3) * 0.09}
-                className="h-full"
-              >
-                <Link
-                  to={mod.href}
-                  className="group block h-full rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
+            {WORKSPACE_MODULES.map((mod, idx) => {
+              const colTravel = [14, -18, 12][idx % 3];
+              return (
+                <ParallaxLayer
+                  key={mod.id}
+                  mode="viewport"
+                  travelY={colTravel}
+                  stiffness={7.5}
+                  minWidth={1024}
+                  className="h-full"
+                  innerClassName="h-full"
                 >
-                  <Card
-                    variant="interactive"
-                    className="relative overflow-hidden h-full rounded-2xl border border-[#C6E0FA]/90 dark:border-[#1E3D75] bg-white/80 dark:bg-[#0B1E42]/80 backdrop-blur-md shadow-[0_8px_28px_-14px_rgba(15,53,112,0.16)] transition-all duration-300 group-hover:border-[#2C569F] dark:group-hover:border-[#60A5FA] group-hover:shadow-[0_20px_48px_-16px_rgba(8,25,61,0.55)]"
+                  <ScrollReveal
+                    distance={20}
+                    duration={0.72}
+                    delay={(idx % 3) * 0.09}
+                    className="h-full"
                   >
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 bg-gradient-to-br from-[#0F2F6B] via-[#0D2657] to-[#08193D]"
-                    />
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 bg-[radial-gradient(circle_at_85%_88%,rgba(96,165,250,0.34)_0%,transparent_65%)]"
-                    />
-                    <CardContent className="relative z-10 p-6 flex flex-col h-full gap-4">
-                      <div className="h-10 w-10 rounded-xl bg-[#E1F0FE] dark:bg-[#143366] text-[#1D4ED8] dark:text-[#60A5FA] flex items-center justify-center shrink-0 transition-colors duration-300 group-hover:bg-white/15 group-hover:text-white">
-                        <mod.icon className="h-5 w-5" aria-hidden="true" />
-                      </div>
-                      <div className="space-y-1.5 flex-1">
-                        <h3 className="text-[15px] font-semibold tracking-[-0.015em] text-[#0A1628] dark:text-white group-hover:text-white transition-colors duration-300">
-                          {mod.title}
-                        </h3>
-                        <p className="text-sm text-[#425A78] dark:text-[#AFC8E8] group-hover:text-[#BFDBFE] transition-colors duration-300 leading-relaxed">
-                          {mod.description}
-                        </p>
-                      </div>
-                      <div className="pt-2 flex items-center text-xs font-semibold text-[#1D4ED8] dark:text-[#60A5FA] group-hover:text-[#93C5FD] transition-colors duration-300">
-                        <span>Open module</span>
-                        <ArrowRight
-                          className="ml-1.5 h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
+                    <Link
+                      to={mod.href}
+                      className="group block h-full rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
+                    >
+                      <Card
+                        variant="interactive"
+                        className="relative overflow-hidden h-full rounded-2xl border border-[#C6E0FA]/90 dark:border-[#1E3D75] bg-white/80 dark:bg-[#0B1E42]/80 backdrop-blur-md shadow-[0_8px_28px_-14px_rgba(15,53,112,0.16)] transition-all duration-300 group-hover:border-[#2C569F] dark:group-hover:border-[#60A5FA] group-hover:shadow-[0_20px_48px_-16px_rgba(8,25,61,0.55)]"
+                      >
+                        <div
                           aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 bg-gradient-to-br from-[#0F2F6B] via-[#0D2657] to-[#08193D]"
                         />
-                      </div>
-                    </CardContent>
-                  </Card>
-                </Link>
-              </ScrollReveal>
-            ))}
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 bg-[radial-gradient(circle_at_85%_88%,rgba(96,165,250,0.34)_0%,transparent_65%)]"
+                        />
+                        <CardContent className="relative z-10 p-6 flex flex-col h-full gap-4">
+                          <div className="h-10 w-10 rounded-xl bg-[#E1F0FE] dark:bg-[#143366] text-[#1D4ED8] dark:text-[#60A5FA] flex items-center justify-center shrink-0 transition-colors duration-300 group-hover:bg-white/15 group-hover:text-white">
+                            <mod.icon className="h-5 w-5" aria-hidden="true" />
+                          </div>
+                          <div className="space-y-1.5 flex-1">
+                            <h3 className="text-[15px] font-semibold tracking-[-0.015em] text-[#0A1628] dark:text-white group-hover:text-white transition-colors duration-300">
+                              {mod.title}
+                            </h3>
+                            <p className="text-sm text-[#425A78] dark:text-[#AFC8E8] group-hover:text-[#BFDBFE] transition-colors duration-300 leading-relaxed">
+                              {mod.description}
+                            </p>
+                          </div>
+                          <div className="pt-2 flex items-center text-xs font-semibold text-[#1D4ED8] dark:text-[#60A5FA] group-hover:text-[#93C5FD] transition-colors duration-300">
+                            <span>Open module</span>
+                            <ArrowRight
+                              className="ml-1.5 h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
+                              aria-hidden="true"
+                            />
+                          </div>
+                        </CardContent>
+                      </Card>
+                    </Link>
+                  </ScrollReveal>
+                </ParallaxLayer>
+              );
+            })}
           </div>
         </div>
       </section>
 
-      {/* Calm 3-Step Workflow — Interactive Scroll-Reveal Illustrations */}
-      <section className="py-16 md:py-20 bg-white/45 dark:bg-[#081734]/65 backdrop-blur-sm border-y border-[#BBD9F8]/70 dark:border-[#1B3A70]">
-        <div className="container max-w-6xl mx-auto px-4">
+      {/* Calm 3-Step Workflow — Interactive Scroll-Reveal Illustrations & Inside-Frame Parallax */}
+      <section className="relative overflow-hidden py-16 md:py-20 bg-white/45 dark:bg-[#081734]/65 backdrop-blur-sm border-y border-[#BBD9F8]/70 dark:border-[#1B3A70]">
+        <ParallaxLayer
+          mode="viewport"
+          travelY={-58}
+          stiffness={6.5}
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-20 right-[-8%] h-[360px] w-[520px]"
+          innerClassName="w-full h-full rounded-full bg-[radial-gradient(circle,rgba(191,219,254,0.45)_0%,transparent_72%)] dark:bg-[radial-gradient(circle,rgba(37,99,235,0.16)_0%,transparent_72%)] blur-3xl"
+        />
+        <div className="container relative z-10 max-w-6xl mx-auto px-4">
           <div className="max-w-2xl mb-10 space-y-2.5">
             <ScrollReveal distance={20} duration={0.72}>
               <SectionHeading as="h2" className="font-sans font-semibold tracking-[-0.025em] text-[#0A1628] dark:text-white">
@@ -645,9 +733,17 @@ const Index = () => {
         </div>
       </section>
 
-      {/* FAQ — Cohesive Sky Surface */}
-      <section className="py-16 md:py-20 bg-transparent">
-        <div className="container max-w-2xl mx-auto px-4">
+      {/* FAQ — Cohesive Sky Surface + Ambient Parallax Depth */}
+      <section className="relative overflow-hidden py-16 md:py-20 bg-transparent">
+        <ParallaxLayer
+          mode="viewport"
+          travelY={-50}
+          stiffness={6.5}
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-12 left-1/2 -translate-x-1/2 h-[340px] w-[620px]"
+          innerClassName="w-full h-full rounded-full bg-[radial-gradient(circle,rgba(219,234,254,0.65)_0%,transparent_70%)] dark:bg-[radial-gradient(circle,rgba(37,99,235,0.14)_0%,transparent_70%)] blur-3xl"
+        />
+        <div className="container relative z-10 max-w-2xl mx-auto px-4">
           <div className="text-center mb-8 space-y-2">
             <ScrollReveal distance={20} duration={0.72}>
               <SectionHeading as="h2" className="font-sans font-semibold tracking-[-0.025em] text-[#0A1628] dark:text-white">
@@ -698,8 +794,17 @@ const Index = () => {
       </section>
 
       {/* Student Stories & Walkthrough — Filmora Card Design in Sky-Azure / Cobalt UI */}
-      <section className="py-16 md:py-20 bg-white/35 dark:bg-[#081734]/60 backdrop-blur-sm border-t border-[#BBD9F8]/70 dark:border-[#1B3A70]">
-        <div className="container max-w-6xl mx-auto px-4">
+      <section className="relative overflow-hidden py-16 md:py-20 bg-white/35 dark:bg-[#081734]/60 backdrop-blur-sm border-t border-[#BBD9F8]/70 dark:border-[#1B3A70]">
+        <ParallaxLayer
+          mode="viewport"
+          travelY={-56}
+          travelX={-14}
+          stiffness={6.5}
+          aria-hidden="true"
+          className="pointer-events-none absolute top-10 -right-24 h-[380px] w-[540px]"
+          innerClassName="w-full h-full rounded-full bg-[radial-gradient(circle,rgba(147,197,253,0.38)_0%,transparent_72%)] dark:bg-[radial-gradient(circle,rgba(56,189,248,0.14)_0%,transparent_72%)] blur-3xl"
+        />
+        <div className="container relative z-10 max-w-6xl mx-auto px-4">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
             <div className="max-w-xl space-y-2">
               <ScrollReveal distance={20} duration={0.72}>
