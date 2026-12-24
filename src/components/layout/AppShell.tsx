@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState } from "react";
 import { CommandPalette } from "@/components/layout/CommandPalette";
 import { useRecentModules } from "@/hooks/useRecentModules";
 import { useSmoothScroll } from "@/hooks/useSmoothScroll";
+import { useRoutePageMotion } from "@/hooks/useRoutePageMotion";
 
 interface AppShellContextValue {
   insideAppShell: boolean;
@@ -27,6 +28,7 @@ export function ShellRouterWrapper({ children }: { children: React.ReactNode }) 
   const [paletteOpen, setPaletteOpen] = useState(false);
   useRecentModules();
   useSmoothScroll();
+  useRoutePageMotion();
 
   return (
     <AppShellContext.Provider

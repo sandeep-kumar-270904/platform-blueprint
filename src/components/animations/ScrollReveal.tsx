@@ -13,8 +13,8 @@ export const ScrollReveal = ({
   children,
   delay = 0,
   direction = "up",
-  distance = 20,
-  duration = 0.72,
+  distance = 44,
+  duration = 1.04,
   masked = false,
   triggerOnMount = false,
   className = "",
@@ -29,7 +29,11 @@ export const ScrollReveal = ({
   });
 
   return (
-    <div ref={ref} className={`relative ${masked ? "overflow-hidden" : ""} ${className}`}>
+    <div
+      ref={ref}
+      data-scroll-reveal="true"
+      className={`relative ${masked ? "overflow-hidden" : ""} ${className}`}
+    >
       <div style={style} className="h-full">
         {children}
       </div>
