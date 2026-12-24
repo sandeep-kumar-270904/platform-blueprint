@@ -45,6 +45,9 @@ import {
   Building2,
   Home,
   Wrench,
+  Lightbulb,
+  MessageSquare,
+  ArrowRight,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -70,12 +73,15 @@ interface TopNavItem {
 
 interface TopNavGroup {
   title: string;
+  variant?: "compact" | "rich";
+  footerLink?: { label: string; href: string; icon: LucideIcon };
   items: TopNavItem[];
 }
 
 const TOP_NAV_GROUPS: TopNavGroup[] = [
   {
     title: "Learning",
+    variant: "compact",
     items: [
       { title: "Virtual Classrooms", href: "/classrooms", desc: "Live learning sessions & recaps", icon: Radio, featured: true },
       { title: "Study Groups", href: "/study-groups", desc: "Peer study rooms & group sessions", icon: Users, featured: true },
@@ -88,33 +94,38 @@ const TOP_NAV_GROUPS: TopNavGroup[] = [
   },
   {
     title: "Career",
+    variant: "rich",
+    footerLink: { label: "Explore structured Career Roadmaps", href: "/roadmaps", icon: BookOpen },
     items: [
       { title: "Placement Hub", href: "/placement", desc: "Company prep & readiness dashboard", icon: Briefcase, featured: true },
       { title: "DSA Practice", href: "/placement/dsa", desc: "Topic-wise coding & interview sets", icon: Code2, featured: true },
+      { title: "Mock Interviews", href: "/placement/mock-interviews", desc: "Technical & group discussion practice", icon: MessageSquare, featured: true },
       { title: "Resume & Portfolios", href: "/resume-builder", desc: "ATS-friendly resumes & portfolios", icon: FileText, featured: true },
-      { title: "Mock Interviews", href: "/placement/mock-interviews", desc: "Interview & GD practice" },
-      { title: "Application Tracker", href: "/tracker", desc: "Track applications & deadlines", requiresAuth: true },
-      { title: "AI Career Mentor", href: "/ai-mentor", desc: "Personalized career guidance" },
       { title: "Career Paths", href: "/career-path", desc: "Explore career tracks & roles" },
+      { title: "AI Career Mentor", href: "/ai-mentor", desc: "Personalized career guidance" },
+      { title: "Application Tracker", href: "/tracker", desc: "Track applications & deadlines", requiresAuth: true },
     ],
   },
   {
     title: "Community",
+    variant: "rich",
+    footerLink: { label: "Ask or answer on the Q&A Board", href: "/qa-board", icon: BookOpen },
     items: [
       { title: "Events & Hackathons", href: "/events", desc: "Competitions, workshops & calendars", icon: Calendar, featured: true },
       { title: "Team Hunt", href: "/team-hunt", desc: "Find hackathon & project teammates", icon: UsersRound, featured: true },
       { title: "Mentors & AMAs", href: "/mentors", desc: "1:1 guidance sessions & AMAs", icon: Compass, featured: true },
-      { title: "Alumni Network", href: "/alumni/connections", desc: "Connect with verified graduates", requiresAuth: true },
-      { title: "Innovation Hub", href: "/innovation-hub", desc: "Startup ideas, pitches & brainstorms" },
-      { title: "Skill Swap", href: "/skill-swap", desc: "Exchange skills in peer circles" },
+      { title: "Innovation Hub", href: "/innovation-hub", desc: "Startup ideas, pitches & brainstorms", icon: Lightbulb, featured: true },
       { title: "Community & Forum", href: "/community", desc: "Posts, discussions & threads" },
-      { title: "Q&A Board", href: "/qa-board", desc: "Technical questions & peer answers" },
+      { title: "Skill Swap", href: "/skill-swap", desc: "Exchange skills in peer circles" },
       { title: "Creators Zone", href: "/creators", desc: "Student creators & video content" },
       { title: "Tech News", href: "/news", desc: "Curated tech and AI updates" },
+      { title: "Q&A Board", href: "/qa-board", desc: "Technical questions & peer answers" },
+      { title: "Alumni Network", href: "/alumni/connections", desc: "Connect with verified graduates", requiresAuth: true },
     ],
   },
   {
     title: "Services",
+    variant: "compact",
     items: [
       { title: "College Insights", href: "/college-insights", desc: "Reviews, ratings & admissions", icon: Building2, featured: true },
       { title: "Hostels & Housing", href: "/hostels", desc: "Campus hostels & saved lists", icon: Home, featured: true },
@@ -265,6 +276,129 @@ export const Header = () => {
                         {(() => {
                           const featuredItems = group.items.filter((i) => i.featured);
                           const secondaryItems = group.items.filter((i) => !i.featured);
+
+                          if (group.variant === "rich") {
+                            const primaryAction = secondaryItems[0];
+                            const restSecondary = secondaryItems.slice(1);
+                            const FooterIcon = group.footerLink?.icon;
+
+                            return (
+                              <div className="w-[540px] p-5 bg-popover">
+                                <div className="flex items-start justify-between gap-6">
+                                  {/* Left Rich Stack: Outline Icon + Bold Title + Soft Subtitle */}
+                                  <ul className="flex-1 space-y-2.5 min-w-0">
+                                    {featuredItems.map((item) => {
+                                      const active = location.pathname === item.href;
+                                      const ItemIcon = item.icon;
+                                      return (
+                                        <li key={item.href}>
+                                          <NavigationMenuLink asChild>
+                                            <Link
+                                              to={item.href}
+                                              aria-current={active ? "page" : undefined}
+                                              className={cn(
+                                                "group/item flex items-start gap-3.5 rounded-xl px-2.5 py-2 no-underline outline-none transition-colors hover:bg-muted/65 focus:bg-muted/65",
+                                                active && "bg-primary/8"
+                                              )}
+                                            >
+                                              {ItemIcon && (
+                                                <ItemIcon
+                                                  className={cn(
+                                                    "mt-0.5 h-[18px] w-[18px] shrink-0 stroke-[1.75]",
+                                                    active
+                                                      ? "text-primary"
+                                                      : "text-[#0D0C22]/85 dark:text-slate-200"
+                                                  )}
+                                                  aria-hidden="true"
+                                                />
+                                              )}
+                                              <div className="min-w-0">
+                                                <div
+                                                  className={cn(
+                                                    "text-[13.5px] font-semibold tracking-[-0.01em] leading-snug",
+                                                    active
+                                                      ? "text-primary"
+                                                      : "text-[#0D0C22] dark:text-white"
+                                                  )}
+                                                >
+                                                  {item.title}
+                                                </div>
+                                                <p className="text-[12.5px] font-normal text-[#6E6D7A] dark:text-[#94A3B8] mt-0.5 leading-snug line-clamp-1">
+                                                  {item.desc}
+                                                </p>
+                                              </div>
+                                            </Link>
+                                          </NavigationMenuLink>
+                                        </li>
+                                      );
+                                    })}
+                                  </ul>
+
+                                  {/* Right Quick Action Column */}
+                                  {(primaryAction || restSecondary.length > 0) && (
+                                    <div className="w-[168px] shrink-0 pt-2 space-y-3">
+                                      {primaryAction && (
+                                        <NavigationMenuLink asChild>
+                                          <Link
+                                            to={primaryAction.href}
+                                            className="inline-flex items-center gap-1.5 text-[13px] font-semibold tracking-[-0.01em] text-[#0D0C22] dark:text-white hover:opacity-75 transition-opacity no-underline"
+                                          >
+                                            <span>{primaryAction.title}</span>
+                                            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                                          </Link>
+                                        </NavigationMenuLink>
+                                      )}
+
+                                      {restSecondary.length > 0 && (
+                                        <ul className="space-y-1.5 pt-1 border-t border-border/60">
+                                          {restSecondary.map((item) => {
+                                            const active = location.pathname === item.href;
+                                            return (
+                                              <li key={item.href}>
+                                                <NavigationMenuLink asChild>
+                                                  <Link
+                                                    to={item.href}
+                                                    aria-current={active ? "page" : undefined}
+                                                    className={cn(
+                                                      "block py-1 text-[12.5px] font-normal no-underline transition-colors hover:text-[#0D0C22] dark:hover:text-white",
+                                                      active
+                                                        ? "text-primary font-medium"
+                                                        : "text-[#6E6D7A] dark:text-[#CBD5E1]"
+                                                    )}
+                                                  >
+                                                    {item.title}
+                                                  </Link>
+                                                </NavigationMenuLink>
+                                              </li>
+                                            );
+                                          })}
+                                        </ul>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+
+                                {/* Footer Link Bar matching reference */}
+                                {group.footerLink && (
+                                  <div className="mt-4 pt-3.5 border-t border-border/80">
+                                    <NavigationMenuLink asChild>
+                                      <Link
+                                        to={group.footerLink.href}
+                                        className="inline-flex items-center gap-2.5 px-2.5 text-[12.5px] font-normal text-[#6E6D7A] dark:text-[#94A3B8] hover:text-[#0D0C22] dark:hover:text-white transition-colors no-underline"
+                                      >
+                                        {FooterIcon && (
+                                          <FooterIcon className="h-4 w-4 shrink-0 stroke-[1.75]" aria-hidden="true" />
+                                        )}
+                                        <span>{group.footerLink.label}</span>
+                                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                                      </Link>
+                                    </NavigationMenuLink>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          }
+
                           return (
                             <div className="w-[244px] py-3 px-2.5 bg-popover">
                               {featuredItems.length > 0 && (
