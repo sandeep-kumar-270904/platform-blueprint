@@ -60,17 +60,28 @@ router.get('/stats/global', authMiddleware, async (req, res) => {
     const NewsReport = require('../models/NewsReport');
     const Institution = require('../models/Institution');
     const Cohort = require('../models/Cohort');
+    const CollegeOfficialAccount = require('../models/CollegeOfficialAccount');
 
     const [
+      pendingHosts,
       pendingMentors,
       pendingRecruiters,
+      pendingEvents,
+      pendingClaims,
+      pendingInterviewExperiences,
       openDisputes,
       generalR, ideaR, jobR, quizR, newsR,
       recentBans,
-      institutions
+      institutions,
+      totalUsers,
+      totalClassrooms
     ] = await Promise.all([
+      User.countDocuments({ host_verification_status: 'pending' }),
       MentorProfile.countDocuments({ verificationStatus: 'pending' }),
       User.countDocuments({ 'recruiterProfile.verificationStatus': 'pending' }),
+      Event.countDocuments({ status: 'pending_approval' }),
+      CollegeOfficialAccount.countDocuments({ verificationStatus: 'pending' }),
+      InterviewExperience.countDocuments({ status: 'pending' }),
       Dispute.countDocuments({ status: 'open' }),
       Report.countDocuments({ status: 'pending' }),
       IdeaReport.countDocuments({ status: 'pending' }),
@@ -78,11 +89,14 @@ router.get('/stats/global', authMiddleware, async (req, res) => {
       QuizReport.countDocuments({ status: 'pending' }),
       NewsReport.countDocuments({ status: 'pending' }),
       User.find({ banned: true }).sort({ bannedAt: -1 }).limit(5).select('full_name email banReason bannedAt'),
-      Institution.find().select('name seatLimit').lean()
+      Institution.find().select('name seatLimit').lean(),
+      User.countDocuments({ deletedAt: null }),
+      VirtualClassroom.countDocuments({})
     ]);
 
     const totalReports = generalR + ideaR + jobR + quizR + newsR;
-    const pendingVerifications = pendingMentors + pendingRecruiters;
+    const pendingVerifications = pendingHosts + pendingMentors + pendingRecruiters;
+    const pendingRequestsTotal = pendingVerifications + pendingEvents + pendingClaims + pendingInterviewExperiences;
 
     // Calculate seat utilization
     const cohorts = await Cohort.find().lean();
@@ -93,11 +107,41 @@ router.get('/stats/global', authMiddleware, async (req, res) => {
 
     res.json({
       pendingVerifications,
+      pendingHosts,
+      pendingMentors,
+      pendingRecruiters,
+      pendingEvents,
+      pendingClaims,
+      pendingInterviewExperiences,
+      pendingRequestsTotal,
       pendingReports: totalReports,
       openDisputes,
+      totalUsers,
+      totalClassrooms,
       recentBans,
       seats: { used: usedSeats, total: totalSeats }
     });
+  } catch (error) {
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// GET /api/admin/users - Directory for admin user & host management (no secrets/passwords)
+router.get('/users', authMiddleware, isAdmin, async (req, res) => {
+  try {
+    const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
+    const filter = { deletedAt: null };
+    if (q) {
+      const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const regex = new RegExp(escaped, 'i');
+      filter.$or = [{ full_name: regex }, { username: regex }, { email: regex }];
+    }
+    const users = await User.find(filter)
+      .select('full_name username email role adminRole is_verified_host host_verification_status host_verification_proof can_host_classrooms banned createdAt')
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .lean();
+    res.json(users);
   } catch (error) {
     res.status(500).json({ message: 'Server error' });
   }
