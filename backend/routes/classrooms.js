@@ -1594,28 +1594,44 @@ router.post('/:id/ai-assistant', authMiddleware, actionRateLimiter, async (req, 
   }
 });
 
-// POST /api/classrooms/:id/translate-transcript - Simulate translation
-router.post('/:id/translate-transcript', authMiddleware, async (req, res) => {
+// POST /api/classrooms/:id/translate-transcript - Access-controlled transcript translation
+router.post('/:id/translate-transcript', authMiddleware, actionRateLimiter, async (req, res) => {
   try {
+    if (!isValidId(req.params.id)) return res.status(400).json({ message: 'Invalid classroom ID' });
     const classroom = await VirtualClassroom.findById(req.params.id);
     if (!classroom) return res.status(404).json({ message: 'Not found' });
-    
-    const { lang } = req.body;
+    const allowed = await canUserAccessClassroom(classroom, req.user);
+    if (!allowed) return res.status(403).json({ message: 'Unauthorized' });
+
+    const lang = typeof req.body.lang === 'string' ? req.body.lang.trim().toLowerCase().slice(0, 16) : '';
     if (!lang) return res.status(400).json({ message: 'Language required' });
-    
-    // Simulate translated text
-    let translated = "00:00 - Translated text for " + lang + "...\n00:05 - More translated text...\n00:20 - Any questions?\n00:45 - End of translated transcript.";
-    if (lang === 'hi') {
-      translated = "00:00 - आज के सत्र में सभी का स्वागत है।\n00:05 - चलिए मुख्य विषय से शुरू करते हैं।\n00:20 - क्या कोई प्रश्न हैं?\n00:45 - उपस्थित होने के लिए धन्यवाद!";
-    } else if (lang === 'ta') {
-      translated = "00:00 - இன்றைய அமர்வுக்கு அனைவரையும் வரவேற்கிறோம்.\n00:05 - முக்கிய தலைப்புடன் தொடங்குவோம்.\n00:20 - ஏதேனும் கேள்விகள் உள்ளதா?\n00:45 - நன்றி!";
-    } else if (lang === 'te') {
-      translated = "00:00 - నేటి సెషన్‌కు అందరికీ స్వాగతం.\n00:05 - ప్రధాన అంశంతో ప్రారంభిద్దాం.\n00:20 - ఏమైనా ప్రశ్నలు ఉన్నాయా?\n00:45 - ధన్యవాదాలు!";
+    if (!classroom.transcript_text || !classroom.transcript_text.trim()) {
+      return res.status(400).json({ message: 'No session transcript available to translate' });
     }
-    
+
+    const existing = classroom.translated_transcripts?.get?.(lang);
+    if (existing) {
+      return res.json({ transcript: existing });
+    }
+
+    if (!process.env.GEMINI_API_KEY) {
+      return res.status(503).json({ message: 'Transcript translation service is not configured (GEMINI_API_KEY missing).' });
+    }
+
+    const { GoogleGenerativeAI } = require('@google/generative-ai');
+    const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+    const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
+    const result = await model.generateContent(
+      `Translate the following classroom transcript accurately into language code "${lang}". Preserve timestamps if present and output only the translated text:\n\n${classroom.transcript_text.slice(0, 12000)}`
+    );
+    const translated = result?.response?.text?.()?.trim();
+    if (!translated) {
+      return res.status(502).json({ message: 'Translation provider returned empty output' });
+    }
+
     classroom.translated_transcripts.set(lang, translated);
     await classroom.save();
-    
+
     res.json({ transcript: translated });
   } catch (err) {
     res.status(500).json({ message: 'Server error' });

@@ -51,12 +51,11 @@ export default function HostDashboard() {
 
   const handleReplyFeedback = async (participantId: string) => {
     try {
-      const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-const getStoredToken = () => (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function' ? localStorage.getItem('token') : null);
       const token = getStoredToken();
       const res = await fetch(`${API_URL}/api/classrooms/${feedbackDialog._id}/feedback/${participantId}/respond`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json', ...(token ? { 'Authorization': `Bearer ${token}` } : {}) },
+        credentials: 'include',
         body: JSON.stringify({ response: replyText[participantId] })
       });
       if (!res.ok) throw new Error("Failed to reply");
@@ -77,12 +76,11 @@ const getStoredToken = () => (typeof localStorage !== 'undefined' && typeof loca
       return;
     }
     try {
-      const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-const getStoredToken = () => (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function' ? localStorage.getItem('token') : null);
       const token = getStoredToken();
       const res = await fetch(`${API_URL}/api/classrooms/verify-host`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+        headers: { ...(token ? { 'Authorization': `Bearer ${token}` } : {}), 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ proof: verifyProof })
       });
       if (!res.ok) {
@@ -317,15 +315,14 @@ const getStoredToken = () => (typeof localStorage !== 'undefined' && typeof loca
     }
 
     try {
-      const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-const getStoredToken = () => (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function' ? localStorage.getItem('token') : null);
       const token = getStoredToken();
       const res = await fetch(`${API_URL}/api/classrooms/bulk`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
         },
+        credentials: 'include',
         body: JSON.stringify({ sessions: newSessions })
       });
       
@@ -336,11 +333,7 @@ const getStoredToken = () => (typeof localStorage !== 'undefined' && typeof loca
       
       toast({ title: "Bulk scheduling complete!", description: `Created ${bulkConfig.instances} sessions.` });
       setScheduleModalOpen(null);
-      // reload
-      const sessRes = await fetch(`${API_URL}/api/classrooms/host`, { headers: { 'Authorization': `Bearer ${token}` } });
-      if (sessRes.ok) {
-         setSessions(await sessRes.json());
-      }
+      await fetchHostData();
     } catch (error: any) {
       toast({ title: "Failed to bulk schedule", description: error.message, variant: "destructive" });
     }

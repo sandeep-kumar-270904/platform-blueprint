@@ -11,27 +11,35 @@ export const QATab = ({ classroomId, isHost }: { classroomId: string, isHost: bo
   const [myVotes, setMyVotes] = useState<Record<string, boolean>>({});
   const [newQuestion, setNewQuestion] = useState("");
 
-  useEffect(() => {
-    const fetchQA = async () => {
-      try {
-        const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-        const token = localStorage.getItem('token');
-        const res = await fetch(`${API_URL}/api/classrooms/${classroomId}/qa`, {
-          headers: { 'Authorization': `Bearer ${token}` }
-        });
-        if (res.ok) {
-          const data = await res.json();
-          setQuestions(data.questions || []);
-          setVotes(data.votes || {});
-          setMyVotes(data.myVotes || {});
-        }
-      } catch {}
+  const getAuthHeaders = (withJson = false): Record<string, string> => {
+    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null;
+    return {
+      ...(withJson ? { 'Content-Type': 'application/json' } : {}),
+      ...(token && token !== 'null' && token !== 'undefined' ? { 'Authorization': `Bearer ${token}` } : {})
     };
-    
+  };
+
+  const fetchQA = React.useCallback(async () => {
+    try {
+      const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+      const res = await fetch(`${API_URL}/api/classrooms/${classroomId}/qa`, {
+        headers: getAuthHeaders(),
+        credentials: 'include'
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setQuestions(data.questions || []);
+        setVotes(data.votes || {});
+        setMyVotes(data.myVotes || {});
+      }
+    } catch {}
+  }, [classroomId]);
+
+  useEffect(() => {
     fetchQA();
     const interval = setInterval(fetchQA, 5000);
     return () => clearInterval(interval);
-  }, [classroomId, user]);
+  }, [fetchQA, user]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -39,13 +47,16 @@ export const QATab = ({ classroomId, isHost }: { classroomId: string, isHost: bo
     
     try {
       const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-      const token = localStorage.getItem('token');
-      await fetch(`${API_URL}/api/classrooms/${classroomId}/qa`, {
+      const res = await fetch(`${API_URL}/api/classrooms/${classroomId}/qa`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(true),
+        credentials: 'include',
         body: JSON.stringify({ question: newQuestion.trim() })
       });
-      setNewQuestion("");
+      if (res.ok) {
+        setNewQuestion("");
+        await fetchQA();
+      }
     } catch {}
   };
 
@@ -55,10 +66,10 @@ export const QATab = ({ classroomId, isHost }: { classroomId: string, isHost: bo
     setVotes(prev => ({ ...prev, [qaId]: (prev[qaId] || 0) + 1 }));
     try {
       const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-      const token = localStorage.getItem('token');
       await fetch(`${API_URL}/api/classrooms/${classroomId}/qa/${qaId}/vote`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` }
+        headers: getAuthHeaders(),
+        credentials: 'include'
       });
     } catch {}
   };
@@ -66,11 +77,14 @@ export const QATab = ({ classroomId, isHost }: { classroomId: string, isHost: bo
   const markAnswered = async (qaId: string) => {
     try {
       const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-      const token = localStorage.getItem('token');
-      await fetch(`${API_URL}/api/classrooms/${classroomId}/qa/${qaId}/answer`, {
+      const res = await fetch(`${API_URL}/api/classrooms/${classroomId}/qa/${qaId}/answer`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` }
+        headers: getAuthHeaders(),
+        credentials: 'include'
       });
+      if (res.ok) {
+        await fetchQA();
+      }
     } catch {}
   };
 

@@ -15,27 +15,35 @@ export const PollsTab = ({ classroomId, isHost }: { classroomId: string, isHost:
   const [question, setQuestion] = useState("");
   const [options, setOptions] = useState(["", ""]);
 
-  useEffect(() => {
-    const fetchPolls = async () => {
-      try {
-        const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-        const token = localStorage.getItem('token');
-        const res = await fetch(`${API_URL}/api/classrooms/${classroomId}/polls`, {
-          headers: { 'Authorization': `Bearer ${token}` }
-        });
-        if (res.ok) {
-          const data = await res.json();
-          setPolls(data.polls || []);
-          setVotes(data.votes || {});
-          setMyVotes(data.myVotes || {});
-        }
-      } catch {}
+  const getAuthHeaders = (withJson = false): Record<string, string> => {
+    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null;
+    return {
+      ...(withJson ? { 'Content-Type': 'application/json' } : {}),
+      ...(token && token !== 'null' && token !== 'undefined' ? { 'Authorization': `Bearer ${token}` } : {})
     };
-    
+  };
+
+  const fetchPolls = React.useCallback(async () => {
+    try {
+      const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+      const res = await fetch(`${API_URL}/api/classrooms/${classroomId}/polls`, {
+        headers: getAuthHeaders(),
+        credentials: 'include'
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setPolls(data.polls || []);
+        setVotes(data.votes || {});
+        setMyVotes(data.myVotes || {});
+      }
+    } catch {}
+  }, [classroomId]);
+
+  useEffect(() => {
     fetchPolls();
-    const interval = setInterval(fetchPolls, 5000); // Polling for realtime updates
+    const interval = setInterval(fetchPolls, 5000);
     return () => clearInterval(interval);
-  }, [classroomId, user]);
+  }, [fetchPolls, user]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -43,15 +51,17 @@ export const PollsTab = ({ classroomId, isHost }: { classroomId: string, isHost:
     
     try {
       const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-      const token = localStorage.getItem('token');
-      await fetch(`${API_URL}/api/classrooms/${classroomId}/polls`, {
+      const res = await fetch(`${API_URL}/api/classrooms/${classroomId}/polls`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(true),
+        credentials: 'include',
         body: JSON.stringify({ question, options: options.map(o => o.trim()) })
       });
+      if (!res.ok) return;
       setQuestion("");
       setOptions(["", ""]);
       setCreating(false);
+      await fetchPolls();
     } catch {}
   };
 
@@ -59,23 +69,29 @@ export const PollsTab = ({ classroomId, isHost }: { classroomId: string, isHost:
     if (!user || myVotes[pollId] !== undefined) return;
     try {
       const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-      const token = localStorage.getItem('token');
-      await fetch(`${API_URL}/api/classrooms/${classroomId}/polls/${pollId}/vote`, {
+      const res = await fetch(`${API_URL}/api/classrooms/${classroomId}/polls/${pollId}/vote`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(true),
+        credentials: 'include',
         body: JSON.stringify({ option_index: index })
       });
+      if (res.ok) {
+        await fetchPolls();
+      }
     } catch {}
   };
 
   const closePoll = async (pollId: string) => {
     try {
       const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-      const token = localStorage.getItem('token');
-      await fetch(`${API_URL}/api/classrooms/${classroomId}/polls/${pollId}/close`, {
+      const res = await fetch(`${API_URL}/api/classrooms/${classroomId}/polls/${pollId}/close`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` }
+        headers: getAuthHeaders(),
+        credentials: 'include'
       });
+      if (res.ok) {
+        await fetchPolls();
+      }
     } catch {}
   };
 

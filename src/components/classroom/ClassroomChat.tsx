@@ -18,15 +18,16 @@ export const ClassroomChat = ({ classroomId }: { classroomId: string }) => {
   const scrollRef = useRef<HTMLDivElement>(null);
   
   useEffect(() => {
-    // Record strict live attendance when the user opens the live chat room
-    const token = localStorage.getItem('token');
-    if (token && classroomId) {
+    // Record live attendance when an authenticated participant opens the live chat room
+    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null;
+    if (classroomId && user) {
       fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/classrooms/${classroomId}/attend`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` }
+        headers: token ? { 'Authorization': `Bearer ${token}` } : {},
+        credentials: 'include'
       }).catch(() => {});
     }
-  }, [classroomId]);
+  }, [classroomId, user]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });

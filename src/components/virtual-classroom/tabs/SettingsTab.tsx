@@ -21,7 +21,11 @@ export const SettingsTab = ({ classroomId, jitsiApi, chatMode, handleChatModeCha
     const fetchSettings = async () => {
       try {
         const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-        const res = await fetch(`${API_URL}/api/classrooms/${classroomId}`);
+        const token = localStorage.getItem('token');
+        const res = await fetch(`${API_URL}/api/classrooms/${classroomId}`, {
+          headers: token ? { 'Authorization': `Bearer ${token}` } : {},
+          credentials: 'include'
+        });
         if (res.ok) {
             const data = await res.json();
             if (data?.room_settings) {
@@ -46,8 +50,9 @@ export const SettingsTab = ({ classroomId, jitsiApi, chatMode, handleChatModeCha
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
         },
+        credentials: 'include',
         body: JSON.stringify({ settings: newSettings })
       });
       

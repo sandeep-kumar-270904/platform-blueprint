@@ -245,11 +245,11 @@ export const useVirtualClassroom = () => {
 
   const remove = async (id: string) => {
     if (!user) return;
-    const token = localStorage.getItem('token');
     try {
       const res = await fetch(`${API_URL}/api/classrooms/${id}`, {
         method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${token}` }
+        headers: getAuthHeaders(),
+        credentials: 'include'
       });
       if (!res.ok) throw new Error('Failed to delete');
       toast({ title: "Classroom cancelled" });
@@ -261,11 +261,11 @@ export const useVirtualClassroom = () => {
 
   const editClassroom = async (id: string, updates: Partial<ClassroomRow>) => {
     if (!user) return toast({ title: "Sign in required", variant: "destructive" });
-    const token = localStorage.getItem('token');
     try {
       const res = await fetch(`${API_URL}/api/classrooms/${id}`, {
         method: 'PUT',
-        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(true),
+        credentials: 'include',
         body: JSON.stringify(updates)
       });
       if (!res.ok) throw new Error('Failed to update classroom');
@@ -278,11 +278,11 @@ export const useVirtualClassroom = () => {
 
   const cancelClassroom = async (id: string) => {
     if (!user) return toast({ title: "Sign in required", variant: "destructive" });
-    const token = localStorage.getItem('token');
     try {
       const res = await fetch(`${API_URL}/api/classrooms/${id}/cancel`, {
         method: 'PATCH',
-        headers: { 'Authorization': `Bearer ${token}` }
+        headers: getAuthHeaders(),
+        credentials: 'include'
       });
       if (!res.ok) throw new Error('Failed to cancel classroom');
       toast({ title: "Classroom cancelled" });
@@ -294,11 +294,11 @@ export const useVirtualClassroom = () => {
 
   const toggleReminder = async (id: string) => {
     if (!user) return toast({ title: "Sign in required", variant: "destructive" });
-    const token = localStorage.getItem('token');
     try {
       const res = await fetch(`${API_URL}/api/classrooms/${id}/reminders`, {
         method: 'PATCH',
-        headers: { 'Authorization': `Bearer ${token}` }
+        headers: getAuthHeaders(),
+        credentials: 'include'
       });
       if (!res.ok) throw new Error('Failed to toggle reminders');
       const data = await res.json();
@@ -311,11 +311,11 @@ export const useVirtualClassroom = () => {
 
   const addRecording = async (id: string, url: string) => {
     if (!user) return toast({ title: "Sign in required", variant: "destructive" });
-    const token = localStorage.getItem('token');
     try {
       const res = await fetch(`${API_URL}/api/classrooms/${id}/recording`, {
         method: 'PATCH',
-        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(true),
+        credentials: 'include',
         body: JSON.stringify({ recording_url: url })
       });
       if (!res.ok) throw new Error('Failed to add recording');
@@ -328,11 +328,11 @@ export const useVirtualClassroom = () => {
 
   const submitRating = async (id: string, rating: number, feedback: string, technical_issue: boolean = false, technical_issue_details: string = '') => {
     if (!user) return toast({ title: "Sign in required", variant: "destructive" });
-    const token = localStorage.getItem('token');
     try {
       const res = await fetch(`${API_URL}/api/classrooms/${id}/rating`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(true),
+        credentials: 'include',
         body: JSON.stringify({ rating, feedback, technical_issue, technical_issue_details })
       });
       if (!res.ok) throw new Error('Failed to submit rating');
@@ -379,11 +379,11 @@ export const useVirtualClassroom = () => {
   };
 
   const createPoll = async (id: string, question: string, options: string[]) => {
-    const token = localStorage.getItem('token');
     try {
       const res = await fetch(`${API_URL}/api/classrooms/${id}/polls`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(true),
+        credentials: 'include',
         body: JSON.stringify({ question, options })
       });
       if (!res.ok) throw new Error('Failed to create poll');
@@ -394,11 +394,11 @@ export const useVirtualClassroom = () => {
   };
 
   const votePoll = async (id: string, pollId: string, optionId: string) => {
-    const token = localStorage.getItem('token');
     try {
       const res = await fetch(`${API_URL}/api/classrooms/${id}/polls/${pollId}/vote`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(true),
+        credentials: 'include',
         body: JSON.stringify({ optionId })
       });
       if (!res.ok) throw new Error('Failed to vote');
@@ -409,14 +409,22 @@ export const useVirtualClassroom = () => {
 
   const fetchHistory = async () => {
     if (!user) return [];
-    const token = localStorage.getItem('token');
     try {
       const res = await fetch(`${API_URL}/api/classrooms/history`, {
-        headers: { 'Authorization': `Bearer ${token}` }
+        headers: getAuthHeaders(),
+        credentials: 'include'
       });
       if (!res.ok) throw new Error('Failed to fetch history');
       const data = await res.json();
-      return data.map((c: any) => ({ ...c, id: c._id }));
+      if (!Array.isArray(data)) return [];
+      return data.map((entry: any) => {
+        const cls = entry?.classroom || entry;
+        return {
+          ...cls,
+          id: cls?._id || cls?.id,
+          participation: entry?.participation || null
+        };
+      }).filter((cls: any) => cls?.id);
     } catch (err: any) {
       toast({ title: "Failed", description: err.message, variant: "destructive" });
       return [];
@@ -424,11 +432,11 @@ export const useVirtualClassroom = () => {
   };
 
   const addMaterial = async (id: string, title: string, url: string) => {
-    const token = localStorage.getItem('token');
     try {
       const res = await fetch(`${API_URL}/api/classrooms/${id}/materials`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(true),
+        credentials: 'include',
         body: JSON.stringify({ title, url })
       });
       if (!res.ok) throw new Error('Failed to add material');
@@ -440,11 +448,11 @@ export const useVirtualClassroom = () => {
   };
 
   const addAnnouncement = async (id: string, message: string) => {
-    const token = localStorage.getItem('token');
     try {
       const res = await fetch(`${API_URL}/api/classrooms/${id}/announcements`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(true),
+        credentials: 'include',
         body: JSON.stringify({ message })
       });
       if (!res.ok) throw new Error('Failed to add announcement');

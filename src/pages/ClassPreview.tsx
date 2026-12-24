@@ -111,9 +111,9 @@ export function ClassPreview() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50/50">
+    <div className="min-h-screen flex flex-col bg-background">
       <Header />
-      <main className="flex-1 container max-w-3xl py-12 px-4">
+      <main className="flex-1 container max-w-3xl py-12 pt-24 px-4">
         <Link to="/classrooms" className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground mb-6">
           <ArrowLeft className="h-4 w-4 mr-2" /> Back to Classrooms
         </Link>
@@ -138,16 +138,16 @@ export function ClassPreview() {
           </CardHeader>
           
           <CardContent className="space-y-6">
-            <div className="flex flex-wrap gap-4 pt-2">
-              <div className="flex items-center gap-2 bg-slate-100 px-3 py-2 rounded-md">
+            <div className="flex flex-wrap gap-3 pt-2">
+              <div className="flex items-center gap-2 bg-muted/70 border border-border/60 px-3 py-2 rounded-md">
                 <Calendar className="h-4 w-4 text-primary" />
                 <span className="text-sm font-medium">{formatToTimezone(classroom.scheduled_at, Intl.DateTimeFormat().resolvedOptions().timeZone, 'en')}</span>
               </div>
-              <div className="flex items-center gap-2 bg-slate-100 px-3 py-2 rounded-md">
+              <div className="flex items-center gap-2 bg-muted/70 border border-border/60 px-3 py-2 rounded-md">
                 <Clock className="h-4 w-4 text-primary" />
                 <span className="text-sm font-medium">{classroom.duration_minutes} min</span>
               </div>
-              <div className="flex items-center gap-2 bg-slate-100 px-3 py-2 rounded-md">
+              <div className="flex items-center gap-2 bg-muted/70 border border-border/60 px-3 py-2 rounded-md">
                 <Users className="h-4 w-4 text-primary" />
                 <span className="text-sm font-medium">{classroom.participant_count} / {classroom.max_participants} joined</span>
               </div>

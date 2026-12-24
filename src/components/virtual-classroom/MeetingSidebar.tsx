@@ -80,7 +80,11 @@ export const MeetingSidebar = ({ classroomId, isHost, isWebinar, jitsiApi, socke
       const token = localStorage.getItem('token');
       const res = await fetch(`${API_URL}/api/classrooms/${classroomId}/report`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+        headers: {
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+          'Content-Type': 'application/json'
+        },
+        credentials: 'include',
         body: JSON.stringify({ reason: reportReason })
       });
       
@@ -99,7 +103,7 @@ export const MeetingSidebar = ({ classroomId, isHost, isWebinar, jitsiApi, socke
   };
 
   return (
-    <div className="w-80 border-l bg-background h-full flex flex-col">
+    <div className="w-full h-[46vh] lg:w-80 xl:w-96 lg:h-full border-t lg:border-t-0 lg:border-l bg-background flex flex-col shrink-0">
       <div className="p-4 border-b shrink-0 flex items-center justify-between">
         <h3 className="font-semibold flex items-center gap-2">Session <span className="text-xs bg-muted px-2 py-0.5 rounded border">{elapsed}</span></h3>
         <div className="flex gap-1">

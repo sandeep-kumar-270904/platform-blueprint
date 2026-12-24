@@ -67,11 +67,11 @@ const VirtualClassroom = () => {
       .catch(() => {});
   }, []);
 
-  const handleCreate = async () => {
+  const handleCreate = async (statusOverride?: 'draft' | 'scheduled') => {
     if (!form.title) return toast({ title: "Class title is required", variant: "destructive" });
     if (!form.scheduled_at) return toast({ title: "Schedule time is required", variant: "destructive" });
     
-    const payload = { ...form };
+    const payload = { ...form, status: statusOverride || form.status || 'scheduled' };
     if (typeof payload.co_host_emails === 'string') {
       payload.co_host_emails = payload.co_host_emails.split(',').map((e: string) => e.trim()).filter(Boolean);
     }
@@ -152,9 +152,10 @@ const VirtualClassroom = () => {
     const markExternalAttendance = async (classroomId: string) => {
     try {
       const token = localStorage.getItem('token');
-      await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/classrooms/${classroomId}/join`, {
+      await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/classrooms/${classroomId}/attend`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` }
+        headers: token ? { 'Authorization': `Bearer ${token}` } : {},
+        credentials: 'include'
       });
     } catch (err) {
       console.error(err);
@@ -169,7 +170,8 @@ const VirtualClassroom = () => {
       const token = localStorage.getItem('token');
       const res = await fetch(`${API_URL}/api/users/${hostId}/follow`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` }
+        headers: token ? { 'Authorization': `Bearer ${token}` } : {},
+        credentials: 'include'
       });
       if (res.ok) {
         toast({ title: "Host followed!" });
@@ -300,8 +302,8 @@ const VirtualClassroom = () => {
                     </div>
                   </div>
                   <DialogFooter className="flex gap-2">
-                    <Button variant="outline" onClick={() => { setForm({ ...form, status: 'draft' }); setTimeout(handleCreate, 0); }}>Save as Draft</Button>
-                    <Button onClick={() => { setForm({ ...form, status: 'scheduled' }); setTimeout(handleCreate, 0); }}>Publish</Button>
+                    <Button variant="outline" onClick={() => handleCreate('draft')}>Save as Draft</Button>
+                    <Button onClick={() => handleCreate('scheduled')}>Publish</Button>
                   </DialogFooter>
                 </DialogContent>
               </Dialog>
@@ -877,17 +879,20 @@ const VirtualClassroom = () => {
                 <p className="text-center text-muted-foreground py-8">No past classes found.</p>
               ) : (
                 historyData.map((c: any) => (
-                  <Card key={c.id} className="p-4 flex flex-col md:flex-row gap-4 justify-between items-center bg-slate-50">
+                  <Card key={c.id || c._id} className="p-4 flex flex-col md:flex-row gap-4 justify-between items-center bg-card border">
                     <div>
                       <h4 className="font-bold">{c.title}</h4>
                       <div className="text-sm text-muted-foreground flex items-center gap-2 mt-1">
                         <Calendar className="h-4 w-4" /> 
                         {formatToTimezone(c.scheduled_at, undefined, 'en')}
                       </div>
-                      {c.host_id?._id === user?.id && <Badge variant="outline" className="mt-2">Hosted by me</Badge>}
+                      {(c.host_id?._id === user?.id || c.host_id === user?.id) && <Badge variant="outline" className="mt-2">Hosted by me</Badge>}
                     </div>
                     <div className="flex gap-2">
-                      <Button variant="outline" size="sm" onClick={() => downloadCertificate(c.id)}>
+                      <Link to={`/classroom/${c.id || c._id}/recap`}>
+                        <Button variant="secondary" size="sm">View Recap</Button>
+                      </Link>
+                      <Button variant="outline" size="sm" onClick={() => downloadCertificate(c.id || c._id)}>
                         Download Certificate
                       </Button>
                     </div>

@@ -9,13 +9,14 @@ import { MeetingSidebar } from "@/components/virtual-classroom/MeetingSidebar";
 import { io, Socket } from "socket.io-client";
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+const JITSI_DOMAIN = import.meta.env.VITE_JITSI_DOMAIN || 'meet.jit.si';
 
 const MeetingRoom = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const query = new URLSearchParams(window.location.search);
   const isSandbox = query.get('sandbox') === 'true';
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const [classroom, setClassroom] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [consentGiven, setConsentGiven] = useState(false);
@@ -56,8 +57,14 @@ const MeetingRoom = () => {
   }, [focusMode]);
 
   useEffect(() => {
+    if (authLoading) return;
+    if (!user) {
+      toast({ title: "Sign in required", description: "Please sign in to enter the classroom.", variant: "destructive" });
+      navigate(`/auth?redirect=/classroom/${id}`);
+      return;
+    }
     const fetchClassroom = async () => {
-      if (!id || !user) return;
+      if (!id) return;
       try {
         const token = localStorage.getItem('token');
         const res = await fetch(`${API_URL}/api/classrooms/${id}`, {
@@ -79,7 +86,7 @@ const MeetingRoom = () => {
     };
 
     fetchClassroom();
-  }, [id, user, navigate]);
+  }, [id, user, authLoading, navigate]);
 
   const resolvedHostId = typeof classroom?.host_id === 'string' ? classroom.host_id : classroom?.host_id?._id;
   const isHost = Boolean(resolvedHostId && user?.id && resolvedHostId === user.id);
@@ -147,9 +154,10 @@ const MeetingRoom = () => {
   const isWebinar = classroom.type === "webinar";
   const displayName = user?.user_metadata?.full_name || user?.email?.split('@')[0] || "Student";
   const userEmail = user?.email || "";
+  const jitsiRoomName = `studynexus-${classroom.join_code || classroom._id}${isSandbox ? '-sandbox' : ''}`;
 
   return (
-    <div className="h-screen w-full flex bg-black relative">
+    <div className="h-screen w-full flex flex-col lg:flex-row bg-black relative overflow-hidden">
       {isSandbox && (
         <div className="absolute top-0 left-0 w-full bg-orange-500/90 text-white text-center py-1 text-sm font-medium z-[100]">
           Sandbox Mode - Your actions here will not affect the live class data.
@@ -188,11 +196,11 @@ const MeetingRoom = () => {
         </div>
       )}
 
-      <div className="flex-1 min-w-0 h-full relative">
+      <div className="flex-1 min-w-0 min-h-0 h-full relative">
         {consentGiven && !duplicateConnection && (
         <JitsiMeeting
-          domain="meet.jit.si"
-          roomName={`studynexus-${classroom.join_code || classroom._id}${isSandbox ? '-sandbox' : ''}`}
+          domain={JITSI_DOMAIN}
+          roomName={jitsiRoomName}
           configOverwrite={{
             startWithAudioMuted: !isHost,
             startWithVideoMuted: !startWithVideo || lowBandwidth || manualLowBandwidth,
@@ -242,10 +250,10 @@ const MeetingRoom = () => {
         />
         )}
         
-        <div className="absolute bottom-4 left-4 z-50 flex flex-col gap-2">
+        <div className="absolute bottom-4 left-4 z-50 flex flex-wrap gap-2">
           <button 
             onClick={() => setFocusMode(!focusMode)}
-            className="bg-black/50 hover:bg-black/80 text-white px-3 py-1.5 rounded text-sm backdrop-blur transition"
+            className="bg-black/60 hover:bg-black/85 text-white px-3 py-1.5 rounded text-xs sm:text-sm backdrop-blur transition border border-white/10"
           >
             {focusMode ? "Show Sidebar" : "Focus Mode"}
           </button>
@@ -254,10 +262,20 @@ const MeetingRoom = () => {
               setManualLowBandwidth(!manualLowBandwidth);
               toast({ title: manualLowBandwidth ? "Standard Quality Resumed" : "Low Bandwidth Mode Enabled", description: manualLowBandwidth ? "" : "Video is disabled and quality reduced." });
             }}
-            className={`px-3 py-1.5 rounded text-sm backdrop-blur transition ${manualLowBandwidth ? 'bg-orange-500/80 text-white' : 'bg-black/50 text-white hover:bg-black/80'}`}
+            className={`px-3 py-1.5 rounded text-xs sm:text-sm backdrop-blur transition border border-white/10 ${manualLowBandwidth ? 'bg-orange-500/80 text-white' : 'bg-black/60 text-white hover:bg-black/85'}`}
           >
             {manualLowBandwidth ? "Disable Low-Bandwidth" : "Enable Low-Bandwidth"}
           </button>
+          {consentGiven && (
+            <a
+              href={classroom.external_video_url && /^https?:\/\//i.test(classroom.external_video_url) ? classroom.external_video_url : `https://${JITSI_DOMAIN}/${jitsiRoomName}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="bg-black/60 hover:bg-black/85 text-white px-3 py-1.5 rounded text-xs sm:text-sm backdrop-blur transition border border-white/10"
+            >
+              Open Room Externally ↗
+            </a>
+          )}
         </div>
       </div>
       {!focusMode && (

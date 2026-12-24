@@ -28,9 +28,10 @@ const ClassroomRecap = () => {
       if (!id || !user) return;
       try {
         const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-        const token = localStorage.getItem('token');
+        const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null;
         const res = await fetch(`${API_URL}/api/classrooms/${id}/recap`, {
-          headers: { 'Authorization': `Bearer ${token}` }
+          headers: token ? { 'Authorization': `Bearer ${token}` } : {},
+          credentials: 'include'
         });
         
         if (res.ok) {
@@ -54,16 +55,24 @@ const ClassroomRecap = () => {
     
     try {
       const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-      const token = localStorage.getItem('token');
-      await fetch(`${API_URL}/api/classrooms/${id}/feedback`, {
+      const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null;
+      const res = await fetch(`${API_URL}/api/classrooms/${id}/feedback`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+        headers: {
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+          'Content-Type': 'application/json'
+        },
+        credentials: 'include',
         body: JSON.stringify({ rating, comment })
       });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || "Failed to submit feedback");
+      }
       setFeedbackSubmitted(true);
       toast.success("Thanks for your feedback!");
-    } catch {
-      toast.error("Failed to submit feedback");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to submit feedback");
     }
   };
 
@@ -164,7 +173,9 @@ const ClassroomRecap = () => {
           <div className="flex justify-between items-start">
             <div>
               <h1 className="text-3xl font-bold mb-2">Session Recap: {classroom.title}</h1>
-              <p className="text-muted-foreground">Ended on {new Date().toLocaleDateString()}</p>
+              <p className="text-muted-foreground">
+                Session date: {new Date(classroom.scheduled_at || classroom.updatedAt || Date.now()).toLocaleDateString()}
+              </p>
             </div>
           </div>
         </div>
@@ -252,7 +263,7 @@ const ClassroomRecap = () => {
                   <select 
                     value={transcriptLang} 
                     onChange={e => handleTranslate(e.target.value)}
-                    className="text-sm border rounded p-1"
+                    className="text-sm border rounded p-1 bg-background text-foreground"
                     disabled={translating}
                   >
                     <option value="en">English (Original)</option>

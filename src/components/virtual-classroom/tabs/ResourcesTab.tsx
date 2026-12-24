@@ -13,26 +13,33 @@ export const ResourcesTab = ({ classroomId, isHost }: { classroomId: string, isH
 
   const [type, setType] = useState("link");
 
-  useEffect(() => {
-    const fetchResources = async () => {
-      try {
-        const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-        const token = localStorage.getItem('token');
-        const res = await fetch(`${API_URL}/api/classrooms/${classroomId}/resources`, {
-          headers: token ? { 'Authorization': `Bearer ${token}` } : {},
-          credentials: 'include'
-        });
-        if (res.ok) {
-          const data = await res.json();
-          setResources(data);
-        }
-      } catch {}
+  const getAuthHeaders = (withJson = false): Record<string, string> => {
+    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null;
+    return {
+      ...(withJson ? { 'Content-Type': 'application/json' } : {}),
+      ...(token && token !== 'null' && token !== 'undefined' ? { 'Authorization': `Bearer ${token}` } : {})
     };
-    
+  };
+
+  const fetchResources = React.useCallback(async () => {
+    try {
+      const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+      const res = await fetch(`${API_URL}/api/classrooms/${classroomId}/resources`, {
+        headers: getAuthHeaders(),
+        credentials: 'include'
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setResources(data);
+      }
+    } catch {}
+  }, [classroomId]);
+
+  useEffect(() => {
     fetchResources();
     const interval = setInterval(fetchResources, 5000);
     return () => clearInterval(interval);
-  }, [classroomId]);
+  }, [fetchResources]);
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -40,15 +47,17 @@ export const ResourcesTab = ({ classroomId, isHost }: { classroomId: string, isH
     
     try {
       const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-      const token = localStorage.getItem('token');
-      await fetch(`${API_URL}/api/classrooms/${classroomId}/resources`, {
+      const res = await fetch(`${API_URL}/api/classrooms/${classroomId}/resources`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(true),
+        credentials: 'include',
         body: JSON.stringify({ title, url, type })
       });
+      if (!res.ok) return;
       setTitle("");
       setUrl("");
       setAdding(false);
+      await fetchResources();
     } catch {}
   };
 
