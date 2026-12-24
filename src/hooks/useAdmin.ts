@@ -65,12 +65,20 @@ export const useAdmin = () => {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [stats, setStats] = useState({ totalNotes: 0, totalUsers: 0, pendingReports: 0, flaggedNotes: 0 });
 
+  const getAuthHeaders = (withJson = false): Record<string, string> => {
+    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null;
+    return {
+      ...(withJson ? { 'Content-Type': 'application/json' } : {}),
+      ...(token && token !== 'null' && token !== 'undefined' ? { 'Authorization': `Bearer ${token}` } : {})
+    };
+  };
+
   const checkAdmin = useCallback(async () => {
     if (!user) { setIsAdmin(false); setLoading(false); return; }
     try {
-      const token = localStorage.getItem('token');
       const res = await fetch(`${API_URL}/api/admin/check`, {
-        headers: { 'Authorization': `Bearer ${token}` }
+        headers: getAuthHeaders(),
+        credentials: 'include'
       });
       if (res.ok) {
         const data = await res.json();
@@ -87,9 +95,9 @@ export const useAdmin = () => {
   const loadDashboard = useCallback(async () => {
     if (!isAdmin) return;
     try {
-      const token = localStorage.getItem('token');
       const res = await fetch(`${API_URL}/api/admin/dashboard`, {
-        headers: { 'Authorization': `Bearer ${token}` }
+        headers: getAuthHeaders(),
+        credentials: 'include'
       });
       if (res.ok) {
         const data = await res.json();
@@ -109,10 +117,10 @@ export const useAdmin = () => {
 
   const deleteNote = async (noteId: string) => {
     try {
-      const token = localStorage.getItem('token');
       const res = await fetch(`${API_URL}/api/admin/notes/${noteId}`, {
         method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${token}` }
+        headers: getAuthHeaders(),
+        credentials: 'include'
       });
       if (!res.ok) throw new Error();
       toast.success("Note deleted");
@@ -124,10 +132,10 @@ export const useAdmin = () => {
 
   const deleteComment = async (commentId: string) => {
     try {
-      const token = localStorage.getItem('token');
       const res = await fetch(`${API_URL}/api/admin/comments/${commentId}`, {
         method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${token}` }
+        headers: getAuthHeaders(),
+        credentials: 'include'
       });
       if (!res.ok) throw new Error();
       toast.success("Comment deleted");
@@ -139,10 +147,10 @@ export const useAdmin = () => {
 
   const updateReportStatus = async (reportId: string, status: string, adminNote?: string) => {
     try {
-      const token = localStorage.getItem('token');
       const res = await fetch(`${API_URL}/api/admin/reports/${reportId}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        headers: getAuthHeaders(true),
+        credentials: 'include',
         body: JSON.stringify({ status, admin_note: adminNote })
       });
       if (!res.ok) throw new Error();

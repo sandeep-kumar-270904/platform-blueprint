@@ -31,16 +31,20 @@ const AdminPanel = () => {
   const [statsLoading, setStatsLoading] = useState(true);
 
   useEffect(() => {
+    if (authLoading) return;
     if (isAdmin) {
       fetchGlobalStats();
+    } else {
+      setStatsLoading(false);
     }
-  }, [isAdmin]);
+  }, [isAdmin, authLoading]);
 
   const fetchGlobalStats = async () => {
     try {
-      const token = localStorage.getItem('token');
+      const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null;
       const res = await fetch(`${API_URL}/api/admin/stats/global`, {
-        headers: { 'Authorization': `Bearer ${token}` }
+        headers: token && token !== 'null' && token !== 'undefined' ? { 'Authorization': `Bearer ${token}` } : {},
+        credentials: 'include'
       });
       if (res.ok) {
         setGlobalStats(await res.json());
@@ -54,10 +58,10 @@ const AdminPanel = () => {
 
   if (authLoading || statsLoading) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+      <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="animate-pulse flex flex-col items-center">
-          <ShieldAlert className="h-12 w-12 text-gray-300 mb-4" />
-          <h2 className="text-xl font-semibold text-gray-500">Loading Admin Dashboard...</h2>
+          <ShieldAlert className="h-12 w-12 text-muted-foreground mb-4" />
+          <h2 className="text-xl font-semibold text-muted-foreground">Loading Admin Dashboard...</h2>
         </div>
       </div>
     );
@@ -65,9 +69,9 @@ const AdminPanel = () => {
 
   if (!isAdmin) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+      <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="text-center">
-          <ShieldAlert className="mx-auto h-16 w-16 text-red-500 mb-4" />
+          <ShieldAlert className="mx-auto h-16 w-16 text-destructive mb-4" />
           <h1 className="text-3xl font-bold mb-2">Access Denied</h1>
           <p className="text-muted-foreground mb-6">You do not have administrative privileges.</p>
           <Button asChild><Link to="/">Return to Home</Link></Button>
@@ -77,18 +81,21 @@ const AdminPanel = () => {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-background">
       <Header />
-      <main className="container mx-auto px-4 py-8">
+      <main className="container mx-auto px-4 pt-24 pb-10">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
           <div>
             <h1 className="text-4xl font-bold tracking-tight">Admin Control Center</h1>
             <p className="text-muted-foreground mt-2">Centralized management across all StudentHub modules.</p>
           </div>
+          <Button variant="outline" asChild>
+            <Link to="/dashboard">Switch to Student View</Link>
+          </Button>
         </div>
 
         <Tabs defaultValue="overview" className="space-y-8">
-          <TabsList className="bg-white border p-1 rounded-lg">
+          <TabsList className="bg-muted/50 border p-1 rounded-lg flex flex-wrap h-auto justify-start gap-1">
             <TabsTrigger value="overview"><BarChart3 className="mr-2 h-4 w-4" /> Dashboard</TabsTrigger>
             <TabsTrigger value="analytics"><Activity className="mr-2 h-4 w-4" /> Analytics Hub</TabsTrigger>
             <TabsTrigger value="database"><FileText className="mr-2 h-4 w-4" /> DB Explorer</TabsTrigger>

@@ -514,6 +514,19 @@ export const Header = () => {
 
             {user ? (
               <div className="flex items-center gap-1.5 pl-1 border-l border-border">
+                {isAdmin && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    asChild
+                    className="hidden sm:inline-flex items-center gap-1.5 rounded-full border-primary/40 bg-primary/10 text-primary hover:bg-primary/20 px-3"
+                  >
+                    <Link to="/admin">
+                      <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Admin</span>
+                    </Link>
+                  </Button>
+                )}
                 <NotificationBell />
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
