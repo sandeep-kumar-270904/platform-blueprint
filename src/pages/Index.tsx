@@ -27,11 +27,13 @@ import {
   Building2,
   Home,
   CheckCircle2,
-  Lock,
   Play,
   ExternalLink,
   X,
   Sparkles,
+  ChevronLeft,
+  ChevronRight,
+  Compass,
 } from "lucide-react";
 
 const DEMO_DRIVE_FILE_ID = "1rh9bJc_0B0PZlbPQ5n2F_Z53QiSLvm02";
@@ -211,12 +213,79 @@ const HowItWorksCard = ({
   );
 };
 
+const COMMUNITY_LINKS = [
+  { label: "Community & Forum", href: "/community", icon: MessageSquare, bg: "bg-[#2563EB] text-white" },
+  { label: "Study Groups", href: "/study-groups", icon: Users, bg: "bg-[#0EA5E9] text-white" },
+  { label: "Events & Hackathons", href: "/events", icon: Calendar, bg: "bg-[#FF4438] text-white" },
+  { label: "Mentors & AMAs", href: "/mentors", icon: GraduationCap, bg: "bg-[#0F2F6B] text-white" },
+  { label: "Innovation Hub", href: "/innovation-hub", icon: Lightbulb, bg: "bg-[#F59E0B] text-white" },
+  { label: "Creators Zone", href: "/creators", icon: Compass, bg: "bg-[#4F46E5] text-white" },
+];
+
+const TESTIMONIAL_CARDS = [
+  {
+    id: "t1",
+    type: "quote" as const,
+    quote:
+      "StudentHub keeps my lecture notes, study group discussions, and upcoming hackathon deadlines organized in one calm space. Instead of hunting through scattered folders and chat threads before exams, I can jump straight into peer-reviewed notes and shared revision sessions in seconds.",
+    name: "Ananya R.",
+    role: "Computer Science Track",
+    initials: "AR",
+    avatarTone: "bg-[#DBEAFE] text-[#1D4ED8] dark:bg-[#1E3A8A] dark:text-[#93C5FD]",
+    tag: "Notes Hub",
+  },
+  {
+    id: "t2",
+    type: "quote" as const,
+    quote:
+      "Having ATS resume drafting, topic-wise DSA sets, and mock interview practice connected directly to the placement dashboard saves hours every week. The interface stays clean and distraction-free even when tracking multiple applications and deadlines at once.",
+    name: "Rohan V.",
+    role: "Final-Year Placement Prep",
+    initials: "RV",
+    avatarTone: "bg-[#E0F2FE] text-[#0369A1] dark:bg-[#0C4A6E] dark:text-[#7DD3FC]",
+    tag: "Placement",
+  },
+  {
+    id: "t3",
+    type: "video" as const,
+    title: "StudentHub Walkthrough",
+    subtitle: "Notes, Placements & Campus Tools",
+    name: "StudentHub Walkthrough",
+    role: "Full Platform Demo",
+    initials: "SH",
+    avatarTone: "bg-[#0F2F6B] text-white dark:bg-[#2563EB] dark:text-white",
+    tag: "Video Tour",
+  },
+  {
+    id: "t4",
+    type: "quote" as const,
+    quote:
+      "Finding reliable teammates for weekend hackathons and booking 1:1 mentor sessions used to take days of cold messaging. Having Team Hunt, Events, and alumni guidance side by side makes collaborating with peers across campus effortless.",
+    name: "Meera K.",
+    role: "Product & UI Design Lead",
+    initials: "MK",
+    avatarTone: "bg-[#FFEDD5] text-[#C2410C] dark:bg-[#7C2D12] dark:text-[#FDBA74]",
+    tag: "Community",
+  },
+];
+
 const Index = () => {
   const { user } = useAuth();
   const shouldReduceMotion = useReducedMotion();
   const [showBackToTop, setShowBackToTop] = useState(false);
   const [isDemoPlaying, setIsDemoPlaying] = useState(false);
+  const [isCardVideoPlaying, setIsCardVideoPlaying] = useState(false);
   const showcaseRef = useRef<HTMLDivElement | null>(null);
+  const testimonialTrackRef = useRef<HTMLDivElement | null>(null);
+
+  const scrollTestimonials = (direction: "left" | "right") => {
+    const track = testimonialTrackRef.current;
+    if (!track) return;
+    track.scrollBy({
+      left: direction === "left" ? -400 : 400,
+      behavior: "smooth",
+    });
+  };
 
   useEffect(() => {
     const onScroll = () => setShowBackToTop(window.scrollY > 560);
@@ -628,46 +697,178 @@ const Index = () => {
         </div>
       </section>
 
-      {/* Focused Bottom CTA Band — Deep PayConnect Cobalt */}
-      <section className="py-16 md:py-20 bg-gradient-to-br from-[#0F2F6B] via-[#0B224B] to-[#08193D] text-white border-t border-[#214685]">
-        <div className="container max-w-5xl mx-auto px-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-8">
-          <div className="space-y-3 max-w-xl">
-            <ScrollReveal distance={20} duration={0.72}>
-              <h2 className="font-sans font-semibold text-2xl sm:text-3xl tracking-[-0.025em] leading-tight text-white">
-                Ready to organize your academic and career workflow?
-              </h2>
-            </ScrollReveal>
-            <ScrollReveal distance={18} duration={0.72} delay={0.08}>
-              <p className="text-sm sm:text-base text-[#BFDBFE] leading-relaxed">
-                Create your account to access collaborative study rooms, interview prep tools, mentors, and campus events.
-              </p>
-            </ScrollReveal>
-            <ScrollReveal distance={16} duration={0.72} delay={0.14}>
-              <div className="flex flex-wrap items-center gap-4 pt-1 text-xs text-[#93C5FD]">
-                <span className="inline-flex items-center gap-1.5">
-                  <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                  Protected student accounts
-                </span>
-                <span aria-hidden="true">•</span>
-                <span className="inline-flex items-center gap-1.5">
-                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
-                  Real-time notifications & workspace sync
-                </span>
-              </div>
-            </ScrollReveal>
+      {/* Student Stories & Walkthrough — Filmora Card Design in Sky-Azure / Cobalt UI */}
+      <section className="py-16 md:py-20 bg-white/35 dark:bg-[#081734]/60 backdrop-blur-sm border-t border-[#BBD9F8]/70 dark:border-[#1B3A70]">
+        <div className="container max-w-6xl mx-auto px-4">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+            <div className="max-w-xl space-y-2">
+              <ScrollReveal distance={20} duration={0.72}>
+                <SectionHeading as="h2" className="font-sans font-semibold tracking-[-0.025em] text-[#0A1628] dark:text-white">
+                  Built for real campus workflows
+                </SectionHeading>
+              </ScrollReveal>
+              <ScrollReveal distance={18} duration={0.72} delay={0.08}>
+                <p className="text-sm sm:text-base text-[#3B5270] dark:text-[#B8D1EE] leading-relaxed">
+                  How students use notes, placement prep, and campus tools across daily academic life.
+                </p>
+              </ScrollReveal>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => scrollTestimonials("left")}
+                aria-label="Scroll stories left"
+                className="h-9 w-9 rounded-full bg-white/90 dark:bg-[#0B1E42] border border-[#C6E0FA] dark:border-[#1E3D75] text-[#0F3570] dark:text-[#93C5FD] hover:bg-[#E1F0FE] dark:hover:bg-[#143366] shadow-xs flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
+              >
+                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => scrollTestimonials("right")}
+                aria-label="Scroll stories right"
+                className="h-9 w-9 rounded-full bg-white/90 dark:bg-[#0B1E42] border border-[#C6E0FA] dark:border-[#1E3D75] text-[#0F3570] dark:text-[#93C5FD] hover:bg-[#E1F0FE] dark:hover:bg-[#143366] shadow-xs flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
+              >
+                <ChevronRight className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
           </div>
 
-          <ScrollReveal distance={20} duration={0.72} delay={0.16} className="shrink-0">
-            <Button
-              size="lg"
-              asChild
-              className="rounded-full px-7 h-11 bg-white text-[#0A1628] hover:bg-[#E8F2FF] font-medium shrink-0"
-            >
-              <Link to={primaryHref}>
-                {user ? "Go to Command Center" : "Create Account"}
-                <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" />
-              </Link>
-            </Button>
+          {/* Horizontal Card Track (exact Filmora tall rounded card rhythm in Frosted White / Cobalt) */}
+          <div
+            ref={testimonialTrackRef}
+            className="flex gap-5 overflow-x-auto pb-4 snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
+            {TESTIMONIAL_CARDS.map((card, idx) => (
+              <ScrollReveal
+                key={card.id}
+                distance={20}
+                duration={0.72}
+                delay={idx * 0.08}
+                className="w-[310px] sm:w-[345px] lg:w-[360px] shrink-0 snap-start"
+              >
+                <div className="group relative h-full min-h-[380px] overflow-hidden rounded-[22px] p-6 bg-white/85 dark:bg-[#0B1E42]/85 backdrop-blur-md border border-[#C6E0FA]/90 dark:border-[#1E3D75] shadow-[0_12px_36px_-16px_rgba(15,53,112,0.16)] flex flex-col justify-between transition-all duration-300 hover:border-[#2C569F] dark:hover:border-[#60A5FA] hover:shadow-[0_20px_48px_-16px_rgba(8,25,61,0.45)]">
+                  {card.type === "quote" && (
+                    <>
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 bg-gradient-to-br from-[#0F2F6B] via-[#0D2657] to-[#08193D]"
+                      />
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 bg-[radial-gradient(circle_at_85%_88%,rgba(96,165,250,0.34)_0%,transparent_65%)]"
+                      />
+                    </>
+                  )}
+
+                  {/* Upper Content: Editorial Paragraph OR Interactive Video Thumbnail */}
+                  <div className="relative z-10 flex-1">
+                    {card.type === "video" ? (
+                      <div className="relative aspect-video w-full overflow-hidden rounded-2xl border border-[#2C569F]/50 bg-gradient-to-br from-[#0F2F6B] via-[#0D2657] to-[#08193D] shadow-sm">
+                        {isCardVideoPlaying ? (
+                          <iframe
+                            src={DEMO_VIDEO_EMBED_URL}
+                            title="StudentHub Story Walkthrough"
+                            allow="autoplay; fullscreen; picture-in-picture"
+                            allowFullScreen
+                            className="w-full h-full border-0 bg-black"
+                          />
+                        ) : (
+                          <div className="relative w-full h-full p-4 flex flex-col justify-between">
+                            <div
+                              aria-hidden="true"
+                              className="pointer-events-none absolute -right-8 -bottom-8 h-36 w-36 rounded-full bg-[radial-gradient(circle,rgba(96,165,250,0.35)_0%,transparent_70%)]"
+                            />
+                            <div className="flex items-center gap-2">
+                              <div className="h-6 w-6 rounded-md bg-white/15 flex items-center justify-center text-white">
+                                <GraduationCap className="h-3.5 w-3.5" aria-hidden="true" />
+                              </div>
+                              <span className="text-xs font-semibold tracking-tight text-white">
+                                StudentHub
+                              </span>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => setIsCardVideoPlaying(true)}
+                              aria-label="Play walkthrough story video"
+                              className="mx-auto h-12 w-12 rounded-full bg-white/25 hover:bg-[#FF4438] text-white backdrop-blur-md border border-white/40 flex items-center justify-center shadow-lg transition-all hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                            >
+                              <Play className="h-5 w-5 fill-current ml-0.5" aria-hidden="true" />
+                            </button>
+
+                            <div>
+                              <p className="text-sm font-semibold tracking-tight text-white">
+                                {card.title}
+                              </p>
+                              <p className="text-[11px] text-[#BFDBFE]">{card.subtitle}</p>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <p className="text-[13.5px] leading-[1.68] text-[#3B5270] dark:text-[#AFC8E8] group-hover:text-[#E2EEFF] transition-colors duration-300">
+                        {card.quote}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Bottom Author Row + Subtle Source Tag */}
+                  <div className="relative z-10 mt-6 pt-4 border-t border-[#E2EFFF] dark:border-[#1E3D75] group-hover:border-white/15 flex items-center justify-between gap-3 transition-colors duration-300">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className={`h-9 w-9 rounded-full shrink-0 flex items-center justify-center text-xs font-semibold ${card.avatarTone}`}
+                      >
+                        {card.initials}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold tracking-tight text-[#0A1628] dark:text-white group-hover:text-white truncate transition-colors duration-300">
+                          {card.name}
+                        </p>
+                        <p className="text-[11.5px] text-[#5B728E] dark:text-[#9FC2EA] group-hover:text-[#BFDBFE] truncate transition-colors duration-300">
+                          {card.role}
+                        </p>
+                      </div>
+                    </div>
+
+                    <span className="shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium bg-[#E8F2FF] dark:bg-[#143366] text-[#1D4ED8] dark:text-[#93C5FD] group-hover:bg-white/15 group-hover:text-white transition-colors duration-300">
+                      {card.tag}
+                    </span>
+                  </div>
+                </div>
+              </ScrollReveal>
+            ))}
+          </div>
+
+          {/* Join the StudentHub Community Bar (exact Filmora bottom strip in Sky-Azure UI) */}
+          <ScrollReveal
+            distance={18}
+            duration={0.72}
+            delay={0.1}
+            className="mt-10 pt-8 border-t border-[#BBD9F8]/70 dark:border-[#1B3A70] flex flex-col md:flex-row md:items-center justify-between gap-6"
+          >
+            <div className="space-y-1">
+              <h3 className="font-sans font-semibold text-xl sm:text-2xl tracking-[-0.025em] text-[#0A1628] dark:text-white">
+                Join the StudentHub Community
+              </h3>
+              <p className="text-sm text-[#3B5270] dark:text-[#B8D1EE]">
+                Connect with students, discover new ideas, and stay active across campus groups.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              {COMMUNITY_LINKS.map((item) => (
+                <Link
+                  key={item.href}
+                  to={item.href}
+                  aria-label={item.label}
+                  title={item.label}
+                  className={`h-10 w-10 rounded-full flex items-center justify-center shadow-sm transition-transform hover:-translate-y-0.5 hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] ${item.bg}`}
+                >
+                  <item.icon className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              ))}
+            </div>
           </ScrollReveal>
         </div>
       </section>
