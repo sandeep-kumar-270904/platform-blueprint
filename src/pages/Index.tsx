@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
-import { motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Header } from "@/components/layout/Header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -38,6 +38,14 @@ import {
 const DEMO_DRIVE_FILE_ID = "1rh9bJc_0B0PZlbPQ5n2F_Z53QiSLvm02";
 const DEMO_VIDEO_EMBED_URL = `https://drive.google.com/file/d/${DEMO_DRIVE_FILE_ID}/preview?autoplay=1&mute=1`;
 const DEMO_DIRECT_VIDEO_URL = import.meta.env.VITE_DEMO_VIDEO_URL || "";
+
+const HERO_JOURNEY_PHRASES = [
+  "your student journey",
+  "placement readiness",
+  "academic clarity",
+  "campus collaboration",
+  "career momentum",
+];
 
 const WORKSPACE_MODULES = [
   {
@@ -390,8 +398,17 @@ const Index = () => {
   const [isDemoVisible, setIsDemoVisible] = useState(true);
   const [isPaused, setIsPaused] = useState(false);
   const [isMuted, setIsMuted] = useState(true);
+  const [phraseIndex, setPhraseIndex] = useState(0);
   const showcaseRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    if (shouldReduceMotion) return;
+    const timer = window.setInterval(() => {
+      setPhraseIndex((prev) => (prev + 1) % HERO_JOURNEY_PHRASES.length);
+    }, 2800);
+    return () => window.clearInterval(timer);
+  }, [shouldReduceMotion]);
 
   useEffect(() => {
     const onScroll = () => setShowBackToTop(window.scrollY > 560);
@@ -473,9 +490,23 @@ const Index = () => {
             rangePx={680}
             stiffness={8}
           >
-            <div className="mx-auto max-w-4xl text-center space-y-4">
-              <DisplayHeading className="mx-auto lg:whitespace-nowrap text-[28px] sm:text-[38px] lg:text-[44px] font-sans font-semibold tracking-[-0.03em] leading-[1.12] text-[#0A1628] dark:text-white">
-                Everything you need for your student journey
+            <div className="mx-auto max-w-5xl text-center space-y-4">
+              <DisplayHeading className="mx-auto text-[28px] sm:text-[38px] lg:text-[44px] font-sans font-semibold tracking-[-0.03em] leading-[1.15] text-[#0A1628] dark:text-white">
+                <span>Everything you need for </span>
+                <span className="inline-block align-bottom overflow-hidden py-0.5 -my-0.5">
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.span
+                      key={HERO_JOURNEY_PHRASES[phraseIndex]}
+                      initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={shouldReduceMotion ? undefined : { opacity: 0, y: -12 }}
+                      transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+                      className="inline-block text-[#1D4ED8] dark:text-[#60A5FA]"
+                    >
+                      {HERO_JOURNEY_PHRASES[phraseIndex]}
+                    </motion.span>
+                  </AnimatePresence>
+                </span>
               </DisplayHeading>
 
               <p className="mx-auto max-w-2xl text-sm sm:text-base text-[#3B5270] dark:text-[#B8D1EE] leading-relaxed font-normal">
