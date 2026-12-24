@@ -35,6 +35,17 @@ import {
   ShieldCheck,
   Radio,
   TrendingUp,
+  BookOpen,
+  Users,
+  Briefcase,
+  Code2,
+  FileText,
+  Calendar,
+  Compass,
+  Building2,
+  Home,
+  Wrench,
+  type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
@@ -51,6 +62,8 @@ interface TopNavItem {
   title: string;
   href: string;
   desc: string;
+  icon?: LucideIcon;
+  featured?: boolean;
   requiresAuth?: boolean;
   requiresAdmin?: boolean;
 }
@@ -64,9 +77,9 @@ const TOP_NAV_GROUPS: TopNavGroup[] = [
   {
     title: "Learning",
     items: [
-      { title: "Virtual Classrooms", href: "/classrooms", desc: "Live learning sessions & recaps" },
-      { title: "Study Groups", href: "/study-groups", desc: "Peer study rooms & group sessions" },
-      { title: "Notes Hub", href: "/notes", desc: "Share and access study materials" },
+      { title: "Virtual Classrooms", href: "/classrooms", desc: "Live learning sessions & recaps", icon: Radio, featured: true },
+      { title: "Study Groups", href: "/study-groups", desc: "Peer study rooms & group sessions", icon: Users, featured: true },
+      { title: "Notes Hub", href: "/notes", desc: "Share and access study materials", icon: BookOpen, featured: true },
       { title: "Learning Resources", href: "/learning-resources", desc: "Curated tutorials, tracks & paths" },
       { title: "Career Roadmaps", href: "/roadmaps", desc: "Structured skill progression guides" },
       { title: "Quiz Hub & Arena", href: "/quizzes", desc: "Practice tests, challenges & live arena" },
@@ -76,10 +89,10 @@ const TOP_NAV_GROUPS: TopNavGroup[] = [
   {
     title: "Career",
     items: [
-      { title: "Placement Hub", href: "/placement", desc: "Company prep & readiness dashboard" },
-      { title: "DSA Practice", href: "/placement/dsa", desc: "Topic-wise coding & interview sets" },
+      { title: "Placement Hub", href: "/placement", desc: "Company prep & readiness dashboard", icon: Briefcase, featured: true },
+      { title: "DSA Practice", href: "/placement/dsa", desc: "Topic-wise coding & interview sets", icon: Code2, featured: true },
+      { title: "Resume & Portfolios", href: "/resume-builder", desc: "ATS-friendly resumes & portfolios", icon: FileText, featured: true },
       { title: "Mock Interviews", href: "/placement/mock-interviews", desc: "Interview & GD practice" },
-      { title: "Resume & Portfolios", href: "/resume-builder", desc: "ATS-friendly resumes & portfolios" },
       { title: "Application Tracker", href: "/tracker", desc: "Track applications & deadlines", requiresAuth: true },
       { title: "AI Career Mentor", href: "/ai-mentor", desc: "Personalized career guidance" },
       { title: "Career Paths", href: "/career-path", desc: "Explore career tracks & roles" },
@@ -88,9 +101,9 @@ const TOP_NAV_GROUPS: TopNavGroup[] = [
   {
     title: "Community",
     items: [
-      { title: "Events & Hackathons", href: "/events", desc: "Competitions, workshops & calendars" },
-      { title: "Team Hunt", href: "/team-hunt", desc: "Find hackathon & project teammates" },
-      { title: "Mentors & AMAs", href: "/mentors", desc: "1:1 guidance sessions & AMAs" },
+      { title: "Events & Hackathons", href: "/events", desc: "Competitions, workshops & calendars", icon: Calendar, featured: true },
+      { title: "Team Hunt", href: "/team-hunt", desc: "Find hackathon & project teammates", icon: UsersRound, featured: true },
+      { title: "Mentors & AMAs", href: "/mentors", desc: "1:1 guidance sessions & AMAs", icon: Compass, featured: true },
       { title: "Alumni Network", href: "/alumni/connections", desc: "Connect with verified graduates", requiresAuth: true },
       { title: "Innovation Hub", href: "/innovation-hub", desc: "Startup ideas, pitches & brainstorms" },
       { title: "Skill Swap", href: "/skill-swap", desc: "Exchange skills in peer circles" },
@@ -103,12 +116,12 @@ const TOP_NAV_GROUPS: TopNavGroup[] = [
   {
     title: "Services",
     items: [
-      { title: "College Insights", href: "/college-insights", desc: "Reviews, ratings & admissions" },
+      { title: "College Insights", href: "/college-insights", desc: "Reviews, ratings & admissions", icon: Building2, featured: true },
+      { title: "Hostels & Housing", href: "/hostels", desc: "Campus hostels & saved lists", icon: Home, featured: true },
+      { title: "Campus Repair", href: "/repair", desc: "Device repair services & requests", icon: Wrench, featured: true },
       { title: "Compare Colleges", href: "/compare", desc: "Side-by-side college comparisons" },
-      { title: "Hostels & Housing", href: "/hostels", desc: "Campus hostels & saved lists" },
       { title: "Room Rentals", href: "/room-rentals", desc: "Local rental listings for students" },
       { title: "Roommate Finder", href: "/roommate-finder", desc: "Match with compatible roommates" },
-      { title: "Campus Repair", href: "/repair", desc: "Device repair services & requests" },
       { title: "Wellness Tracker", href: "/wellness", desc: "Mental health & balance support" },
       { title: "Daily Hacks", href: "/daily-hacks", desc: "Tips, shortcuts & student showcases" },
     ],
@@ -240,7 +253,7 @@ export const Header = () => {
                     <NavigationMenuItem>
                       <NavigationMenuTrigger
                         className={cn(
-                          "text-[13px] font-medium tracking-[-0.01em] h-8 px-1.5 bg-transparent hover:bg-transparent focus:bg-transparent data-[active]:bg-transparent data-[state=open]:bg-transparent transition-colors",
+                          "text-[13px] font-medium tracking-[-0.01em] h-8 px-1.5 bg-transparent hover:bg-transparent focus:bg-transparent data-[active]:bg-transparent data-[state=open]:bg-transparent data-[state=open]:text-foreground/55 transition-colors",
                           isActiveGroup
                             ? "text-primary font-semibold"
                             : "text-foreground/85 hover:text-foreground dark:text-slate-300 dark:hover:text-white"
@@ -249,39 +262,81 @@ export const Header = () => {
                         {group.title}
                       </NavigationMenuTrigger>
                       <NavigationMenuContent>
-                        <ul
-                          className={cn(
-                            "grid gap-1.5 p-4",
-                            group.items.length <= 7
-                              ? "w-[440px] grid-cols-2"
-                              : "w-[560px] grid-cols-2"
-                          )}
-                        >
-                          {group.items.map((item) => {
-                            const active = location.pathname === item.href;
-                            return (
-                              <li key={item.href}>
-                                <NavigationMenuLink asChild>
-                                  <Link
-                                    to={item.href}
-                                    aria-current={active ? "page" : undefined}
-                                    className={cn(
-                                      "block select-none rounded-md px-3 py-2.5 leading-snug no-underline outline-none transition-colors hover:bg-muted focus:bg-muted",
-                                      active && "bg-primary/10 text-primary"
-                                    )}
-                                  >
-                                    <div className="text-sm font-medium text-foreground">
-                                      {item.title}
-                                    </div>
-                                    <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">
-                                      {item.desc}
-                                    </p>
-                                  </Link>
-                                </NavigationMenuLink>
-                              </li>
-                            );
-                          })}
-                        </ul>
+                        {(() => {
+                          const featuredItems = group.items.filter((i) => i.featured);
+                          const secondaryItems = group.items.filter((i) => !i.featured);
+                          return (
+                            <div className="w-[244px] py-3 px-2.5 bg-popover">
+                              {featuredItems.length > 0 && (
+                                <ul className="space-y-0.5">
+                                  {featuredItems.map((item) => {
+                                    const active = location.pathname === item.href;
+                                    const ItemIcon = item.icon;
+                                    return (
+                                      <li key={item.href}>
+                                        <NavigationMenuLink asChild>
+                                          <Link
+                                            to={item.href}
+                                            aria-current={active ? "page" : undefined}
+                                            className={cn(
+                                              "flex items-center gap-3 rounded-lg px-2.5 py-2 text-[13.5px] font-semibold tracking-[-0.01em] leading-snug no-underline outline-none transition-colors hover:bg-muted/70 focus:bg-muted/70",
+                                              active
+                                                ? "text-primary bg-primary/8"
+                                                : "text-[#0D0C22] dark:text-white"
+                                            )}
+                                          >
+                                            {ItemIcon && (
+                                              <ItemIcon
+                                                className={cn(
+                                                  "h-4 w-4 shrink-0 stroke-[1.75]",
+                                                  active
+                                                    ? "text-primary"
+                                                    : "text-[#0D0C22]/80 dark:text-slate-300"
+                                                )}
+                                                aria-hidden="true"
+                                              />
+                                            )}
+                                            <span className="truncate">{item.title}</span>
+                                          </Link>
+                                        </NavigationMenuLink>
+                                      </li>
+                                    );
+                                  })}
+                                </ul>
+                              )}
+
+                              {featuredItems.length > 0 && secondaryItems.length > 0 && (
+                                <div className="my-2 mx-2.5 h-px bg-border/80" role="separator" />
+                              )}
+
+                              {secondaryItems.length > 0 && (
+                                <ul className="space-y-0.5">
+                                  {secondaryItems.map((item) => {
+                                    const active = location.pathname === item.href;
+                                    return (
+                                      <li key={item.href}>
+                                        <NavigationMenuLink asChild>
+                                          <Link
+                                            to={item.href}
+                                            aria-current={active ? "page" : undefined}
+                                            className={cn(
+                                              "block rounded-lg px-2.5 py-1.5 text-[13px] font-normal tracking-[-0.005em] leading-snug no-underline outline-none transition-colors hover:bg-muted/70 hover:text-[#0D0C22] dark:hover:text-white focus:bg-muted/70",
+                                              active
+                                                ? "text-primary font-medium bg-primary/8"
+                                                : "text-[#3D3D4E] dark:text-[#CBD5E1]"
+                                            )}
+                                          >
+                                            {item.title}
+                                          </Link>
+                                        </NavigationMenuLink>
+                                      </li>
+                                    );
+                                  })}
+                                </ul>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </NavigationMenuContent>
                     </NavigationMenuItem>
                   </NavigationMenuList>
