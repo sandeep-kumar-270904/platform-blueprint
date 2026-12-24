@@ -190,7 +190,7 @@ const HowItWorksCard = ({
           ref={revealRef}
           style={revealStyle}
           tabIndex={0}
-          className="group relative w-full h-full overflow-hidden rounded-2xl border border-[#C6E0FA] dark:border-[#1E3D75] bg-white/90 dark:bg-[#0B1E42]/90 backdrop-blur-md shadow-xs cursor-pointer transition-[border-color,box-shadow] duration-300 hover:border-[#2C569F] dark:hover:border-[#60A5FA] hover:shadow-[0_22px_52px_-16px_rgba(8,25,61,0.55)] flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
+          className="group relative w-full h-full overflow-hidden rounded-2xl border border-[#C6E0FA] dark:border-[#1E3D75] bg-white/95 dark:bg-[#0B1E42]/92 shadow-xs cursor-pointer transition-[border-color,box-shadow] duration-300 hover:border-[#2C569F] dark:hover:border-[#60A5FA] hover:shadow-[0_22px_52px_-16px_rgba(8,25,61,0.55)] flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
         >
         {/* Midnight-navy radial hover wash matching Hero cards */}
         <div
@@ -704,7 +704,7 @@ const Index = () => {
                     >
                       <Card
                         variant="interactive"
-                        className="relative overflow-hidden h-full rounded-2xl border border-[#C6E0FA]/90 dark:border-[#1E3D75] bg-white/80 dark:bg-[#0B1E42]/80 backdrop-blur-md shadow-[0_8px_28px_-14px_rgba(15,53,112,0.16)] transition-all duration-300 group-hover:border-[#2C569F] dark:group-hover:border-[#60A5FA] group-hover:shadow-[0_20px_48px_-16px_rgba(8,25,61,0.55)]"
+                        className="relative overflow-hidden h-full rounded-2xl border border-[#C6E0FA]/90 dark:border-[#1E3D75] bg-white/92 dark:bg-[#0B1E42]/90 shadow-[0_8px_28px_-14px_rgba(15,53,112,0.16)] transition-all duration-300 group-hover:border-[#2C569F] dark:group-hover:border-[#60A5FA] group-hover:shadow-[0_20px_48px_-16px_rgba(8,25,61,0.55)]"
                       >
                         <div
                           aria-hidden="true"
@@ -745,7 +745,7 @@ const Index = () => {
       </section>
 
       {/* Calm 3-Step Workflow — Interactive Scroll-Reveal Illustrations & Inside-Frame Parallax */}
-      <section className="relative overflow-hidden py-16 md:py-20 bg-white/45 dark:bg-[#081734]/65 backdrop-blur-sm border-y border-[#BBD9F8]/70 dark:border-[#1B3A70]">
+      <section className="relative overflow-hidden py-16 md:py-20 bg-white/60 dark:bg-[#081734]/75 border-y border-[#BBD9F8]/70 dark:border-[#1B3A70]">
         <ParallaxLayer
           mode="viewport"
           travelY={-95}
@@ -838,7 +838,7 @@ const Index = () => {
                 distance={36}
                 duration={0.85}
                 delay={0.14}
-                className="rounded-2xl bg-white/80 dark:bg-[#0B1E42]/80 backdrop-blur-md border border-[#C6E0FA] dark:border-[#1E3D75] px-6 sm:px-8 py-2 shadow-xs"
+                className="rounded-2xl bg-white/92 dark:bg-[#0B1E42]/90 border border-[#C6E0FA] dark:border-[#1E3D75] px-6 sm:px-8 py-2 shadow-xs"
               >
               <Accordion type="single" collapsible className="w-full">
                 <AccordionItem value="item-1">
@@ -873,7 +873,7 @@ const Index = () => {
       </section>
 
       {/* Student Stories & Walkthrough — Filmora Card Design in Sky-Azure / Cobalt UI */}
-      <section className="relative overflow-hidden py-16 md:py-20 bg-white/35 dark:bg-[#081734]/60 backdrop-blur-sm border-t border-[#BBD9F8]/70 dark:border-[#1B3A70]">
+      <section className="relative overflow-hidden py-16 md:py-20 bg-white/50 dark:bg-[#081734]/70 border-t border-[#BBD9F8]/70 dark:border-[#1B3A70]">
         <ParallaxLayer
           mode="viewport"
           travelY={-95}
@@ -922,7 +922,7 @@ const Index = () => {
                     <div
                       key={`${copyIndex}-${card.id}`}
                       tabIndex={copyIndex === 0 ? 0 : -1}
-                      className="group relative w-[320px] sm:w-[360px] lg:w-[380px] min-h-[240px] shrink-0 overflow-hidden rounded-[22px] p-5 sm:p-6 bg-white/85 dark:bg-[#0B1E42]/85 backdrop-blur-md border border-[#C6E0FA]/90 dark:border-[#1E3D75] shadow-[0_12px_36px_-16px_rgba(15,53,112,0.16)] flex flex-col justify-between transition-all duration-300 hover:border-[#2C569F] dark:hover:border-[#60A5FA] hover:shadow-[0_20px_48px_-16px_rgba(8,25,61,0.45)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
+                      className="group relative w-[320px] sm:w-[360px] lg:w-[380px] min-h-[240px] shrink-0 overflow-hidden rounded-[22px] p-5 sm:p-6 bg-white/92 dark:bg-[#0B1E42]/90 border border-[#C6E0FA]/90 dark:border-[#1E3D75] shadow-[0_12px_36px_-16px_rgba(15,53,112,0.16)] flex flex-col justify-between transition-all duration-300 hover:border-[#2C569F] dark:hover:border-[#60A5FA] hover:shadow-[0_20px_48px_-16px_rgba(8,25,61,0.45)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
                     >
                       <div
                         aria-hidden="true"

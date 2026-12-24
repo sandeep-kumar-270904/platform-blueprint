@@ -11,7 +11,7 @@
   html,
   body {
     position: relative;
-    scroll-behavior: smooth;
+    scroll-behavior: auto;
     scroll-padding-top: calc(var(--header-height) + var(--space-2));
     background-color: var(--bg-canvas);
     color: var(--text-primary);
@@ -484,6 +484,7 @@
     width: max-content;
     animation: marqueeScrollLeft 95s linear infinite;
     will-change: transform;
+    backface-visibility: hidden;
   }
 
   .marquee-shell:hover .animate-marquee-rtl,

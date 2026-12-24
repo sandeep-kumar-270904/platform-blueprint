@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState } from "react";
 import { CommandPalette } from "@/components/layout/CommandPalette";
 import { useRecentModules } from "@/hooks/useRecentModules";
+import { useSmoothScroll } from "@/hooks/useSmoothScroll";
 
 interface AppShellContextValue {
   insideAppShell: boolean;
@@ -20,11 +21,12 @@ export function useAppShell() {
  * Router-level shell provider.
  * Preserves StudentHub's unified Top Navigation Bar (<Header />) across all pages
  * without forcing a permanent left sidebar, while wiring global Cmd/Ctrl+K
- * CommandPalette and per-user Recent Modules tracking cleanly.
+ * CommandPalette, smooth wheel inertia, and per-user Recent Modules tracking cleanly.
  */
 export function ShellRouterWrapper({ children }: { children: React.ReactNode }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   useRecentModules();
+  useSmoothScroll();
 
   return (
     <AppShellContext.Provider
