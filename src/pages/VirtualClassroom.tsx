@@ -4,7 +4,7 @@ import { Header } from "@/components/layout/Header";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -29,7 +29,8 @@ const isSafeUrl = (url?: string | null) => {
 };
 
 const VirtualClassroom = () => {
-  const { user } = useAuth();
+  const { user, fetchUser } = useAuth();
+  const canHostClassrooms = Boolean(user && (user.is_verified_host || user.role === 'admin'));
   const { t } = useTranslation();
   const {
     classrooms, joined, loading, error, status, join, leave, create, loadMore, hasMore,
@@ -57,6 +58,8 @@ const VirtualClassroom = () => {
   const [materialForm, setMaterialForm] = useState({ title: '', url: '' });
   const [announcementDialog, setAnnouncementDialog] = useState<any>(null);
   const [announcementForm, setAnnouncementForm] = useState({ message: '' });
+  const [verifyProof, setVerifyProof] = useState('');
+  const [verifyingHost, setVerifyingHost] = useState(false);
 
   useEffect(() => {
     fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/classrooms/collections`)
@@ -68,6 +71,10 @@ const VirtualClassroom = () => {
   }, []);
 
   const handleCreate = async (statusOverride?: 'draft' | 'scheduled') => {
+    if (!canHostClassrooms) {
+      toast({ title: "Host verification required", description: "Submit verification before publishing classrooms.", variant: "destructive" });
+      return;
+    }
     if (!form.title) return toast({ title: "Class title is required", variant: "destructive" });
     if (!form.scheduled_at) return toast({ title: "Schedule time is required", variant: "destructive" });
     
@@ -86,6 +93,36 @@ const VirtualClassroom = () => {
     await create(payload);
     setOpen(false);
     setForm({ duration_minutes: 60, max_participants: 50, visibility: "public", type: "interactive", is_series: false, series_count: 2, series_frequency: 'weekly', co_host_emails: [], tags: [], prerequisite_classes_str: '', language: 'English', status: 'scheduled' });
+  };
+
+  const handleRequestHostVerification = async () => {
+    if (!verifyProof.trim()) {
+      toast({ title: "Proof link required", description: "Enter a LinkedIn, GitHub, or portfolio URL.", variant: "destructive" });
+      return;
+    }
+    setVerifyingHost(true);
+    try {
+      const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null;
+      const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/classrooms/verify-host`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+        },
+        credentials: 'include',
+        body: JSON.stringify({ proof: verifyProof.trim() })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.message || 'Verification request failed');
+      toast({ title: "Verification submitted", description: "Your host request is pending admin approval." });
+      setVerifyProof('');
+      setOpen(false);
+      await fetchUser();
+    } catch (err: any) {
+      toast({ title: "Request failed", description: err.message, variant: "destructive" });
+    } finally {
+      setVerifyingHost(false);
+    }
   };
 
   const handleJoinAttempt = async (c: any, joinSeries = false, joinCode?: string) => {
@@ -216,15 +253,53 @@ const VirtualClassroom = () => {
             )}
             {user && (
               <Dialog open={open} onOpenChange={setOpen}>
-                <DialogTrigger asChild><Button><Plus className="h-4 w-4 mr-1" />Schedule Class</Button></DialogTrigger>
-                <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
-                  <DialogHeader><DialogTitle>Schedule a Classroom</DialogTitle></DialogHeader>
-                  {user && !user.is_verified_host && (
-                    <div className="rounded-md border border-amber-300 bg-amber-50 dark:bg-amber-950/30 p-3 text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2">
-                      <span>Host verification is required before publishing classrooms.</span>
-                      <Link to="/host-dashboard" className="underline font-semibold shrink-0">Verify Host</Link>
-                    </div>
+                <DialogTrigger asChild>
+                  {canHostClassrooms ? (
+                    <Button><Plus className="h-4 w-4 mr-1" />Schedule Class</Button>
+                  ) : (
+                    <Button variant="outline">
+                      <Plus className="h-4 w-4 mr-1" />
+                      {user.host_verification_status === 'pending' ? 'Host Verification Pending' : 'Become a Host'}
+                    </Button>
                   )}
+                </DialogTrigger>
+                <DialogContent className={canHostClassrooms ? "max-w-4xl max-h-[90vh] overflow-y-auto" : "max-w-lg"}>
+                  <DialogHeader>
+                    <DialogTitle>{canHostClassrooms ? "Schedule a Classroom" : "Host Verification Required"}</DialogTitle>
+                    <DialogDescription>
+                      {canHostClassrooms
+                        ? "Configure your free virtual classroom details, visibility, and schedule."
+                        : "Verified hosts can publish free classes and series on StudentHub."}
+                    </DialogDescription>
+                  </DialogHeader>
+                  {!canHostClassrooms ? (
+                    <div className="space-y-4 py-2">
+                      {user.host_verification_status === 'pending' ? (
+                        <div className="rounded-md border border-amber-300 bg-amber-50 dark:bg-amber-950/30 p-4 text-sm text-amber-900 dark:text-amber-200">
+                          Your host verification request is currently pending admin approval. Once approved, you can schedule free classes here or from the Host Dashboard.
+                        </div>
+                      ) : (
+                        <>
+                          <div className="space-y-2">
+                            <Label htmlFor="host-proof-url">LinkedIn or Portfolio URL</Label>
+                            <Input
+                              id="host-proof-url"
+                              placeholder="https://linkedin.com/in/..."
+                              value={verifyProof}
+                              onChange={e => setVerifyProof(e.target.value)}
+                            />
+                          </div>
+                          <DialogFooter>
+                            <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+                            <Button onClick={handleRequestHostVerification} disabled={verifyingHost || !verifyProof.trim()}>
+                              {verifyingHost ? "Submitting..." : "Submit Verification Request"}
+                            </Button>
+                          </DialogFooter>
+                        </>
+                      )}
+                    </div>
+                  ) : (
+                    <>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-5 py-2">
                     <div><Label htmlFor="title">Title</Label><Input id="title" value={form.title || ""} onChange={e => setForm({ ...form, title: e.target.value })} /></div>
                     <div><Label htmlFor="subject">Subject</Label><Input id="subject" value={form.subject || ""} onChange={e => setForm({ ...form, subject: e.target.value })} /></div>
@@ -305,6 +380,8 @@ const VirtualClassroom = () => {
                     <Button variant="outline" onClick={() => handleCreate('draft')}>Save as Draft</Button>
                     <Button onClick={() => handleCreate('scheduled')}>Publish</Button>
                   </DialogFooter>
+                    </>
+                  )}
                 </DialogContent>
               </Dialog>
             )}
@@ -660,7 +737,10 @@ const VirtualClassroom = () => {
 
       <Dialog open={!!chatRoom} onOpenChange={(o) => !o && setChatRoom(null)}>
         <DialogContent className="max-w-2xl">
-          <DialogHeader><DialogTitle>{chatRoom?.title}</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>{chatRoom?.title}</DialogTitle>
+            <DialogDescription>Real-time classroom chat for joined members.</DialogDescription>
+          </DialogHeader>
           {chatRoom && <ClassroomChat classroomId={chatRoom.id} />}
         </DialogContent>
       </Dialog>
@@ -670,6 +750,7 @@ const VirtualClassroom = () => {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Private Classroom Invite Code</DialogTitle>
+            <DialogDescription>Enter the invite code shared by the host to join this private session.</DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2">
             <p className="text-sm text-muted-foreground">
@@ -703,6 +784,7 @@ const VirtualClassroom = () => {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Schedule Conflict</DialogTitle>
+            <DialogDescription>Confirm whether you still want to RSVP during an overlapping session.</DialogDescription>
           </DialogHeader>
           <p className="text-sm text-muted-foreground py-2">{conflictWarning}</p>
           <DialogFooter>
@@ -719,7 +801,10 @@ const VirtualClassroom = () => {
       {/* Edit Modal */}
       <Dialog open={!!editDialog} onOpenChange={(o) => !o && setEditDialog(null)}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Edit Classroom</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>Edit Classroom</DialogTitle>
+            <DialogDescription>Update the title, description, or duration for this session.</DialogDescription>
+          </DialogHeader>
           <div className="space-y-3">
             <div><Label>Title</Label><Input value={editDialog?.title || ""} onChange={e => setEditDialog({ ...editDialog, title: e.target.value })} /></div>
             <div><Label>Description</Label><Textarea value={editDialog?.description || ""} onChange={e => setEditDialog({ ...editDialog, description: e.target.value })} /></div>
@@ -738,7 +823,10 @@ const VirtualClassroom = () => {
       {/* Recording Modal */}
       <Dialog open={!!recordingDialog} onOpenChange={(o) => !o && setRecordingDialog(null)}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Add Session Recording</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>Add Session Recording</DialogTitle>
+            <DialogDescription>Attach an external recording URL for participants to replay.</DialogDescription>
+          </DialogHeader>
           <div className="space-y-3">
             <Label>Recording URL (YouTube, Vimeo, etc.)</Label>
             <Input 
@@ -760,7 +848,10 @@ const VirtualClassroom = () => {
       {/* Rating Modal */}
       <Dialog open={!!ratingDialog} onOpenChange={(o) => !o && setRatingDialog(null)}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Rate this Session</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>Rate this Session</DialogTitle>
+            <DialogDescription>Share your rating and optional technical feedback.</DialogDescription>
+          </DialogHeader>
           <div className="space-y-4">
             <div>
               <Label>Rating (1-5)</Label>
@@ -822,7 +913,10 @@ const VirtualClassroom = () => {
       {/* Material Modal */}
       <Dialog open={!!materialDialog} onOpenChange={(o) => !o && setMaterialDialog(null)}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Add Class Material</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>Add Class Material</DialogTitle>
+            <DialogDescription>Share slides, notes, or reading links with enrolled learners.</DialogDescription>
+          </DialogHeader>
           <div className="space-y-4 mt-4">
             <div>
               <Label>Material Title</Label>
@@ -847,7 +941,10 @@ const VirtualClassroom = () => {
       {/* Announcement Modal */}
       <Dialog open={!!announcementDialog} onOpenChange={(o) => !o && setAnnouncementDialog(null)}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Send Announcement</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>Send Announcement</DialogTitle>
+            <DialogDescription>Broadcast a notice to all registered classroom participants.</DialogDescription>
+          </DialogHeader>
           <div className="space-y-4 mt-4">
             <div>
               <Label>Announcement Message</Label>
@@ -873,7 +970,10 @@ const VirtualClassroom = () => {
       {historyDialog && (
         <Dialog open={historyDialog} onOpenChange={setHistoryDialog}>
           <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
-            <DialogHeader><DialogTitle>My Class History</DialogTitle></DialogHeader>
+            <DialogHeader>
+              <DialogTitle>My Class History</DialogTitle>
+              <DialogDescription>Completed sessions you attended or hosted, with recap and certificate downloads.</DialogDescription>
+            </DialogHeader>
             <div className="space-y-4">
               {historyData.length === 0 ? (
                 <p className="text-center text-muted-foreground py-8">No past classes found.</p>

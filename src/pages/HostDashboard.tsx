@@ -4,7 +4,7 @@ import { useAuth } from "@/hooks/useAuth";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -382,6 +382,7 @@ export default function HostDashboard() {
                 <DialogContent>
                   <DialogHeader>
                     <DialogTitle>Host Verification Request</DialogTitle>
+                    <DialogDescription>Submit a public profile or portfolio URL for admin approval.</DialogDescription>
                   </DialogHeader>
                   <div className="space-y-4 py-4">
                     <p className="text-sm text-muted-foreground">
@@ -511,7 +512,10 @@ export default function HostDashboard() {
               <Dialog open={openTemplate} onOpenChange={setOpenTemplate}>
                 <DialogTrigger asChild><Button><Plus className="h-4 w-4 mr-2" /> New Template</Button></DialogTrigger>
                 <DialogContent>
-                  <DialogHeader><DialogTitle>Create Session Template</DialogTitle></DialogHeader>
+                  <DialogHeader>
+                    <DialogTitle>Create Session Template</DialogTitle>
+                    <DialogDescription>Save a reusable classroom setup for recurring workshops.</DialogDescription>
+                  </DialogHeader>
                   <div className="space-y-3">
                     <Label htmlFor="title-pattern">Title Pattern</Label><Input id="title-pattern" value={form.title} onChange={e => setForm({...form, title: e.target.value})} placeholder="e.g. Weekly Math Prep" />
                     <Label htmlFor="duration-min">Duration (min)</Label><Input id="duration-min" type="number" value={form.duration_minutes} onChange={e => setForm({...form, duration_minutes: +e.target.value})} />
@@ -531,10 +535,15 @@ export default function HostDashboard() {
                   <CardContent>
                     <Dialog open={scheduleModalOpen === t.id} onOpenChange={(o) => setScheduleModalOpen(o ? t.id : null)}>
                       <DialogTrigger asChild>
-                        <Button className="w-full mt-2" variant="secondary"><CalendarIcon className="h-4 w-4 mr-2" /> Bulk Schedule</Button>
+                        <Button className="w-full mt-2" variant="secondary" disabled={!user?.is_verified_host && user?.role !== 'admin'}>
+                          <CalendarIcon className="h-4 w-4 mr-2" /> Bulk Schedule
+                        </Button>
                       </DialogTrigger>
                       <DialogContent>
-                        <DialogHeader><DialogTitle>Bulk Schedule: {t.title}</DialogTitle></DialogHeader>
+                        <DialogHeader>
+                          <DialogTitle>Bulk Schedule: {t.title}</DialogTitle>
+                          <DialogDescription>Generate multiple scheduled classroom sessions from this template.</DialogDescription>
+                        </DialogHeader>
                         <div className="space-y-3 py-4">
                           <div>
                             <Label htmlFor="start-date-time-first-session">Start Date/Time (First Session)</Label><Input id="start-date-time-first-session" type="datetime-local" onChange={e => setBulkConfig({...bulkConfig, startDate: new Date(e.target.value).toISOString()})} />
@@ -637,7 +646,10 @@ export default function HostDashboard() {
       {/* Host Action Dialogs */}
       <Dialog open={!!editDialog} onOpenChange={(o) => !o && setEditDialog(null)}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Edit Classroom</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>Edit Classroom</DialogTitle>
+            <DialogDescription>Modify details for this scheduled classroom.</DialogDescription>
+          </DialogHeader>
           <div className="space-y-3">
             <div><Label>Title</Label><Input value={editDialog?.title || ""} onChange={e => setEditDialog({ ...editDialog, title: e.target.value })} /></div>
             <div><Label>Description</Label><Textarea value={editDialog?.description || ""} onChange={e => setEditDialog({ ...editDialog, description: e.target.value })} /></div>
@@ -655,7 +667,10 @@ export default function HostDashboard() {
 
       <Dialog open={!!recordingDialog} onOpenChange={(o) => !o && setRecordingDialog(null)}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Session Recording</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>Session Recording</DialogTitle>
+            <DialogDescription>Attach a playback link for this classroom.</DialogDescription>
+          </DialogHeader>
           <div className="space-y-3">
             <Label>Recording URL</Label>
             <Input 
@@ -678,6 +693,7 @@ export default function HostDashboard() {
         <DialogContent className="max-w-xl max-h-[80vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Ratings & Feedback for {feedbackDialog?.title}</DialogTitle>
+            <DialogDescription>Review participant ratings and post host responses.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 mt-4">
             {feedbacks.length === 0 ? (
@@ -721,7 +737,10 @@ export default function HostDashboard() {
       {/* Schedule Free Session Modal */}
       <Dialog open={createDialog} onOpenChange={setCreateDialog}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Schedule Free Session</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>Schedule Free Session</DialogTitle>
+            <DialogDescription>Publish a free live session for students on StudentHub.</DialogDescription>
+          </DialogHeader>
           <div className="space-y-3 py-2">
             <div><Label>Title</Label><Input value={form.title || ""} onChange={e => setForm({ ...form, title: e.target.value })} placeholder="e.g. DSA Mock Review" /></div>
             <div><Label>Subject</Label><Input value={form.subject || ""} onChange={e => setForm({ ...form, subject: e.target.value })} placeholder="Technology" /></div>
@@ -742,7 +761,10 @@ export default function HostDashboard() {
       {/* Group Enroll Modal */}
       <Dialog open={!!groupEnrollDialog} onOpenChange={(o) => !o && setGroupEnrollDialog(null)}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Cohort Enrollment: {groupEnrollDialog?.title}</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>Cohort Enrollment: {groupEnrollDialog?.title}</DialogTitle>
+            <DialogDescription>Enroll registered student emails together under a cohort label.</DialogDescription>
+          </DialogHeader>
           <div className="space-y-3 py-2">
             <div><Label>Group / Cohort Name</Label><Input value={groupName} onChange={e => setGroupName(e.target.value)} placeholder="e.g. CS 2026 Section A" /></div>
             <div><Label>Registered Student Emails (comma-separated)</Label><Textarea value={groupEmails} onChange={e => setGroupEmails(e.target.value)} placeholder="a@edu.org, b@edu.org" /></div>
@@ -759,7 +781,10 @@ export default function HostDashboard() {
       {/* Bulk Announcement Modal */}
       <Dialog open={!!bulkMessageDialog} onOpenChange={(o) => !o && setBulkMessageDialog(null)}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Announce to Participants: {bulkMessageDialog?.title}</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>Announce to Participants: {bulkMessageDialog?.title}</DialogTitle>
+            <DialogDescription>Send a classroom notification to all enrolled attendees.</DialogDescription>
+          </DialogHeader>
           <div className="space-y-3 py-2">
             <Label>Announcement Message</Label>
             <Textarea value={bulkMessage} onChange={e => setBulkMessage(e.target.value)} placeholder="Share room updates, prep notes, or schedule reminders..." />
@@ -776,7 +801,10 @@ export default function HostDashboard() {
       {/* Schedule Conflict Confirmation */}
       <Dialog open={!!conflictWarning} onOpenChange={(o) => !o && setConflictWarning(null)}>
         <DialogContent>
-          <DialogHeader><DialogTitle>Schedule Conflict Detected</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>Schedule Conflict Detected</DialogTitle>
+            <DialogDescription>Confirm whether you want to schedule an overlapping session.</DialogDescription>
+          </DialogHeader>
           <p className="text-sm text-muted-foreground py-2">{conflictWarning}</p>
           <DialogFooter>
             <Button variant="outline" onClick={() => { setConflictWarning(null); setPendingClassAction(null); }}>Cancel</Button>

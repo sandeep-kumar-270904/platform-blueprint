@@ -8,7 +8,7 @@ import { SettingsTab } from "./tabs/SettingsTab";
 import { AITab } from "./tabs/AITab";
 import { ChatTab } from "./tabs/ChatTab";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
@@ -181,6 +181,7 @@ export const MeetingSidebar = ({ classroomId, isHost, isWebinar, jitsiApi, socke
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Report an Issue</DialogTitle>
+            <DialogDescription>Describe any safety or conduct issue to notify platform moderators.</DialogDescription>
           </DialogHeader>
           <div className="py-4">
             <p className="text-sm text-muted-foreground mb-4">
