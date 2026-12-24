@@ -435,4 +435,37 @@
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
+
+  /* Hero Baseline Masked Line Reveal */
+  .hero-line-mask {
+    overflow: hidden;
+    padding-bottom: 0.14em;
+    margin-bottom: -0.14em;
+  }
+
+  .hero-line {
+    display: block;
+    transform: translateY(105%);
+    opacity: 0;
+    animation: heroReveal 750ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+
+  .hero-line--delay {
+    animation-delay: 110ms;
+  }
+
+  @keyframes heroReveal {
+    to {
+      transform: translateY(0);
+      opacity: 1;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hero-line {
+      transform: none;
+      opacity: 1;
+      animation: none;
+    }
+  }
 }

@@ -260,11 +260,11 @@ const Index = () => {
               </div>
             </ScrollReveal>
 
-            <ScrollReveal triggerOnMount masked distance={16} duration={0.68} delay={0.12}>
-              <DisplayHeading className="mx-auto max-w-5xl lg:whitespace-nowrap text-[26px] sm:text-[34px] lg:text-[40px] xl:text-[44px] font-sans font-semibold tracking-[-0.03em] leading-[1.12] text-[#0A1628] dark:text-white">
+            <DisplayHeading className="hero-line-mask mx-auto max-w-5xl lg:whitespace-nowrap text-[26px] sm:text-[34px] lg:text-[40px] xl:text-[44px] font-sans font-semibold tracking-[-0.03em] leading-[1.12] text-[#0A1628] dark:text-white">
+              <span className="hero-line hero-line--delay">
                 Everything you need for your student journey
-              </DisplayHeading>
-            </ScrollReveal>
+              </span>
+            </DisplayHeading>
 
             <ScrollReveal triggerOnMount masked distance={14} duration={0.68} delay={0.19}>
               <p className="mx-auto max-w-xl text-sm sm:text-base text-[#3B5270] dark:text-[#B8D1EE] leading-relaxed font-normal">
