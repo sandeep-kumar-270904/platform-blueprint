@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
-import { Search, ShieldAlert, Users, Calendar, Flag, Eye, Trash2, ArrowLeft, Loader2, Activity } from 'lucide-react';
+import { Search, ShieldAlert, Users, Calendar, Flag, Eye, Trash2, ArrowLeft, Loader2, Activity, UserMinus, AlertTriangle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAdmin } from '@/hooks/useAdmin';
 import { toast } from 'sonner';

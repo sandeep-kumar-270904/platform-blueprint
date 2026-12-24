@@ -103,18 +103,21 @@ export const ClaimAlumniProfile: React.FC = () => {
   const performSubmit = async (proofDetails: string) => {
     setSubmitting(true);
     try {
+      const authToken = localStorage.getItem('token') || localStorage.getItem('accessToken');
       const res = await fetch(`${API_URL}/api/alumni/claim`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${authToken}`
+          ...(authToken ? { 'Authorization': `Bearer ${authToken}` } : {})
         },
+        credentials: 'include',
         body: JSON.stringify({
           token,
           currentRole,
           currentCompany,
           about,
-          linkedInUrl
+          linkedInUrl,
+          proofDetails
         })
       });
 

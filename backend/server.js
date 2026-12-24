@@ -190,6 +190,7 @@ connectDB().then(async () => {
     }
 
     // Seed Mock Interview Professionals
+    const User = require('./models/User');
     const MentorProfile = require('./models/MentorProfile');
     const mockInterviewerCount = await MentorProfile.countDocuments({ expertise: 'Technical Interview' });
     if (mockInterviewerCount === 0) {

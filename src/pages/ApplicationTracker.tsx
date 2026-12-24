@@ -14,7 +14,7 @@ import { SkeletonList } from "@/components/ui/skeleton";
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
-import { Plus, Trash2, Calendar, GraduationCap } from "lucide-react";
+import { Plus, Trash2, Calendar, GraduationCap, FileText } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import api from "@/lib/api";
 

@@ -4,13 +4,15 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "concurrently -k -n \"API,WEB\" -c \"cyan,green\" \"cd backend && npm start\" \"vite\"",
+    "dev:web": "vite",
+    "dev:api": "cd backend && npm run dev",
     "build": "vite build",
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
     "test": "vitest run",
     "preview": "vite preview",
-    "start:all": "concurrently \"npm run dev\" \"cd backend && npm start\""
+    "start:all": "concurrently \"npm run dev:web\" \"cd backend && npm start\""
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

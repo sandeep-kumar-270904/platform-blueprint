@@ -87,11 +87,11 @@ export function SearchAlertsPanel() {
     }
   };
 
-  const handleToggleActive = async (alert: RoomSearchAlert) => {
+  const handleToggleActive = async (alertItem: RoomSearchAlert) => {
     try {
       await updateAlert.mutateAsync({
-        id: alert._id,
-        data: { isActive: !alert.isActive }
+        id: alertItem._id,
+        data: { isActive: !alertItem.isActive }
       });
     } catch (err) {
       console.error(err);

@@ -356,6 +356,27 @@ describe('Virtual Classrooms - Free & Security Hardening', () => {
       .set('Authorization', `Bearer ${studentToken}`);
     expect(certRes.status).toBe(200);
     expect(certRes.body.course_title).toBe('System Design Live');
+
+    // Public preview route works and omits join_code for public class
+    const previewRes = await request(app).get(`/api/classrooms/public/${clsId}`);
+    expect(previewRes.status).toBe(200);
+    expect(previewRes.body.title).toBe('System Design Live');
+    expect(previewRes.body.is_paid).toBe(false);
+
+    // AI Summary and Live AI Assistant endpoints work cleanly grounded on real session data
+    const aiSummaryRes = await request(app)
+      .post(`/api/classrooms/${clsId}/ai-summary`)
+      .set('Authorization', `Bearer ${hostToken}`)
+      .send({});
+    expect(aiSummaryRes.status).toBe(200);
+    expect(aiSummaryRes.body.ai_summary).toContain('System Design Live');
+
+    const aiAssistantRes = await request(app)
+      .post(`/api/classrooms/${clsId}/ai-assistant`)
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({ question: 'What topic was covered?' });
+    expect(aiAssistantRes.status).toBe(200);
+    expect(aiAssistantRes.body.answer).toContain('System Design Live');
   });
 
   test('enforces Socket.io lock, room membership, and verified sender identity', async () => {

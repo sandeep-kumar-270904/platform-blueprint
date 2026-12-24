@@ -35,7 +35,7 @@ export const CoverLetterList = () => {
       ) : (
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
           {coverLetters.map(letter => (
-            <Card key={letter._id} className="group relative hover:border-primary transition-colors cursor-pointer" onClick={() => setActiveLetterId(letter._id)}>
+            <Card key={letter._id} className="group relative hover:border-primary transition-colors cursor-pointer" onClick={() => navigate(`/resume-builder/cover-letter/${letter._id}`)}>
               <CardHeader>
                 <CardTitle className="text-lg line-clamp-1">{letter.title}</CardTitle>
                 <p className="text-xs text-muted-foreground">

@@ -68,37 +68,32 @@ const ClassroomRecap = () => {
   };
 
   const generateAI = async () => {
+    if (!id) return;
     setAiGenerating(true);
-    
-    // Simulate AI generation process
-    setTimeout(async () => {
-      const summary = `During this session, we discussed the core concepts outlined in the curriculum. Key takeaways include mastering the foundations of the topic, understanding best practices for implementation, and avoiding common pitfalls. The Q&A portion clarified several ambiguities regarding deployment strategies.`;
-      
-      const actionItems = [];
-      
-      const flashcards = [];
-
-      try {
-        const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-        const token = localStorage.getItem('token');
-        await fetch(`${API_URL}/api/classrooms/${id}/ai-summary`, {
-          method: 'POST',
-          headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ai_summary: summary, ai_action_items: actionItems, ai_flashcards: flashcards })
-        });
-        
-        setClassroom({
-          ...classroom,
-          ai_summary: summary,
-          ai_action_items: actionItems,
-          ai_flashcards: flashcards
-        });
-        
-        toast.success("AI Summary Generated!");
-      } catch {} finally {
-        setAiGenerating(false);
+    try {
+      const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+      const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null;
+      const res = await fetch(`${API_URL}/api/classrooms/${id}/ai-summary`, {
+        method: 'POST',
+        headers: {
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+          'Content-Type': 'application/json'
+        },
+        credentials: 'include',
+        body: JSON.stringify({})
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || 'Failed to generate summary');
       }
-    }, 2500);
+      const updated = await res.json();
+      setClassroom(updated);
+      toast.success("Session Summary Generated!");
+    } catch (err: any) {
+      toast.error(err.message || "Failed to generate summary");
+    } finally {
+      setAiGenerating(false);
+    }
   };
 
   const handleTranslate = async (lang: string) => {

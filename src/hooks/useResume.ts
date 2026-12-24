@@ -27,6 +27,12 @@ export interface ResumeData {
     breakdown: any;
     tips: { issue: string; severity: string; tip: string }[];
   };
+  sharing?: {
+    enabled: boolean;
+    publicSlug?: string;
+    views?: number;
+    expiresAt?: string | null;
+  };
   created_at?: string;
   updated_at?: string;
 }

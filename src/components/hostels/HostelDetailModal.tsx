@@ -6,7 +6,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { useOwnerReputation } from "@/hooks/useHostelReviews";
 import { HostelReviews } from "./HostelReviews";
-import { MapPin, Users, Phone, Mail, CheckCircle2, Bed, Loader2, ShieldCheck, Heart, ShieldAlert, Flag, Star } from "lucide-react";
+import { MapPin, Users, Phone, Mail, CheckCircle2, Bed, Loader2, ShieldCheck, Heart, ShieldAlert, Flag, Star, X } from "lucide-react";
 import { HostelInquiryModal } from "./HostelInquiryModal";
 import { useSavedHostelIds, useToggleSaveHostel } from "@/hooks/useSavedHostels";
 import { EmbeddedMap } from "./EmbeddedMap";

@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Progress } from "@/components/ui/progress";
-import { Loader2, Plus, Trash2, Sparkles, LayoutPanelLeft, History, Download } from "lucide-react";
+import { Loader2, Plus, Trash2, Sparkles, LayoutPanelLeft, History, Download, AlertCircle, CheckCircle2 } from "lucide-react";
 import { PDFDownloadLink } from "@react-pdf/renderer";
 import { ResumePDF } from "./PDFRenderer";
 import { ResumeHistory } from "./ResumeHistory";

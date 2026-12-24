@@ -24,6 +24,7 @@ export default function HostDashboard() {
   const [templates, setTemplates] = useState<any[]>([]);
   const [analytics, setAnalytics] = useState<any>(null);
   const [openTemplate, setOpenTemplate] = useState(false);
+  const [createDialog, setCreateDialog] = useState(false);
   const [form, setForm] = useState<any>({ title: "", duration_minutes: 60, max_participants: 50, visibility: "public", type: "interactive", external_video_url: "" });
   
   // Bulk schedule state
@@ -233,12 +234,14 @@ const getStoredToken = () => (typeof localStorage !== 'undefined' && typeof loca
           setConflictWarning(`You are already hosting "${confData.conflicting_class}" at this time. Are you sure you want to schedule this?`);
           setPendingClassAction(() => async () => {
             await handleAction(() => create(form));
+            setCreateDialog(false);
           });
           return;
         }
       }
 
       await handleAction(() => create(form));
+      setCreateDialog(false);
     } catch {}
   };
 
@@ -355,7 +358,14 @@ const getStoredToken = () => (typeof localStorage !== 'undefined' && typeof loca
       <Header />
       <div className="container mx-auto px-4 pt-24 pb-8">
         
-        <h1 className="text-3xl font-bold mb-6">Host Dashboard</h1>
+        <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+          <h1 className="text-3xl font-bold">Host Dashboard</h1>
+          {user?.is_verified_host && (
+            <Button onClick={() => setCreateDialog(true)}>
+              <Plus className="h-4 w-4 mr-2" /> Schedule Free Session
+            </Button>
+          )}
+        </div>
         
         {user && !user.is_verified_host && (
           <div className="bg-amber-100 dark:bg-amber-900/30 border border-amber-300 dark:border-amber-700 p-4 rounded-lg mb-6 flex items-start sm:items-center justify-between flex-col sm:flex-row gap-4">
@@ -418,14 +428,22 @@ const getStoredToken = () => (typeof localStorage !== 'undefined' && typeof loca
                 const start = new Date(s.scheduled_at).getTime();
                 const end = start + s.duration_minutes * 60000;
                 const now = Date.now();
-                const isLive = now >= start && now <= end;
-                const isEnded = now > end;
-                
+                const isLive = s.status !== 'completed' && s.status !== 'cancelled' && now >= start && now <= end;
+                const isEnded = s.status === 'completed' || now > end;
+                const sId = s.id || s._id;
+
                 return (
-                  <Card key={s.id} className={`flex flex-col ${s.status === 'cancelled' ? 'opacity-50' : ''}`}>
+                  <Card key={sId} className={`flex flex-col ${s.status === 'cancelled' ? 'opacity-50' : ''}`}>
                     <CardHeader className="pb-2">
-                      <div className="flex justify-between items-start">
-                        <h3 className="font-bold">{s.title}</h3>
+                      <div className="flex justify-between items-start gap-2">
+                        <div>
+                          <h3 className="font-bold">{s.title}</h3>
+                          {s.visibility === 'invite-only' && s.join_code && (
+                            <span className="inline-block text-[11px] font-mono bg-muted px-2 py-0.5 rounded mt-1">
+                              Code: {s.join_code}
+                            </span>
+                          )}
+                        </div>
                         {s.status === 'cancelled' ? (
                           <span className="bg-red-500/10 text-red-700 dark:text-red-400 text-xs px-2 py-1 rounded font-medium">Cancelled</span>
                         ) : isLive ? (
@@ -446,16 +464,42 @@ const getStoredToken = () => (typeof localStorage !== 'undefined' && typeof loca
                     <CardContent className="mt-auto">
                       <div className="grid grid-cols-2 gap-2 mt-4">
                         {s.status !== 'cancelled' && !isEnded && (
-                          <Button size="sm" variant="outline" aria-label={`Edit ${s.title}`} className="focus:ring-2 focus:ring-primary" onClick={() => setEditDialog(s)}><Edit2 className="h-3 w-3 mr-1" aria-hidden="true"/> Edit</Button>
-                        )}
-                        {s.status !== 'cancelled' && (
-                          <Button size="sm" variant="outline" aria-label={`Recording for ${s.title}`} className="focus:ring-2 focus:ring-primary" onClick={() => setRecordingDialog(s)}><Video className="h-3 w-3 mr-1" aria-hidden="true"/> Recording</Button>
+                          <Button size="sm" variant="default" onClick={() => { window.location.href = `/classroom/${sId}`; }}>
+                            <Video className="h-3 w-3 mr-1" /> Enter Room
+                          </Button>
                         )}
                         {s.status !== 'cancelled' && isEnded && (
-                          <Button size="sm" variant="outline" aria-label={`Ratings for ${s.title}`} className="focus:ring-2 focus:ring-primary" onClick={() => { setFeedbackDialog(s); handleFetchFeedback(s.id); }}><Star className="h-3 w-3 mr-1" aria-hidden="true"/> Ratings</Button>
+                          <Button size="sm" variant="default" onClick={() => { window.location.href = `/classroom/${sId}/recap`; }}>
+                            Recap
+                          </Button>
                         )}
                         {s.status !== 'cancelled' && !isEnded && (
-                          <Button size="sm" variant="outline" aria-label={`Cancel ${s.title}`} onClick={() => handleAction(() => cancelClassroom(s.id))} className="text-destructive hover:bg-destructive/10 focus:ring-2 focus:ring-destructive"><Trash2 className="h-3 w-3 mr-1" aria-hidden="true"/> Cancel</Button>
+                          <Button size="sm" variant="outline" aria-label={`Edit ${s.title}`} className="focus:ring-2 focus:ring-primary" onClick={() => setEditDialog({ ...s, id: sId })}><Edit2 className="h-3 w-3 mr-1" aria-hidden="true"/> Edit</Button>
+                        )}
+                        {s.status !== 'cancelled' && (
+                          <Button size="sm" variant="outline" aria-label={`Recording for ${s.title}`} className="focus:ring-2 focus:ring-primary" onClick={() => setRecordingDialog({ ...s, id: sId })}><Video className="h-3 w-3 mr-1" aria-hidden="true"/> Recording</Button>
+                        )}
+                        {s.status !== 'cancelled' && !isEnded && (
+                          <Button size="sm" variant="outline" onClick={() => setGroupEnrollDialog({ ...s, _id: sId })}>
+                            Group Enroll
+                          </Button>
+                        )}
+                        {s.status !== 'cancelled' && !isEnded && (
+                          <Button size="sm" variant="outline" onClick={() => setBulkMessageDialog({ ...s, _id: sId })}>
+                            Announce
+                          </Button>
+                        )}
+                        <Button size="sm" variant="outline" onClick={() => downloadRoster({ ...s, _id: sId })}>
+                          Export CSV
+                        </Button>
+                        <Button size="sm" variant="outline" onClick={() => saveAsTemplate(sId)}>
+                          Save Template
+                        </Button>
+                        {s.status !== 'cancelled' && isEnded && (
+                          <Button size="sm" variant="outline" aria-label={`Ratings for ${s.title}`} className="focus:ring-2 focus:ring-primary" onClick={() => { setFeedbackDialog({ ...s, _id: sId }); handleFetchFeedback(sId); }}><Star className="h-3 w-3 mr-1" aria-hidden="true"/> Ratings</Button>
+                        )}
+                        {s.status !== 'cancelled' && !isEnded && (
+                          <Button size="sm" variant="outline" aria-label={`Cancel ${s.title}`} onClick={() => handleAction(() => cancelClassroom(sId))} className="text-destructive hover:bg-destructive/10 focus:ring-2 focus:ring-destructive"><Trash2 className="h-3 w-3 mr-1" aria-hidden="true"/> Cancel</Button>
                         )}
                       </div>
                     </CardContent>
@@ -678,6 +722,78 @@ const getStoredToken = () => (typeof localStorage !== 'undefined' && typeof loca
               ))
             )}
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Schedule Free Session Modal */}
+      <Dialog open={createDialog} onOpenChange={setCreateDialog}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Schedule Free Session</DialogTitle></DialogHeader>
+          <div className="space-y-3 py-2">
+            <div><Label>Title</Label><Input value={form.title || ""} onChange={e => setForm({ ...form, title: e.target.value })} placeholder="e.g. DSA Mock Review" /></div>
+            <div><Label>Subject</Label><Input value={form.subject || ""} onChange={e => setForm({ ...form, subject: e.target.value })} placeholder="Technology" /></div>
+            <div><Label>Scheduled At</Label><Input type="datetime-local" onChange={e => e.target.value && setForm({ ...form, scheduled_at: new Date(e.target.value).toISOString() })} /></div>
+            <div className="grid grid-cols-2 gap-3">
+              <div><Label>Duration (min)</Label><Input type="number" value={form.duration_minutes} onChange={e => setForm({ ...form, duration_minutes: +e.target.value })} /></div>
+              <div><Label>Max Participants</Label><Input type="number" value={form.max_participants} onChange={e => setForm({ ...form, max_participants: +e.target.value })} /></div>
+            </div>
+            <div><Label>Description</Label><Textarea value={form.description || ""} onChange={e => setForm({ ...form, description: e.target.value })} /></div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCreateDialog(false)}>Cancel</Button>
+            <Button onClick={handleCreate}>Publish Session</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Group Enroll Modal */}
+      <Dialog open={!!groupEnrollDialog} onOpenChange={(o) => !o && setGroupEnrollDialog(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Cohort Enrollment: {groupEnrollDialog?.title}</DialogTitle></DialogHeader>
+          <div className="space-y-3 py-2">
+            <div><Label>Group / Cohort Name</Label><Input value={groupName} onChange={e => setGroupName(e.target.value)} placeholder="e.g. CS 2026 Section A" /></div>
+            <div><Label>Registered Student Emails (comma-separated)</Label><Textarea value={groupEmails} onChange={e => setGroupEmails(e.target.value)} placeholder="a@edu.org, b@edu.org" /></div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setGroupEnrollDialog(null)}>Cancel</Button>
+            <Button disabled={actionLoading || !groupName.trim() || !groupEmails.trim()} onClick={handleGroupEnroll}>
+              {actionLoading ? "Enrolling..." : "Enroll Group"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Bulk Announcement Modal */}
+      <Dialog open={!!bulkMessageDialog} onOpenChange={(o) => !o && setBulkMessageDialog(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Announce to Participants: {bulkMessageDialog?.title}</DialogTitle></DialogHeader>
+          <div className="space-y-3 py-2">
+            <Label>Announcement Message</Label>
+            <Textarea value={bulkMessage} onChange={e => setBulkMessage(e.target.value)} placeholder="Share room updates, prep notes, or schedule reminders..." />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBulkMessageDialog(null)}>Cancel</Button>
+            <Button disabled={actionLoading || !bulkMessage.trim()} onClick={handleBulkMessage}>
+              {actionLoading ? "Sending..." : "Send Announcement"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Schedule Conflict Confirmation */}
+      <Dialog open={!!conflictWarning} onOpenChange={(o) => !o && setConflictWarning(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Schedule Conflict Detected</DialogTitle></DialogHeader>
+          <p className="text-sm text-muted-foreground py-2">{conflictWarning}</p>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setConflictWarning(null); setPendingClassAction(null); }}>Cancel</Button>
+            <Button onClick={async () => {
+              const fn = pendingClassAction;
+              setConflictWarning(null);
+              setPendingClassAction(null);
+              if (fn) await fn();
+            }}>Schedule Anyway</Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

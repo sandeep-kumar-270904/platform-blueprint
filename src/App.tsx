@@ -113,7 +113,6 @@ const AdminStudyGroupsPanel = lazy(() => import("./pages/admin/AdminStudyGroupsP
 const AdminRoomRentalsPanel = lazy(() => import("./pages/admin/AdminRoomRentalsPanel"));
 const AdminRoommatesPanel = lazy(() => import("./pages/admin/AdminRoommatesPanel"));
 const RecruiterVerify = lazy(() => import("./pages/RecruiterVerify"));
-import { ThemeProvider } from "./components/theme-provider";
 
 const Hostels = lazy(() => import("./pages/Hostels"));
 const HostelInquiries = lazy(() => import("./pages/HostelInquiries"));

@@ -60,11 +60,11 @@ const VirtualClassroom = () => {
 
   useEffect(() => {
     fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/classrooms/collections`)
-      .then(res => res.json())
+      .then(res => (res.ok ? res.json() : []))
       .then(data => {
         if (Array.isArray(data)) setCollections(data);
       })
-      .catch(console.error);
+      .catch(() => {});
   }, []);
 
   const handleCreate = async () => {
@@ -217,6 +217,12 @@ const VirtualClassroom = () => {
                 <DialogTrigger asChild><Button><Plus className="h-4 w-4 mr-1" />Schedule Class</Button></DialogTrigger>
                 <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
                   <DialogHeader><DialogTitle>Schedule a Classroom</DialogTitle></DialogHeader>
+                  {user && !user.is_verified_host && (
+                    <div className="rounded-md border border-amber-300 bg-amber-50 dark:bg-amber-950/30 p-3 text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2">
+                      <span>Host verification is required before publishing classrooms.</span>
+                      <Link to="/host-dashboard" className="underline font-semibold shrink-0">Verify Host</Link>
+                    </div>
+                  )}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-5 py-2">
                     <div><Label htmlFor="title">Title</Label><Input id="title" value={form.title || ""} onChange={e => setForm({ ...form, title: e.target.value })} /></div>
                     <div><Label htmlFor="subject">Subject</Label><Input id="subject" value={form.subject || ""} onChange={e => setForm({ ...form, subject: e.target.value })} /></div>
@@ -331,7 +337,10 @@ const VirtualClassroom = () => {
                 key={subject}
                 variant={subjectFilter === subject ? "default" : "outline"}
                 className="rounded-full shrink-0"
-                onClick={() => setSubjectFilter(subject)}
+                onClick={() => {
+                  setSubjectFilter(subject);
+                  refetch(false, searchQuery, subject);
+                }}
               >
                 {subject}
               </Button>
@@ -339,7 +348,7 @@ const VirtualClassroom = () => {
           </div>
           <div className="flex items-center gap-2 shrink-0 md:w-auto">
             <Select value={languageFilter} onValueChange={setLanguageFilter}>
-              <SelectTrigger className="w-[120px] rounded-full">
+              <SelectTrigger className="w-[155px] rounded-full">
                 <SelectValue placeholder="Language" />
               </SelectTrigger>
               <SelectContent>
@@ -351,7 +360,7 @@ const VirtualClassroom = () => {
                 <SelectItem value="Hindi">Hindi</SelectItem>
               </SelectContent>
             </Select>
-            <div className="relative shrink-0 md:w-64">
+            <div className="relative shrink-0 md:w-64 flex items-center gap-1">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input 
                 type="text" 
@@ -359,8 +368,11 @@ const VirtualClassroom = () => {
                 className="pl-9 rounded-full bg-background" 
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && refetch(false, searchQuery)}
+                onKeyDown={(e) => e.key === 'Enter' && refetch(false, searchQuery, subjectFilter)}
               />
+              <Button size="sm" variant="secondary" className="rounded-full shrink-0" onClick={() => refetch(false, searchQuery, subjectFilter)}>
+                Go
+              </Button>
             </div>
           </div>
         </div>
@@ -477,8 +489,28 @@ const VirtualClassroom = () => {
                     {/* Social Proof & Invites */}
                     <div className="pt-2 flex flex-wrap gap-2">
                       {c.visibility !== 'invite-only' && (
+                        <Link to={`/class-preview/${c.id}`}>
+                          <Button variant="outline" size="sm" className="h-6 text-xs">
+                            Preview
+                          </Button>
+                        </Link>
+                      )}
+                      {c.visibility !== 'invite-only' && (
                         <Button variant="outline" size="sm" className="h-6 text-xs" onClick={() => handleShare(c)}>
                           <Share2 className="h-3 w-3 mr-1" /> Share
+                        </Button>
+                      )}
+                      {isOwner && c.visibility === 'invite-only' && c.join_code && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-6 text-xs font-mono"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(c.join_code!);
+                            toast({ title: "Invite code copied", description: c.join_code });
+                          }}
+                        >
+                          Code: {c.join_code}
                         </Button>
                       )}
                       {!isOwner && hostIdStr && (
@@ -501,22 +533,27 @@ const VirtualClassroom = () => {
                         {c.status === "completed" ? (
                           <>
                             <Button variant="ghost" size="sm" onClick={() => setRecordingDialog(c)}>
-                                <PlayCircle className="h-4 w-4 mr-2" /> Add Recording
+                              <PlayCircle className="h-4 w-4 mr-2" /> Add Recording
                             </Button>
                             <Button variant="ghost" size="sm" onClick={() => setMaterialDialog(c)}>
-                                <ExternalLink className="h-4 w-4 mr-2" /> Add Material
+                              <ExternalLink className="h-4 w-4 mr-2" /> Add Material
                             </Button>
                             <Button variant="ghost" size="sm" onClick={() => setAnnouncementDialog(c)}>
-                                <Bell className="h-4 w-4 mr-2" /> Add Announcement
-                            </Button>
-                            <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive hover:bg-destructive/10" onClick={() => cancelClassroom(c.id)}>
-                                <Trash2 className="h-4 w-4 mr-2" /> Cancel Session
+                              <Bell className="h-4 w-4 mr-2" /> Add Announcement
                             </Button>
                           </>
                         ) : (
-                          <Button variant="outline" size="sm" onClick={() => setEditDialog(c)}>
-                            <Edit className="h-4 w-4" />
-                          </Button>
+                          <>
+                            <Button variant="outline" size="sm" onClick={() => setEditDialog(c)}>
+                              <Edit className="h-4 w-4" />
+                            </Button>
+                            <Button variant="ghost" size="sm" onClick={() => setMaterialDialog(c)} title="Add Material">
+                              <ExternalLink className="h-4 w-4" />
+                            </Button>
+                            <Button variant="ghost" size="sm" onClick={() => setAnnouncementDialog(c)} title="Add Announcement">
+                              <Bell className="h-4 w-4" />
+                            </Button>
+                          </>
                         )}
                         <Button variant="ghost" size="sm" onClick={() => cancelClassroom(c.id)} className="text-destructive hover:bg-destructive/10"><Trash2 className="h-4 w-4" /></Button>
                       </>

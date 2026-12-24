@@ -136,10 +136,8 @@ export const useVirtualClassroom = () => {
           joined: joinedMap
         }));
       }
-    } catch (err) {
-      console.error("Error fetching classrooms", err);
-      setError("Failed to load classrooms. Please try again later.");
-      toast({ title: "Network Error", description: "Could not fetch classrooms. Retrying later.", variant: "destructive" });
+    } catch {
+      setError("Backend classroom service is currently unreachable. Start the server or retry.");
     } finally {
       setLoading(false);
     }

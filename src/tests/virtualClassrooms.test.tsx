@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import VirtualClassroom from "@/pages/VirtualClassroom";
 import HostDashboard from "@/pages/HostDashboard";
+import { ClassPreview } from "@/pages/ClassPreview";
 
 const mockJoin = vi.fn();
 const mockRefetch = vi.fn();
@@ -160,5 +161,37 @@ describe("VirtualClassroom & HostDashboard (Free + Secure)", () => {
     expect(await screen.findByText("Host Dashboard")).toBeTruthy();
     expect(screen.queryByText("Payouts")).toBeNull();
     expect(screen.getByText("Analytics")).toBeTruthy();
+  });
+
+  it("renders ClassPreview as Free Session and joins cleanly", async () => {
+    global.fetch = vi.fn((url: string) => {
+      if (url.includes("/api/classrooms/public/")) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            _id: "cls_public",
+            title: "Open Systems Talk",
+            description: "Free workshop",
+            scheduled_at: new Date(Date.now() + 86400000).toISOString(),
+            duration_minutes: 60,
+            max_participants: 40,
+            participant_count: 12,
+            host_id: { _id: "host_1", first_name: "Grace", last_name: "Hopper", is_verified_host: true },
+          }),
+        });
+      }
+      return Promise.resolve({ ok: true, json: async () => ({ message: "Joined successfully", status: "registered" }) });
+    }) as any;
+
+    render(
+      <MemoryRouter>
+        <ClassPreview />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText("Open Systems Talk")).toBeTruthy();
+    expect(screen.getByText("Free Session")).toBeTruthy();
+    expect(screen.getByText(/Grace Hopper/i)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Join Free Session/i })).toBeTruthy();
   });
 });

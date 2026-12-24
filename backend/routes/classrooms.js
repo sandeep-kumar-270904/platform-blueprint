@@ -141,7 +141,7 @@ router.get('/', authMiddleware.optionalAuth, async (req, res) => {
 router.get('/host', authMiddleware, async (req, res) => {
   try {
     const classrooms = await VirtualClassroom.find({ host_id: req.user.id }).sort({ scheduled_at: 1 });
-    res.json(classrooms);
+    res.json(classrooms.map(c => sanitizeClassroomForClient(c, true)));
   } catch (err) {
     res.status(500).json({ message: 'Server error' });
   }
@@ -1401,23 +1401,135 @@ router.get('/:id/export-roster', authMiddleware, async (req, res) => {
   }
 });
 
-// POST /api/classrooms/:id/bulk-message - Send a message to all participants
-router.post('/:id/bulk-message', authMiddleware, async (req, res) => {
+// GET /api/classrooms/public/:id - Public preview endpoint (no join_code, rejects invite-only)
+router.get('/public/:id', async (req, res) => {
   try {
+    if (!isValidId(req.params.id)) return res.status(400).json({ message: 'Invalid classroom ID' });
+    const classroom = await VirtualClassroom.findById(req.params.id)
+      .populate('host_id', 'first_name last_name full_name username avatar is_verified_host');
+    if (!classroom || classroom.status === 'draft') {
+      return res.status(404).json({ message: 'Classroom not found' });
+    }
+    if (classroom.visibility === 'invite-only') {
+      return res.status(403).json({ message: 'This classroom is invite-only' });
+    }
+    res.json(sanitizeClassroomForClient(classroom, false));
+  } catch (err) {
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// POST /api/classrooms/:id/bulk-message - Send an announcement to all participants (Host/Co-Host only)
+router.post('/:id/bulk-message', authMiddleware, actionRateLimiter, async (req, res) => {
+  try {
+    if (!isValidId(req.params.id)) return res.status(400).json({ message: 'Invalid classroom ID' });
     const classroom = await VirtualClassroom.findById(req.params.id);
     if (!classroom) return res.status(404).json({ message: 'Not found' });
-    if (classroom.host_id.toString() !== req.user.id) return res.status(403).json({ message: 'Not authorized' });
+    if (!isPrivilegedHost(classroom, req.user)) return res.status(403).json({ message: 'Not authorized' });
 
-    const { message } = req.body;
+    const message = typeof req.body.message === 'string' ? req.body.message.trim().slice(0, 2000) : '';
     if (!message) return res.status(400).json({ message: 'Message required' });
 
-    // In a real app this triggers emails/push notifications. 
-    // We just save it in announcements for now.
-    classroom.announcements.push({
-      message,
-      created_at: new Date()
-    });
-    
+    const announcement = { message, created_at: new Date() };
+    classroom.announcements.push(announcement);
+    await classroom.save();
+
+    if (req.io) req.io.to(`classroom_${classroom._id}`).emit('new_announcement', announcement);
+
+    const participants = await ClassroomParticipant.find({
+      classroom_id: classroom._id,
+      status: { $in: ['registered', 'attending'] }
+    }).select('user_id');
+
+    if (participants.length > 0) {
+      const Notification = require('../models/Notification');
+      await Notification.insertMany(
+        participants.map((p) => ({
+          userId: p.user_id,
+          type: 'classroom_announcement',
+          message: `${classroom.title}: ${message}`,
+          relatedLiveSession: classroom._id
+        }))
+      );
+    }
+
+    res.json(classroom);
+  } catch (err) {
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// POST /api/classrooms/:id/ai-summary - Generate or save classroom summary grounded in real session data
+router.post('/:id/ai-summary', authMiddleware, actionRateLimiter, async (req, res) => {
+  try {
+    if (!isValidId(req.params.id)) return res.status(400).json({ message: 'Invalid classroom ID' });
+    const classroom = await VirtualClassroom.findById(req.params.id);
+    if (!classroom) return res.status(404).json({ message: 'Not found' });
+    if (!isPrivilegedHost(classroom, req.user)) return res.status(403).json({ message: 'Not authorized' });
+
+    if (typeof req.body.ai_summary === 'string' && req.body.ai_summary.trim()) {
+      classroom.ai_summary = req.body.ai_summary.trim().slice(0, 5000);
+      classroom.ai_action_items = Array.isArray(req.body.ai_action_items)
+        ? req.body.ai_action_items.slice(0, 20).map(String)
+        : [];
+      await classroom.save();
+      return res.json(classroom);
+    }
+
+    const recentMessages = await ClassroomMessage.find({ classroom_id: classroom._id })
+      .sort({ createdAt: -1 })
+      .limit(40)
+      .lean();
+    const qaList = classroom.qa_questions || [];
+    const announcements = classroom.announcements || [];
+    const contextLines = [
+      `Title: ${classroom.title}`,
+      classroom.subject ? `Subject: ${classroom.subject}` : '',
+      classroom.description ? `Description: ${classroom.description}` : '',
+      classroom.transcript_text ? `Transcript:\n${classroom.transcript_text}` : '',
+      announcements.length ? `Announcements:\n${announcements.map(a => `- ${a.message}`).join('\n')}` : '',
+      qaList.length ? `Q&A:\n${qaList.map(q => `- ${q.question} (${q.is_answered ? 'answered' : 'open'})`).join('\n')}` : '',
+      recentMessages.length ? `Chat Highlights:\n${recentMessages.slice(0, 15).map(m => `- ${m.sender_name}: ${m.content}`).join('\n')}` : ''
+    ].filter(Boolean).join('\n\n');
+
+    let summary = '';
+    let actionItems = [];
+
+    if (process.env.GEMINI_API_KEY) {
+      try {
+        const { GoogleGenerativeAI } = require('@google/generative-ai');
+        const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+        const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
+        const prompt = `Summarize this StudentHub virtual classroom session in 3-5 concise sentences and list 2-4 concrete next-step action items as JSON { "summary": string, "actionItems": string[] } using ONLY the facts below:\n\n${contextLines}`;
+        const result = await model.generateContent(prompt);
+        const rawText = result?.response?.text?.() || '';
+        const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+          const parsed = JSON.parse(jsonMatch[0]);
+          if (typeof parsed.summary === 'string') summary = parsed.summary.trim();
+          if (Array.isArray(parsed.actionItems)) actionItems = parsed.actionItems.map(String).slice(0, 6);
+        }
+      } catch {
+        // Fall through to deterministic grounded summary below
+      }
+    }
+
+    if (!summary) {
+      const statsParts = [];
+      if (classroom.subject) statsParts.push(`Subject: ${classroom.subject}.`);
+      if (classroom.description) statsParts.push(classroom.description);
+      if (recentMessages.length) statsParts.push(`${recentMessages.length} classroom chat messages were recorded.`);
+      if (qaList.length) statsParts.push(`${qaList.length} Q&A question(s) were submitted.`);
+      summary = `Session "${classroom.title}" recap: ${statsParts.join(' ') || 'Session completed.'}`;
+      actionItems = [
+        ...(classroom.materials?.length ? [`Review ${classroom.materials.length} shared session material(s).`] : []),
+        ...(qaList.filter(q => !q.is_answered).slice(0, 3).map(q => `Follow up on open Q&A: "${q.question}"`)),
+        ...(classroom.recording_url ? ['Watch the session recording in Class Resources.'] : [])
+      ];
+    }
+
+    classroom.ai_summary = summary;
+    classroom.ai_action_items = actionItems;
     await classroom.save();
     res.json(classroom);
   } catch (err) {
@@ -1425,24 +1537,58 @@ router.post('/:id/bulk-message', authMiddleware, async (req, res) => {
   }
 });
 
-// POST /api/classrooms/:id/ai-summary - Save AI summary and transcript
-router.post('/:id/ai-summary', authMiddleware, async (req, res) => {
+// POST /api/classrooms/:id/ai-assistant - Live classroom AI assistant grounded in session context
+router.post('/:id/ai-assistant', authMiddleware, actionRateLimiter, async (req, res) => {
   try {
+    if (!isValidId(req.params.id)) return res.status(400).json({ message: 'Invalid classroom ID' });
     const classroom = await VirtualClassroom.findById(req.params.id);
     if (!classroom) return res.status(404).json({ message: 'Not found' });
-    if (classroom.host_id.toString() !== req.user.id) return res.status(403).json({ message: 'Not authorized' });
+    const allowed = await canUserAccessClassroom(classroom, req.user);
+    if (!allowed) return res.status(403).json({ message: 'Unauthorized' });
 
-    // Assuming we receive the summary directly for this demo
-    classroom.ai_summary = req.body.ai_summary;
-    classroom.ai_action_items = req.body.ai_action_items;
-    
-    // Also simulate a transcript if it doesn't exist
-    if (!classroom.transcript_text) {
-      classroom.transcript_text = "00:00 - Welcome everyone to today's session.\n00:05 - Let's get started with the main topic.\n00:20 - Are there any questions?\n00:45 - Great, thanks for attending!";
+    const question = typeof req.body.question === 'string' ? req.body.question.trim() : '';
+    if (!question || question.length > 1000) {
+      return res.status(400).json({ message: 'Valid question (1-1000 chars) is required' });
     }
-    
-    await classroom.save();
-    res.json(classroom);
+
+    const recentMessages = await ClassroomMessage.find({ classroom_id: classroom._id })
+      .sort({ createdAt: -1 })
+      .limit(20)
+      .lean();
+    const qaList = classroom.qa_questions || [];
+    const materials = classroom.materials || [];
+
+    if (process.env.GEMINI_API_KEY) {
+      try {
+        const { GoogleGenerativeAI } = require('@google/generative-ai');
+        const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+        const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash' });
+        const context = [
+          `Classroom: ${classroom.title} (${classroom.subject || 'General'})`,
+          classroom.description ? `Description: ${classroom.description}` : '',
+          materials.length ? `Resources: ${materials.map(m => m.title).join(', ')}` : '',
+          qaList.length ? `Q&A: ${qaList.map(q => q.question).join(' | ')}` : '',
+          recentMessages.length ? `Recent Chat: ${recentMessages.slice(0, 10).map(m => `${m.sender_name}: ${m.content}`).join(' | ')}` : ''
+        ].filter(Boolean).join('\n');
+        const result = await model.generateContent(`You are a concise, helpful study assistant inside a live StudentHub classroom.\nContext:\n${context}\n\nStudent Question: ${question}`);
+        const answer = result?.response?.text?.()?.trim();
+        if (answer) return res.json({ answer, source: 'gemini' });
+      } catch {
+        // Fall back to grounded context response below
+      }
+    }
+
+    const contextSummary = [
+      `In "${classroom.title}"${classroom.subject ? ` (${classroom.subject})` : ''}:`,
+      classroom.description ? `Overview — ${classroom.description}` : null,
+      materials.length ? `Shared resources: ${materials.map(m => m.title).join(', ')}.` : 'No resources uploaded yet.',
+      qaList.length ? `${qaList.length} Q&A question(s) posted (${qaList.filter(q => q.is_answered).length} answered).` : null
+    ].filter(Boolean).join(' ');
+
+    res.json({
+      answer: `${contextSummary} Note: Configure GEMINI_API_KEY on the backend to enable live generative Q&A answers for "${question}".`,
+      source: 'context'
+    });
   } catch (err) {
     res.status(500).json({ message: 'Server error' });
   }

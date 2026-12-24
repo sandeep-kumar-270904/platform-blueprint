@@ -1,24 +1,28 @@
 import { useEffect, useState } from "react";
-import { useParams, Link } from "react-router-dom";
+import { useParams, Link, useNavigate } from "react-router-dom";
 import { Header } from "@/components/layout/Header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Video, Info, Calendar, Clock, Users, ArrowLeft, Loader2 } from "lucide-react";
+import { Video, Calendar, Clock, Users, ArrowLeft, Loader2, CheckCircle2 } from "lucide-react";
 import { formatToTimezone } from "@/utils/calendarUtils";
+import { useAuth } from "@/hooks/useAuth";
+import { toast } from "@/hooks/use-toast";
 
 export function ClassPreview() {
   const { id } = useParams<{ id: string }>();
-  
+  const navigate = useNavigate();
+  const { user } = useAuth();
+
   const [classroom, setClassroom] = useState<any>(null);
-  const [alternatives, setAlternatives] = useState<any[]>([]);
+  const [joining, setJoining] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
   useEffect(() => {
-    fetch(`${API_URL}/api/classrooms/public/${id}`)
+    fetch(`${API_URL}/api/classrooms/public/${id}`, { credentials: 'include' })
       .then(res => {
         if (!res.ok) throw new Error("Classroom not found");
         return res.json();
@@ -32,6 +36,48 @@ export function ClassPreview() {
         setLoading(false);
       });
   }, [id, API_URL]);
+
+  const handleJoinAndEnter = async () => {
+    if (!user) {
+      navigate(`/auth?redirect=/class-preview/${id}`);
+      return;
+    }
+    if (!classroom) return;
+
+    const hostId = typeof classroom.host_id === 'string' ? classroom.host_id : classroom.host_id?._id;
+    if (hostId === user.id) {
+      navigate(`/classroom/${classroom._id}`);
+      return;
+    }
+
+    setJoining(true);
+    try {
+      const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null;
+      const res = await fetch(`${API_URL}/api/classrooms/${classroom._id}/join`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+        },
+        credentials: 'include',
+        body: JSON.stringify({})
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok || data.message === 'Already joined') {
+        if (data.status === 'waitlisted') {
+          toast({ title: "Added to Waitlist", description: "This session is currently full. You will be notified if a spot opens." });
+        } else {
+          navigate(`/classroom/${classroom._id}`);
+        }
+      } else {
+        throw new Error(data.message || 'Unable to join classroom');
+      }
+    } catch (err: any) {
+      toast({ title: "Join failed", description: err.message, variant: "destructive" });
+    } finally {
+      setJoining(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -83,8 +129,11 @@ export function ClassPreview() {
               )}
             </div>
             <CardTitle className="text-3xl">{classroom.title}</CardTitle>
-            <div className="flex items-center text-muted-foreground mt-2">
-              <span className="font-medium">Hosted by {classroom.host_id?.name || 'Unknown'}</span>
+            <div className="flex items-center text-muted-foreground mt-2 gap-1.5">
+              <span className="font-medium">
+                Hosted by {classroom.host_id?.full_name || `${classroom.host_id?.first_name || ''} ${classroom.host_id?.last_name || ''}`.trim() || classroom.host_id?.name || 'Instructor'}
+              </span>
+              {classroom.host_id?.is_verified_host && <CheckCircle2 className="h-4 w-4 text-blue-500" aria-label="Verified Host" />}
             </div>
           </CardHeader>
           
@@ -131,13 +180,14 @@ export function ClassPreview() {
             )}
           </CardContent>
           
-          <CardFooter className="flex flex-col gap-3 pt-6 border-t bg-slate-50 rounded-b-xl">
-            <h3 className="font-medium text-center">Want to join this class?</h3>
-            <Link to={`/classroom/${classroom._id}`} className="w-full">
-              <Button size="lg" className="w-full">Sign In to Join</Button>
-            </Link>
+          <CardFooter className="flex flex-col gap-3 pt-6 border-t bg-muted/30 rounded-b-xl">
+            <h3 className="font-medium text-center">Ready to participate?</h3>
+            <Button size="lg" className="w-full" onClick={handleJoinAndEnter} disabled={joining}>
+              {joining ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
+              {user ? "Join Free Session & Enter" : "Sign In to Join Free"}
+            </Button>
             <p className="text-xs text-muted-foreground text-center">
-              You must be logged in to reserve a spot or join the waitlist.
+              All Virtual Classrooms are free for StudentHub members.
             </p>
           </CardFooter>
         </Card>

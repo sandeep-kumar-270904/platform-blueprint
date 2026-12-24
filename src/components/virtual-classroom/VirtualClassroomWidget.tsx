@@ -13,23 +13,29 @@ export function VirtualClassroomWidget() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    if (!user) {
+      setLoading(false);
+      return;
+    }
     const fetchWidgetData = async () => {
       try {
-        const token = localStorage.getItem('token');
+        const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null;
         const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
         const res = await fetch(`${API_URL}/api/classrooms/dashboard-sync`, {
-          headers: { Authorization: `Bearer ${token}` }
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          credentials: 'include'
         });
+        if (!res.ok) return;
         const result = await res.json();
         setData(result);
-      } catch (err) {
-        console.error("Failed to load widget data", err);
+      } catch {
+        // Silently ignore when backend is offline on dashboard
       } finally {
         setLoading(false);
       }
     };
-    
-    if (user) fetchWidgetData();
+
+    fetchWidgetData();
   }, [user]);
 
   if (loading || !data) return null;

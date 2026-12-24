@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { io, Socket } from 'socket.io-client';
+import api from '@/lib/api';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 

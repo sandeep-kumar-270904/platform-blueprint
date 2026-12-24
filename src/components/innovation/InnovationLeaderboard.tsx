@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { Trophy, Flame, Zap, TrendingUp, Medal, Crown, Star, Loader2 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -81,7 +81,7 @@ export const InnovationLeaderboard = () => {
     return () => clearInterval(interval);
   }, [fetchLeaderboard]);
 
-  const syncStatus = 'synced';
+  const syncStatus = 'live' as const;
 
   const maxUpvotes = topIdeas.length > 0 ? topIdeas[0].upvotes : 1;
 

@@ -20,21 +20,42 @@ export const AITab = ({ classroomId, isHost }: { classroomId: string, isHost: bo
 
   const handleSend = async () => {
     if (!input.trim()) return;
-    
-    const newMsg: Message = { id: Date.now().toString(), role: 'user', content: input };
+
+    const questionText = input.trim();
+    const newMsg: Message = { id: Date.now().toString(), role: 'user', content: questionText };
     setMessages(prev => [...prev, newMsg]);
     setInput("");
     setLoading(true);
 
-    // Simulate AI response for the live assistant
-    setTimeout(() => {
+    try {
+      const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+      const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null;
+      const res = await fetch(`${API_URL}/api/classrooms/${classroomId}/ai-assistant`, {
+        method: 'POST',
+        headers: {
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
+          'Content-Type': 'application/json'
+        },
+        credentials: 'include',
+        body: JSON.stringify({ question: questionText })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || 'Assistant request failed');
       setMessages(prev => [...prev, {
         id: (Date.now() + 1).toString(),
         role: 'assistant',
-        content: `Based on the live transcript, here is a response to: "${newMsg.content}". (This is a simulated AI response; connect to edge function for real generation).`
+        content: data.answer
       }]);
+    } catch (err: any) {
+      toast.error(err.message || 'AI Assistant unavailable');
+      setMessages(prev => [...prev, {
+        id: (Date.now() + 1).toString(),
+        role: 'assistant',
+        content: 'Unable to reach the classroom assistant right now. Please try again.'
+      }]);
+    } finally {
       setLoading(false);
-    }, 1500);
+    }
   };
 
   return (
