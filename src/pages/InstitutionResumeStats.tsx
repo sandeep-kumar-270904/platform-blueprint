@@ -14,19 +14,23 @@ export const InstitutionResumeStats = () => {
     const fetchStats = async () => {
       try {
         const token = localStorage.getItem('token');
-        const userRes = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/auth/me`, {
-          headers: { 'Authorization': `Bearer ${token}` }
+        const headers: HeadersInit = token ? { Authorization: `Bearer ${token}` } : {};
+        const sessionRes = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/auth/session`, {
+          headers,
+          credentials: 'include'
         });
-        const userData = await userRes.json();
-        
-        if (!userData.institutionId) {
+        const sessionData = sessionRes.ok ? await sessionRes.json() : null;
+        const userData = sessionData?.authenticated ? sessionData.user : null;
+
+        if (!userData?.institutionId) {
           setError('You are not associated with an institution.');
           setLoading(false);
           return;
         }
 
         const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/institutions/${userData.institutionId}/resumes/stats`, {
-          headers: { 'Authorization': `Bearer ${token}` }
+          headers,
+          credentials: 'include'
         });
         
         if (res.ok) {

@@ -20,7 +20,8 @@ passport.deserializeUser(async (id, done) => {
 // Helper for handling OAuth profiles
 const handleOAuth = async (provider, profile, done) => {
   try {
-    const email = profile.emails && profile.emails[0] ? profile.emails[0].value : null;
+    const rawEmail = profile.emails && profile.emails[0] ? profile.emails[0].value : null;
+    const email = typeof rawEmail === 'string' && rawEmail.trim() ? rawEmail.trim().toLowerCase() : null;
 
     let user = await User.findOne({ [`${provider}Id`]: profile.id });
     if (user) {

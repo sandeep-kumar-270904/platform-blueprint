@@ -107,6 +107,8 @@ router.post('/register', verifyCaptcha, async (req, res) => {
 
         const { accessToken, refreshToken } = generateTokens(user);
         user.refreshToken = refreshToken;
+        user.failedLoginAttempts = 0;
+        user.lockUntil = null;
         await user.save();
 
         setCookies(res, accessToken, refreshToken);
@@ -199,8 +201,14 @@ router.post('/login', async (req, res) => {
       return res.status(429).json({ message: `Too many attempts — try again in ${minutesLeft} minutes`, locked: true });
     }
 
-    if (user.authProvider !== 'local' && !user.password) {
-      return res.status(401).json({ message: 'Please login using your social account' });
+    if (!user.password) {
+      if (user.authProvider && user.authProvider !== 'local') {
+        const providerName = user.authProvider.charAt(0).toUpperCase() + user.authProvider.slice(1);
+        return res.status(401).json({
+          message: `This account uses ${providerName} sign-in and has no password set yet. Use ${providerName} or "Forgot password?" to set one.`
+        });
+      }
+      return res.status(401).json({ message: "That email or password isn't right" });
     }
 
     const isMatch = await bcrypt.compare(password, user.password);
@@ -272,15 +280,39 @@ router.post('/login', async (req, res) => {
 
 router.get('/session', authMiddleware.optionalAuth, async (req, res) => {
   try {
-    if (!req.user?.id) {
-      return res.json({ authenticated: false, user: null });
-    }
-    const user = await User.findById(req.user.id).select('-password -refreshToken');
-    if (!user || user.banned || user.deletedAt) {
+    if (req.user?.id) {
+      const user = await User.findById(req.user.id).select('-password -refreshToken');
+      if (user && !user.banned && !user.deletedAt) {
+        return res.json({ authenticated: true, user });
+      }
       clearAuthCookies(res);
       return res.json({ authenticated: false, user: null });
     }
-    res.json({ authenticated: true, user });
+
+    const refreshToken = req.cookies?.refreshToken;
+    if (refreshToken) {
+      try {
+        const decoded = jwt.verify(refreshToken, getJwtRefreshSecret());
+        const user = await User.findById(decoded.id);
+        if (user && user.refreshToken === refreshToken && !user.banned && !user.deletedAt) {
+          const tokens = generateTokens(user);
+          user.refreshToken = tokens.refreshToken;
+          await user.save();
+          setCookies(res, tokens.accessToken, tokens.refreshToken);
+          const safeUser = user.toObject();
+          delete safeUser.password;
+          delete safeUser.refreshToken;
+          return res.json({ authenticated: true, user: safeUser, token: tokens.accessToken });
+        }
+      } catch {
+        // Invalid or expired refresh token falls back cleanly without 401 console errors
+      }
+    }
+
+    if (req.cookies?.accessToken || req.cookies?.refreshToken) {
+      clearAuthCookies(res);
+    }
+    return res.json({ authenticated: false, user: null });
   } catch {
     res.json({ authenticated: false, user: null });
   }
@@ -392,6 +424,8 @@ router.post('/reset-password', async (req, res) => {
     user.resetPasswordToken = null;
     user.resetPasswordExpires = null;
     user.refreshToken = null;
+    user.failedLoginAttempts = 0;
+    user.lockUntil = null;
     await user.save();
 
     emailService.sendPasswordChangedEmail(user.email).catch(console.error);
