@@ -28,7 +28,6 @@ import {
   Building2,
   Home,
   Play,
-  Pause,
   Volume2,
   VolumeX,
   X,
@@ -37,7 +36,8 @@ import {
 
 const DEMO_DRIVE_FILE_ID = "1rh9bJc_0B0PZlbPQ5n2F_Z53QiSLvm02";
 const DEMO_VIDEO_EMBED_URL = `https://drive.google.com/file/d/${DEMO_DRIVE_FILE_ID}/preview?autoplay=1&mute=1`;
-const DEMO_DIRECT_VIDEO_URL = import.meta.env.VITE_DEMO_VIDEO_URL || "";
+const DEMO_DIRECT_VIDEO_URL =
+  import.meta.env.VITE_DEMO_VIDEO_URL || "/api/video/hero-demo";
 
 const HERO_JOURNEY_PHRASES = [
   "your student journey",
@@ -407,8 +407,8 @@ const Index = () => {
   const shouldReduceMotion = useReducedMotion();
   const [showBackToTop, setShowBackToTop] = useState(false);
   const [isDemoVisible, setIsDemoVisible] = useState(true);
-  const [isPaused, setIsPaused] = useState(false);
   const [isMuted, setIsMuted] = useState(true);
+  const [videoFallback, setVideoFallback] = useState(false);
   const [phraseIndex, setPhraseIndex] = useState(0);
   const showcaseRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -429,18 +429,6 @@ const Index = () => {
 
   const primaryHref = user ? "/dashboard" : "/auth?mode=signup";
   const primaryLabel = user ? "Open Command Center" : "Get Started";
-
-  const togglePlayPause = () => {
-    const video = videoRef.current;
-    if (!video) return;
-    if (video.paused) {
-      void video.play();
-      setIsPaused(false);
-    } else {
-      video.pause();
-      setIsPaused(true);
-    }
-  };
 
   const toggleMute = () => {
     const nextMuted = !isMuted;
@@ -728,7 +716,7 @@ const Index = () => {
               >
                 <div
                   ref={showcaseRef}
-                  className="relative w-full h-[42vh] sm:h-[48vh] lg:h-[490px] min-h-[300px] max-h-[520px] rounded-[22px] overflow-hidden bg-gradient-to-br from-[#0A1B3D] via-[#07142E] to-[#050E22] border border-[#BBD9F8]/60 dark:border-[#1E3D75]/80 shadow-[0_24px_64px_-16px_rgba(13,38,84,0.35)] dark:shadow-[0_24px_70px_-18px_rgba(0,0,0,0.78)]"
+                  className="relative mx-auto w-full max-w-[1040px] aspect-video max-h-[600px] rounded-[22px] overflow-hidden bg-gradient-to-br from-[#0A1B3D] via-[#07142E] to-[#050E22] border border-[#BBD9F8]/60 dark:border-[#1E3D75]/80 shadow-[0_24px_64px_-16px_rgba(13,38,84,0.35)] dark:shadow-[0_24px_70px_-18px_rgba(0,0,0,0.78)]"
                 >
                   {!shouldReduceMotion && (
                     <motion.div
@@ -739,7 +727,7 @@ const Index = () => {
                       className="pointer-events-none absolute inset-y-0 left-0 z-30 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-white/25 to-transparent"
                     />
                   )}
-                  {DEMO_DIRECT_VIDEO_URL ? (
+                  {!videoFallback ? (
                     <>
                       <video
                         ref={videoRef}
@@ -748,35 +736,24 @@ const Index = () => {
                         muted={isMuted}
                         loop
                         playsInline
+                        preload="auto"
+                        onError={() => setVideoFallback(true)}
                         className="w-full h-full object-cover"
                       />
-                      <div className="absolute bottom-4 left-4 z-20 flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={togglePlayPause}
-                          aria-label={isPaused ? "Play demo video" : "Pause demo video"}
-                          className="h-9 px-3.5 rounded-full bg-black/55 hover:bg-black/75 text-white backdrop-blur-md text-xs font-medium inline-flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                        >
-                          {isPaused ? (
-                            <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-                          ) : (
-                            <Pause className="h-3.5 w-3.5" aria-hidden="true" />
-                          )}
-                          <span>{isPaused ? "Play" : "Pause"}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={toggleMute}
-                          aria-label={isMuted ? "Unmute demo video" : "Mute demo video"}
-                          className="h-9 w-9 rounded-full bg-black/55 hover:bg-black/75 text-white backdrop-blur-md inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                        >
-                          {isMuted ? (
-                            <VolumeX className="h-4 w-4" aria-hidden="true" />
-                          ) : (
-                            <Volume2 className="h-4 w-4" aria-hidden="true" />
-                          )}
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={toggleMute}
+                        aria-label={isMuted ? "Unmute demo video" : "Mute demo video"}
+                        title={isMuted ? "Unmute video" : "Mute video"}
+                        className="absolute bottom-4 right-4 z-20 h-9 px-3 rounded-full bg-black/55 hover:bg-black/80 text-white backdrop-blur-md border border-white/15 inline-flex items-center gap-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                      >
+                        {isMuted ? (
+                          <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
+                        ) : (
+                          <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                        <span>{isMuted ? "Unmute" : "Mute"}</span>
+                      </button>
                     </>
                   ) : (
                     <iframe

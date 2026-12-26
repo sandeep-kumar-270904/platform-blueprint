@@ -1,10 +1,69 @@
 const express = require('express');
+const { Readable } = require('stream');
 const router = express.Router();
 const authMiddleware = require('../middleware/auth');
 const MentorBooking = require('../models/MentorBooking');
 const MentorProfile = require('../models/MentorProfile');
 const { AMASession } = require('../models/AMA');
 const videoService = require('../services/videoService');
+
+const HERO_DEMO_DRIVE_ID = '1rh9bJc_0B0PZlbPQ5n2F_Z53QiSLvm02';
+const HERO_DEMO_SOURCE_URL = `https://drive.usercontent.google.com/download?id=${HERO_DEMO_DRIVE_ID}&export=download&confirm=t`;
+
+// GET /api/video/hero-demo - Stream public hero demo MP4 at full source resolution with Range support
+router.get('/hero-demo', async (req, res) => {
+  const controller = new AbortController();
+  req.on('close', () => controller.abort());
+
+  try {
+    const upstreamHeaders = {
+      'User-Agent': 'Mozilla/5.0'
+    };
+    if (req.headers.range) {
+      upstreamHeaders.Range = req.headers.range;
+    }
+
+    const upstream = await fetch(HERO_DEMO_SOURCE_URL, {
+      method: 'GET',
+      headers: upstreamHeaders,
+      redirect: 'follow',
+      signal: controller.signal
+    });
+
+    const contentType = upstream.headers.get('content-type') || '';
+    if (!upstream.ok || (!contentType.startsWith('video/') && !contentType.includes('octet-stream'))) {
+      return res.status(502).json({ message: 'Upstream video stream unavailable' });
+    }
+
+    res.status(upstream.status);
+    res.setHeader('Content-Type', contentType.startsWith('video/') ? contentType : 'video/mp4');
+    res.setHeader('Accept-Ranges', upstream.headers.get('accept-ranges') || 'bytes');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+
+    const contentLength = upstream.headers.get('content-length');
+    const contentRange = upstream.headers.get('content-range');
+    if (contentLength) res.setHeader('Content-Length', contentLength);
+    if (contentRange) res.setHeader('Content-Range', contentRange);
+
+    if (!upstream.body) {
+      return res.end();
+    }
+
+    const nodeStream = Readable.fromWeb(upstream.body);
+    nodeStream.on('error', () => {
+      if (!res.headersSent) res.status(502).end();
+      else res.destroy();
+    });
+    nodeStream.pipe(res);
+  } catch (err) {
+    if (err?.name === 'AbortError') return;
+    console.error('Hero demo video proxy error:', err?.message || err);
+    if (!res.headersSent) {
+      res.status(502).json({ message: 'Failed to stream demo video' });
+    }
+  }
+});
 
 // GET /api/video/join/booking/:id
 router.get('/join/booking/:id', authMiddleware, async (req, res) => {
