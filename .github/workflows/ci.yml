@@ -2,36 +2,38 @@ name: CI/CD Pipeline
 
 on:
   push:
-    branches: [ "main", "master", "fix/*" ]
+    branches: [ "main", "master", "fix/*", "ui-ux/*" ]
   pull_request:
     branches: [ "main", "master" ]
 
 jobs:
   test:
     runs-on: ubuntu-latest
-    
+
     steps:
-    - name: Checkout Code
-      uses: actions/checkout@v3
+      - name: Checkout Code
+        uses: actions/checkout@v4
 
-    - name: Setup Node.js
-      uses: actions/setup-node@v3
-      with:
-        node-version: '20'
-        cache: 'npm'
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
 
-    - name: Install Frontend Dependencies
-      run: npm ci
+      - name: Install Frontend Dependencies
+        run: npm ci
 
-    - name: Install Backend Dependencies
-      run: cd backend && npm ci
+      - name: Install Backend Dependencies
+        run: cd backend && npm ci
 
-    - name: Run Frontend Tests (Vitest)
-      run: npm run test
-      continue-on-error: true
+      - name: Run Frontend ESLint Gate
+        run: npm run lint
 
-    - name: Run Backend Unit & Integration Tests (Jest)
-      run: cd backend && npm test
+      - name: Run Frontend Unit & Integration Tests (Vitest)
+        run: npm run test
 
-    - name: Build Frontend
-      run: npm run build
+      - name: Run Backend Unit, Integration & Security Tests (Jest)
+        run: cd backend && npm test -- --runInBand
+
+      - name: Build Frontend
+        run: npm run build
