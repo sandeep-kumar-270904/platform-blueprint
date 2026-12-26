@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription } from "@/components/ui/dialog";
-import { Home, MapPin, Plus, Camera, Calendar, Search, Filter, X, Send, Mail, Inbox, CheckCircle2, Heart, CheckCircle, Map, LayoutGrid, Flag, Users, User, Sparkles, Star, Bell } from "lucide-react";
+import { Home, MapPin, Plus, Camera, Calendar, Search, Filter, X, Send, Mail, Inbox, CheckCircle2, Heart, CheckCircle, Map, LayoutGrid, Flag, Users, User, Sparkles, Star, Bell, ArrowUpRight } from "lucide-react";
 import { useRoomRentals, RoomRental } from "@/hooks/useRoomRentals";
 import { useRoommates } from "@/hooks/useRoommates";
 import { useAuth } from "@/hooks/useAuth";
@@ -479,83 +479,113 @@ const RoomRentals = () => {
               
               return (
               <ScrollReveal key={room._id} delay={0.1 * (index + 1)}>
-                <Card className={`hover-scale cursor-pointer h-full flex flex-col relative ${room.status === 'Rented' || isExpired ? 'opacity-60 grayscale-[0.5]' : ''}`} onClick={() => setSelectedRoom(room)}>
+                <article
+                  className={`group rounded-[22px] bg-white dark:bg-[#0D1A34] border border-slate-200/80 dark:border-white/10 shadow-[0_6px_26px_-10px_rgba(15,23,42,0.08)] hover:shadow-[0_14px_34px_-12px_rgba(15,23,42,0.14)] hover:-translate-y-0.5 transition-all duration-300 cursor-pointer h-full flex flex-col relative overflow-hidden ${room.status === 'Rented' || isExpired ? 'opacity-65 grayscale-[0.45]' : ''}`}
+                  onClick={() => setSelectedRoom(room)}
+                >
                   {ownerProfile && ownerProfile.compatibilityScore && (
-                    <div className="absolute top-0 left-0 bg-primary text-primary-foreground px-3 py-1 rounded-br-lg font-semibold text-sm shadow-sm flex items-center gap-1 z-30">
+                    <div className="absolute top-4 left-4 bg-violet-600/95 text-white px-2.5 py-1 rounded-full font-medium text-[11px] shadow-xs flex items-center gap-1 z-30 backdrop-blur-sm">
                       <Sparkles className="w-3 h-3" />
                       {Math.round(ownerProfile.compatibilityScore)}% Match
                     </div>
                   )}
                   {room.status === 'Rented' ? (
-                    <div className="absolute inset-0 z-20 flex items-center justify-center bg-background/40 backdrop-blur-[1px] rounded-xl pointer-events-none">
-                      <Badge variant="secondary" className="px-3 py-1 text-sm border-2">Rented</Badge>
+                    <div className="absolute inset-0 z-20 flex items-center justify-center bg-background/40 backdrop-blur-[1px] rounded-[22px] pointer-events-none">
+                      <Badge variant="secondary" className="px-3.5 py-1 text-sm border-2 rounded-full">Rented</Badge>
                     </div>
                   ) : isExpired ? (
-                    <div className="absolute inset-0 z-20 flex items-center justify-center bg-background/40 backdrop-blur-[1px] rounded-xl pointer-events-none">
-                      <Badge variant="destructive" className="px-3 py-1 text-sm border-2">Expired</Badge>
+                    <div className="absolute inset-0 z-20 flex items-center justify-center bg-background/40 backdrop-blur-[1px] rounded-[22px] pointer-events-none">
+                      <Badge variant="destructive" className="px-3.5 py-1 text-sm border-2 rounded-full">Expired</Badge>
                     </div>
                   ) : null}
-                  <div className="absolute top-3 right-3 z-10 flex gap-2">
-                    {room.verificationStatus === 'Verified' && (
-                      <Badge className="bg-green-500 hover:bg-green-600 border-none shadow-sm"><CheckCircle className="w-3 h-3 mr-1"/>Verified</Badge>
-                    )}
-                    <Button 
-                      variant="secondary" 
-                      size="icon" 
-                      className="h-8 w-8 rounded-full bg-background/80 backdrop-blur shadow-sm hover:bg-background"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (!user) {
-                          alert("Please log in to save listings.");
-                          return;
-                        }
-                        const isSaved = getSavedListings.data?.some(s => s._id === room._id);
-                        if (isSaved) {
-                          unsaveListing.mutate(room._id);
-                        } else {
-                          saveListing.mutate(room._id);
-                        }
-                      }}
-                    >
-                      <Heart className={`w-4 h-4 ${getSavedListings.data?.some(s => s._id === room._id) ? 'fill-red-500 text-red-500' : 'text-muted-foreground'}`} />
-                    </Button>
-                  </div>
-                  {room.photos && room.photos.length > 0 ? (
-                    <div className="h-48 w-full overflow-hidden rounded-t-xl bg-muted">
-                      <img src={room.photos[0]} alt={room.title} className="w-full h-full object-cover" />
-                    </div>
-                  ) : (
-                    <div className="h-48 w-full bg-muted flex items-center justify-center rounded-t-xl text-muted-foreground">
-                      <Camera className="w-8 h-8 opacity-50" />
-                    </div>
-                  )}
-                  <CardHeader className="flex-none pt-4 pb-2">
-                    <div className="flex justify-between items-start mb-2">
-                      <Badge variant="secondary" className="w-fit">{room.roomType}</Badge>
-                      {room.reviewStats && room.reviewStats.count > 0 && (
-                        <div className="flex items-center gap-1 text-sm font-medium">
-                          <Star className="w-4 h-4 fill-yellow-400 text-yellow-400" />
-                          {room.reviewStats.avgRating.toFixed(1)} <span className="text-muted-foreground text-xs">({room.reviewStats.count})</span>
+
+                  <div className="p-2.5 pb-0">
+                    <div className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl bg-slate-100 dark:bg-white/5">
+                      {room.photos && room.photos.length > 0 ? (
+                        <img src={room.photos[0]} alt={room.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-slate-400/50">
+                          <Camera className="w-8 h-8" />
                         </div>
                       )}
+
+                      <div className="absolute top-2.5 left-2.5 z-10 flex gap-1.5">
+                        {!ownerProfile?.compatibilityScore && (
+                          room.verificationStatus === 'Verified' ? (
+                            <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium bg-emerald-100/95 text-emerald-800 backdrop-blur-sm shadow-xs">
+                              <CheckCircle className="w-3 h-3" /> Verified
+                            </span>
+                          ) : (
+                            <span className="rounded-full px-2.5 py-0.5 text-[11px] font-medium bg-amber-100/95 text-amber-800 backdrop-blur-sm shadow-xs">
+                              {room.status || 'Available'}
+                            </span>
+                          )
+                        )}
+                      </div>
+
+                      <div className="absolute top-2.5 right-2.5 z-10">
+                        <Button
+                          variant="secondary"
+                          size="icon"
+                          className="h-8 w-8 rounded-full bg-white/85 backdrop-blur-sm shadow-xs hover:bg-white text-slate-700"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (!user) {
+                              alert("Please log in to save listings.");
+                              return;
+                            }
+                            const isSaved = getSavedListings.data?.some(s => s._id === room._id);
+                            if (isSaved) {
+                              unsaveListing.mutate(room._id);
+                            } else {
+                              saveListing.mutate(room._id);
+                            }
+                          }}
+                        >
+                          <Heart className={`w-4 h-4 ${getSavedListings.data?.some(s => s._id === room._id) ? 'fill-rose-500 text-rose-500' : 'text-slate-600'}`} />
+                        </Button>
+                      </div>
                     </div>
-                    <h3 className="text-xl font-bold line-clamp-1">{room.title}</h3>
-                  </CardHeader>
-                  <CardContent className="space-y-3 flex-grow">
-                    <div className="text-2xl font-bold text-primary">
-                      ${room.rent}<span className="text-sm font-normal text-muted-foreground">/mo</span>
-                      {room.utilitiesIncluded && <span className="text-xs font-normal text-muted-foreground ml-2">(utils incl.)</span>}
+                  </div>
+
+                  <div className="p-4 sm:p-5 flex flex-col flex-1 gap-3">
+                    <div>
+                      <div className="flex justify-between items-center gap-2 mb-1">
+                        <h3 className="text-[16px] font-semibold text-slate-900 dark:text-white line-clamp-1">{room.title}</h3>
+                        {room.reviewStats && room.reviewStats.count > 0 && (
+                          <div className="flex items-center gap-1 text-xs font-medium text-slate-600 dark:text-slate-300 shrink-0">
+                            <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                            {room.reviewStats.avgRating.toFixed(1)}
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                        <MapPin className="h-3.5 w-3.5 shrink-0" />
+                        <span className="line-clamp-1">{room.location}</span>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2 text-sm">
-                      <MapPin className="h-4 w-4 text-muted-foreground" />
-                      <span>{room.location}</span>
+
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-600 dark:text-slate-300">
+                      <Badge variant="secondary" className="rounded-full text-[10.5px] font-medium px-2.5 py-0.5">{room.roomType}</Badge>
+                      <span className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400">
+                        <Calendar className="h-3 w-3" />
+                        {new Date(room.moveInDate).toLocaleDateString()}
+                      </span>
                     </div>
-                    <div className="flex items-center gap-2 text-sm">
-                      <Calendar className="h-4 w-4 text-muted-foreground" />
-                      <span>Available: {new Date(room.moveInDate).toLocaleDateString()}</span>
+
+                    <div className="mt-auto pt-2.5 border-t border-slate-100 dark:border-white/5 flex items-center justify-between gap-2">
+                      <div>
+                        <span className="text-[20px] font-semibold tracking-tight text-slate-900 dark:text-white tabular-nums">${room.rent}</span>
+                        <span className="text-xs text-slate-500 dark:text-slate-400">/mo</span>
+                        {room.utilitiesIncluded && <span className="text-[10.5px] text-slate-400 ml-1.5">(utils incl.)</span>}
+                      </div>
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 text-white dark:bg-white dark:text-slate-900 px-3.5 py-1.5 text-xs font-medium group-hover:bg-[#7C5CFC] dark:group-hover:bg-[#7C5CFC] dark:group-hover:text-white transition-colors shrink-0">
+                        <span>Explore</span>
+                        <ArrowUpRight className="h-3.5 w-3.5" />
+                      </span>
                     </div>
-                  </CardContent>
-                </Card>
+                  </div>
+                </article>
               </ScrollReveal>
               );
             })}

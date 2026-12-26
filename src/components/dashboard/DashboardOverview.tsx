@@ -969,15 +969,23 @@ export const DashboardOverview = ({
                         {bar.value}
                       </span>
                       <div
-                        className="w-full max-w-[22px] rounded-t-lg transition-all duration-300"
+                        className={cn(
+                          "w-full max-w-[24px] rounded-xl transition-all duration-300",
+                          isActive &&
+                            "bg-gradient-to-t from-[#3B82F6] to-[#6366F1] shadow-[0_6px_14px_-4px_rgba(99,102,241,0.55)]"
+                        )}
                         style={{
                           height: `${heightPct}%`,
-                          backgroundColor:
-                            bar.value > 0
-                              ? bar.accent
-                              : "rgba(148, 163, 184, 0.25)",
+                          ...(isActive
+                            ? {}
+                            : {
+                                background:
+                                  bar.value > 0
+                                    ? `linear-gradient(180deg, ${bar.accent} 0%, ${bar.accent}B8 100%)`
+                                    : "rgba(148, 163, 184, 0.22)",
+                              }),
                           opacity:
-                            hoveredBarIndex !== null && !isActive ? 0.5 : 1,
+                            hoveredBarIndex !== null && !isActive ? 0.55 : 1,
                         }}
                       />
                     </button>
@@ -1052,11 +1060,34 @@ export const DashboardOverview = ({
                 </span>
               </div>
 
-              <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 pt-1">
-                <span>Profile</span>
-                <span className="font-medium text-emerald-600 dark:text-emerald-400">
-                  {profileCompletion >= 80 ? "Complete" : "In progress"}
-                </span>
+              <div className="space-y-2 pt-1">
+                {/* Estateo-inspired segmented pill progress ticks */}
+                <div
+                  className="grid grid-cols-10 gap-1"
+                  aria-hidden="true"
+                  title={`${profileCompletion}% complete`}
+                >
+                  {Array.from({ length: 10 }, (_, tickIdx) => {
+                    const filled = (tickIdx + 1) * 10 <= profileCompletion;
+                    return (
+                      <span
+                        key={tickIdx}
+                        className={cn(
+                          "h-3 rounded-[3px] transition-colors",
+                          filled
+                            ? "bg-emerald-500 dark:bg-emerald-400"
+                            : "bg-slate-100 dark:bg-white/10"
+                        )}
+                      />
+                    );
+                  })}
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                  <span>Profile</span>
+                  <span className="font-medium text-emerald-600 dark:text-emerald-400">
+                    {profileCompletion >= 80 ? "Complete" : "In progress"}
+                  </span>
+                </div>
               </div>
             </div>
           </motion.div>
