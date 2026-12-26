@@ -34,8 +34,6 @@ import {
   Compass,
 } from "lucide-react";
 
-const DEMO_DRIVE_FILE_ID = "1rh9bJc_0B0PZlbPQ5n2F_Z53QiSLvm02";
-const DEMO_VIDEO_EMBED_URL = `https://drive.google.com/file/d/${DEMO_DRIVE_FILE_ID}/preview?autoplay=1&mute=1`;
 const DEMO_DIRECT_VIDEO_URL =
   import.meta.env.VITE_DEMO_VIDEO_URL || "/api/video/hero-demo";
 
@@ -408,7 +406,8 @@ const Index = () => {
   const [showBackToTop, setShowBackToTop] = useState(false);
   const [isDemoVisible, setIsDemoVisible] = useState(true);
   const [isMuted, setIsMuted] = useState(true);
-  const [videoFallback, setVideoFallback] = useState(false);
+  const [videoError, setVideoError] = useState(false);
+  const [videoRetryKey, setVideoRetryKey] = useState(0);
   const [phraseIndex, setPhraseIndex] = useState(0);
   const showcaseRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -727,17 +726,32 @@ const Index = () => {
                       className="pointer-events-none absolute inset-y-0 left-0 z-30 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-white/25 to-transparent"
                     />
                   )}
-                  {!videoFallback ? (
+                  {!videoError ? (
                     <>
                       <video
+                        key={videoRetryKey}
                         ref={videoRef}
-                        src={DEMO_DIRECT_VIDEO_URL}
+                        src={
+                          videoRetryKey > 0
+                            ? `${DEMO_DIRECT_VIDEO_URL}?retry=${videoRetryKey}`
+                            : DEMO_DIRECT_VIDEO_URL
+                        }
                         autoPlay
                         muted={isMuted}
                         loop
                         playsInline
                         preload="auto"
-                        onError={() => setVideoFallback(true)}
+                        onLoadedData={() => setVideoError(false)}
+                        onError={() => {
+                          if (videoRetryKey < 2) {
+                            window.setTimeout(
+                              () => setVideoRetryKey((k) => k + 1),
+                              600
+                            );
+                          } else {
+                            setVideoError(true);
+                          }
+                        }}
                         className="w-full h-full object-cover"
                       />
                       <button
@@ -756,13 +770,21 @@ const Index = () => {
                       </button>
                     </>
                   ) : (
-                    <iframe
-                      src={DEMO_VIDEO_EMBED_URL}
-                      title="StudentHub Platform Demo Video"
-                      allow="autoplay; fullscreen; picture-in-picture"
-                      allowFullScreen
-                      className="w-full h-full border-0"
-                    />
+                    <div className="w-full h-full flex flex-col items-center justify-center gap-3 px-6 text-center text-white/90">
+                      <p className="text-sm sm:text-base font-medium">
+                        Demo video stream is temporarily busy.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setVideoError(false);
+                          setVideoRetryKey((k) => k + 1);
+                        }}
+                        className="h-9 px-4 rounded-full bg-white/15 hover:bg-white/25 text-white border border-white/20 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                      >
+                        Retry Stream
+                      </button>
+                    </div>
                   )}
 
                   <button
