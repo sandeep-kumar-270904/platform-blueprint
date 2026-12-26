@@ -661,7 +661,7 @@ export const DashboardOverview = ({
       </motion.div>
 
       {/* ============================================================
-          BAND 3: 4 CLEAN KPI STAT CARDS (TalentOS Metric Strip Style)
+          BAND 3: 4 CLEAN KPI STAT CARDS (CRM Pastel Icon Badge Strip)
          ============================================================ */}
       <motion.div
         variants={itemVariants}
@@ -673,35 +673,35 @@ export const DashboardOverview = ({
             to={kpi.href}
             className={cn(
               cardSurface,
-              "group p-4 sm:p-5 flex flex-col justify-between gap-3 transition-all hover:shadow-md hover:border-slate-300/90 dark:hover:border-white/20"
+              "group p-4 sm:p-5 flex items-center gap-3.5 transition-all hover:shadow-md hover:border-slate-300/90 dark:hover:border-white/20"
             )}
           >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[13.5px] font-medium text-slate-600 dark:text-slate-300">
-                {kpi.label}
-              </span>
-              <div
-                className={cn(
-                  "h-7 w-7 rounded-lg flex items-center justify-center shrink-0",
-                  kpi.iconBg
-                )}
-              >
-                <kpi.icon className="h-3.5 w-3.5" aria-hidden="true" />
-              </div>
+            <div
+              className={cn(
+                "h-11 w-11 rounded-full flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105",
+                kpi.iconBg
+              )}
+            >
+              <kpi.icon className="h-4 w-4" aria-hidden="true" />
             </div>
 
-            {combinedLoading ? (
-              <Skeleton className="h-9 w-24" />
-            ) : (
-              <div>
-                <p className="text-[30px] leading-none font-semibold tracking-tight text-slate-900 dark:text-white tabular-nums">
-                  {kpi.value}
-                </p>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-2 truncate">
-                  {kpi.helper}
-                </p>
-              </div>
-            )}
+            <div className="min-w-0 flex-1">
+              <span className="block text-[12.5px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                {kpi.label}
+              </span>
+              {combinedLoading ? (
+                <Skeleton className="h-7 w-20 mt-1.5" />
+              ) : (
+                <>
+                  <p className="text-[26px] leading-tight font-semibold tracking-tight text-slate-900 dark:text-white tabular-nums mt-0.5">
+                    {kpi.value}
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                    {kpi.helper}
+                  </p>
+                </>
+              )}
+            </div>
           </Link>
         ))}
       </motion.div>
@@ -746,8 +746,8 @@ export const DashboardOverview = ({
             {cmdLoading ? (
               <SkeletonList count={3} />
             ) : (
-              <div className="divide-y divide-slate-100 dark:divide-white/5">
-                <div className="hidden md:grid grid-cols-12 gap-3 pb-2.5 text-[11.5px] font-medium text-slate-400 dark:text-slate-500">
+              <div className="divide-y divide-slate-100/80 dark:divide-white/5">
+                <div className="hidden md:grid grid-cols-12 gap-3 rounded-xl bg-slate-50/90 dark:bg-white/[0.04] px-3 py-2 mb-1 text-[11.5px] font-semibold text-slate-500 dark:text-slate-400">
                   <div className="col-span-5">Workspace Item</div>
                   <div className="col-span-2">Status</div>
                   <div className="col-span-2">Activity</div>
@@ -866,11 +866,28 @@ export const DashboardOverview = ({
                       className="text-slate-200 dark:text-white/10"
                     />
                   ))}
-                  <path d={areaPath} fill="url(#indigoAreaFill)" />
+                  <path d={areaPath} fill="url(#indigoAreaFill)" opacity="0.45" />
+                  {curvePoints.map((pt, idx) => {
+                    const active = hoveredPointIdx === idx;
+                    const barHeight = Math.max(6, chartBottom - pt.y);
+                    return (
+                      <rect
+                        key={`bar-${pt.label}`}
+                        x={pt.x - 7}
+                        y={pt.y}
+                        width={14}
+                        height={barHeight}
+                        rx={5}
+                        fill={active ? "#F59E0B" : "#FBBF24"}
+                        fillOpacity={active ? 0.92 : 0.72}
+                        className="transition-all duration-200 pointer-events-none"
+                      />
+                    );
+                  })}
                   <path
                     d={linePath}
                     fill="none"
-                    stroke="#6366F1"
+                    stroke="#0EA5E9"
                     strokeWidth="2.5"
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -890,7 +907,7 @@ export const DashboardOverview = ({
                             y1={pt.y}
                             x2={pt.x}
                             y2={chartBottom}
-                            stroke="#7C5CFC"
+                            stroke="#0EA5E9"
                             strokeWidth="1.5"
                             strokeDasharray="3 3"
                           />
@@ -899,8 +916,8 @@ export const DashboardOverview = ({
                           cx={pt.x}
                           cy={pt.y}
                           r={active ? 5 : 3.5}
-                          fill={active ? "#7C5CFC" : "#FFFFFF"}
-                          stroke="#6366F1"
+                          fill={active ? "#0EA5E9" : "#FFFFFF"}
+                          stroke="#0EA5E9"
                           strokeWidth="2"
                         />
                         <text
@@ -1228,7 +1245,7 @@ export const DashboardOverview = ({
             )}
           </motion.div>
 
-          {/* Recommended Next Steps (Clean TalentOS "Recent Candidates" Row Aesthetic) */}
+          {/* Recommended Next Steps (CRM Soft Bordered To-Do Card Rows) */}
           <motion.div variants={itemVariants} className={cn(cardSurface, "p-5")}>
             <div className="flex items-center justify-between gap-2 mb-3">
               <h3 className="text-[15px] font-semibold text-slate-900 dark:text-white flex items-center gap-2">
@@ -1249,16 +1266,16 @@ export const DashboardOverview = ({
                 </p>
               </div>
             ) : (
-              <div className="divide-y divide-slate-100 dark:divide-white/5">
+              <div className="space-y-2">
                 {nextActions.map((act) =>
                   act.section && setActiveSection ? (
                     <button
                       key={act.id}
                       type="button"
                       onClick={() => setActiveSection(act.section)}
-                      className="w-full text-left flex items-center gap-3 py-2.5 first:pt-1 last:pb-1 hover:bg-slate-50/80 dark:hover:bg-white/[0.04] rounded-lg px-1.5 -mx-1.5 transition-colors"
+                      className="w-full text-left flex items-center gap-3 rounded-xl border border-slate-100/90 dark:border-white/10 bg-slate-50/65 dark:bg-white/[0.03] px-3 py-2.5 hover:bg-slate-100/80 dark:hover:bg-white/[0.06] transition-colors"
                     >
-                      <div className="h-8 w-8 rounded-full bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300 flex items-center justify-center shrink-0">
+                      <div className="h-8 w-8 rounded-lg bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300 flex items-center justify-center shrink-0">
                         <Lightbulb className="h-3.5 w-3.5" aria-hidden="true" />
                       </div>
                       <div className="min-w-0 flex-1">
@@ -1275,9 +1292,9 @@ export const DashboardOverview = ({
                     <Link
                       key={act.id}
                       to={act.href || "/dashboard"}
-                      className="flex items-center gap-3 py-2.5 first:pt-1 last:pb-1 hover:bg-slate-50/80 dark:hover:bg-white/[0.04] rounded-lg px-1.5 -mx-1.5 transition-colors"
+                      className="flex items-center gap-3 rounded-xl border border-slate-100/90 dark:border-white/10 bg-slate-50/65 dark:bg-white/[0.03] px-3 py-2.5 hover:bg-slate-100/80 dark:hover:bg-white/[0.06] transition-colors"
                     >
-                      <div className="h-8 w-8 rounded-full bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300 flex items-center justify-center shrink-0">
+                      <div className="h-8 w-8 rounded-lg bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300 flex items-center justify-center shrink-0">
                         <Clock className="h-3.5 w-3.5" aria-hidden="true" />
                       </div>
                       <div className="min-w-0 flex-1">
@@ -1296,7 +1313,7 @@ export const DashboardOverview = ({
             )}
           </motion.div>
 
-          {/* Notifications Card */}
+          {/* Notifications Card (CRM Soft Bordered Activity Feed Rows) */}
           <motion.div variants={itemVariants} className={cn(cardSurface, "p-5")}>
             <div className="flex items-center justify-between gap-2 mb-3">
               <h3 className="text-[15px] font-semibold text-slate-900 dark:text-white flex items-center gap-2">
@@ -1322,21 +1339,22 @@ export const DashboardOverview = ({
                 description="No recent notifications right now."
               />
             ) : (
-              <ul className="divide-y divide-slate-100 dark:divide-white/5">
+              <ul className="space-y-2">
                 {cmdData.notifications.map((notif) => (
                   <li
                     key={notif._id}
-                    className="py-2.5 first:pt-0 last:pb-0 flex items-start gap-2.5"
+                    className="rounded-xl border border-slate-100/90 dark:border-white/10 bg-slate-50/65 dark:bg-white/[0.03] px-3 py-2.5 flex items-start gap-2.5"
                   >
-                    <span
-                      aria-hidden="true"
+                    <div
                       className={cn(
-                        "mt-1.5 h-2 w-2 rounded-full shrink-0",
+                        "h-7 w-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5",
                         notif.isRead
-                          ? "bg-slate-300 dark:bg-slate-600"
-                          : "bg-[#7C5CFC]"
+                          ? "bg-slate-100 text-slate-400 dark:bg-white/[0.06] dark:text-slate-500"
+                          : "bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300"
                       )}
-                    />
+                    >
+                      <Bell className="h-3.5 w-3.5" aria-hidden="true" />
+                    </div>
                     <div className="min-w-0 flex-1">
                       <p
                         className={cn(
