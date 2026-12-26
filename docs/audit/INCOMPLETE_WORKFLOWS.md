@@ -1,0 +1,20 @@
+# StudentHub — Incomplete Workflows Report (Phase 2)
+
+Lists user journeys where partial pages/routes exist yet cannot be completed end-to-end due to missing controls, broken dependencies, dead buttons, or disabled integrations.
+
+| Workflow | Feature ID | Steps That Work | Where Workflow Stops / Breaks | Root Cause | Priority |
+|---|---|---|---|---|---|
+| **Booking a Mentor or Mock Interview** | `F-044`, `F-063` | Opening `/mentors` or `/placement/mock-interviews` renders tabs & layout | Mentor list never loads; `GET /api/mentors` immediately crashes HTTP `500` | `isMentorBookingReady` called at `backend/routes/mentors.js:93,164,184` without definition (`PH2-BE-01`) | **P0** |
+| **Upgrading Subscription Tier** | `F-066` | Authenticated API POST works | No billing UI route in `App.tsx`; backend skips Stripe Checkout and mutates `subscriptionTier` directly | `BillingSettings.tsx` unrouted + mock upgrade (`SH-002`) | **P0** |
+| **Placement Referrer Corporate Verification** | `F-048` | Submitting referrer opt-in in `/settings/account` saves profile | Anyone can pass OTP `"123456"` with zero real corporate email check | Hardcoded `mockOtp = "123456"` (`SH-003`) | **P0** |
+| **Classroom Recording -> AI Recap** | `F-033`, `F-034`, `F-065` | Scheduling/hosting classroom or AMA | Incoming `/api/webhooks/{daily,assemblyai}` crash (`req.body` undefined) + unauthenticated | Mounted before `express.json()` (`PH1-BE-03`); `aiService` injects fake transcripts | **P0** |
+| **Creator Submission Moderation Modal** | `F-087` | Browsing `/creators` initial grid | Opening moderation/review modal throws `ReferenceError` (`setReviewItem` undefined) | Missing state declarations & `16` TS errors in `CreatorsZone.tsx` (`PH1-FE-04`) | **P1** |
+| **Placement Doubt Q&A Interaction** | `F-046` | Navigating `/placement/doubt-solving` & clicking question card | Answers, upvotes & Accept button mutate fake in-memory array only; lost on refresh | `QuestionDetail.tsx` & `QnAFeed.tsx` ignore live `/api/qa` endpoints (`SH-006`) | **P1** |
+| **Jobs Discovery -> Recruiter Verification** | `F-049`, `F-050` | Visiting `/jobs` (shows EmptyState) or `/recruiter/verify` (renders form) | Cannot browse jobs or submit recruiter verification (`404`) | Missing `/api/jobs` and `/api/recruiter/verify` routers (`PH0-003`, `PH2-DIS-01`) | **P1** |
+| **Alumni Network Exploration & Actions** | `F-069`, `F-071`, `F-072` | Browsing directory & hub overview | Clicking Career Paths, Opportunities, Create Alumni Event/Post/Apply triggers `"coming soon"` toasts | Unimplemented action handlers in 5 Alumni pages (`SH-010`) | P2 |
+| **Resume Career Simulator & Study Session Tracker** | `F-021`, `F-057` | Filling inputs / clicking action triggers | Network request 404s | Wrong URL paths (`/simulator/simulate` vs `/career-simulator`; `/study-sessions` vs `/learning-sessions`) | P1/P2 |
+| **Workshops, Developer API Tokens & Public Recommendations / Testimonials** | `F-060`, `F-061` | Visiting `/resume/workshops`, `/resume/developer`, `/success-stories`, `/public/*` | API requests fail with `404` | Backend routers exist unmounted (`workshops`, `developerApi`, `successStories`, `recommendations`) or absent (`testimonials`) | P2 |
+| **OA Live Coding Evaluation** | `F-042` | Viewing OA prompt & UI | Running/grading submitted code returns disabled message | `codeExecutionService` disabled pending sandboxed runner | P2 |
+| **Admin Repair Provider Edit** | `F-095` | Viewing/approving/deleting repair providers in `/admin/repair` | Clicking Edit shows `"Edit functionality coming soon"` toast | Handler unimplemented in `AdminRepairPanel.tsx:198` | P2 |
+| **Campaign Tracker & Peer Benchmarking** | `F-059` | Opening routes from direct URL | Renders explicit "Not Yet Available" disabled state | Backend APIs absent (`SH-011`) | P3 |
+| **Daily Hacks Community Sharing** | `F-089` | Opening `/daily-hacks` | Empty lists + non-responsive `"Share Your Hack"` button | No modal handler & no backend (`PH2-FE-01`) | P3 |
