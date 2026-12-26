@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Lightbulb, CheckCircle2, ChevronRight, Loader2 } from 'lucide-react';
+import { API_ORIGIN } from '@/lib/api';
 
 const GENERAL_BEST_PRACTICES = [
   { id: 'bp-1', text: 'Use strong action verbs (e.g., "Spearheaded", "Architected")' },
@@ -27,7 +28,7 @@ export default function CompanyResumeTips() {
 
   const fetchChecklistProgress = async () => {
     try {
-      const res = await fetch('/api/resumes/checklist', {
+      const res = await fetch(`${API_ORIGIN}/api/resumes/checklist`, {
         headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
       });
       if (res.ok) {
@@ -45,7 +46,7 @@ export default function CompanyResumeTips() {
 
   const fetchCompanies = async () => {
     try {
-      const res = await fetch('/api/interview-prep/companies', {
+      const res = await fetch(`${API_ORIGIN}/api/interview-prep/companies`, {
         headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
       });
       if (res.ok) {
@@ -64,7 +65,7 @@ export default function CompanyResumeTips() {
     setLoading(true);
     setTips([]); // clear previous
     try {
-      const res = await fetch(`/api/interview-prep/companies/${companyId}/resume-tips`, {
+      const res = await fetch(`${API_ORIGIN}/api/interview-prep/companies/${companyId}/resume-tips`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
       });
@@ -87,7 +88,7 @@ export default function CompanyResumeTips() {
     }));
 
     try {
-      await fetch('/api/resumes/checklist/toggle', {
+      await fetch(`${API_ORIGIN}/api/resumes/checklist/toggle`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

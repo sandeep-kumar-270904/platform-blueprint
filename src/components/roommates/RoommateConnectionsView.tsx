@@ -49,11 +49,11 @@ export const RoommateConnectionsView: React.FC<RoommateConnectionsViewProps> = (
   onProfileSelect,
   onMessage
 }) => {
+  const { toast } = useToast();
+  const [reportingUser, setReportingUser] = React.useState<{id: string, name: string} | null>(null);
+
   if (!myProfile || !myProfile.user) return null;
   const myUserId = myProfile.user._id;
-  const { toast } = useToast();
-  
-  const [reportingUser, setReportingUser] = React.useState<{id: string, name: string} | null>(null);
 
   const handleBlock = async (targetUserId: string, targetUserName: string) => {
     try {

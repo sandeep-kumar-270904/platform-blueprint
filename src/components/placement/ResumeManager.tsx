@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { FileText, Upload, Star, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { API_ORIGIN } from '@/lib/api';
 
 export default function ResumeManager({ resumes, onResumesChange, loading }) {
   const [uploading, setUploading] = useState(false);
@@ -17,7 +18,7 @@ export default function ResumeManager({ resumes, onResumesChange, loading }) {
     setUploading(true);
     const toastId = toast.loading('Uploading and parsing resume...');
     try {
-      const res = await fetch('/api/resumes/import/file', {
+      const res = await fetch(`${API_ORIGIN}/api/resumes/import/file`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${localStorage.getItem('token')}` },
         body: formData
@@ -38,7 +39,7 @@ export default function ResumeManager({ resumes, onResumesChange, loading }) {
 
   const handleSetPrimary = async (id) => {
     try {
-      const res = await fetch(`/api/resumes/${id}/default`, {
+      const res = await fetch(`${API_ORIGIN}/api/resumes/${id}/default`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
       });
@@ -54,7 +55,7 @@ export default function ResumeManager({ resumes, onResumesChange, loading }) {
   const handleDelete = async (id) => {
     if (!confirm('Are you sure you want to delete this resume?')) return;
     try {
-      const res = await fetch(`/api/resumes/${id}`, {
+      const res = await fetch(`${API_ORIGIN}/api/resumes/${id}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
       });

@@ -3,6 +3,7 @@ import { Card, CardHeader, CardTitle, CardContent, CardDescription, CardFooter }
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Loader2, Briefcase, TrendingUp, AlertCircle } from "lucide-react";
+import { API_ORIGIN } from "@/lib/api";
 
 export const CareerSimulator: React.FC<{ resumeId: string }> = ({ resumeId }) => {
   const [targetRole, setTargetRole] = useState('');
@@ -14,7 +15,7 @@ export const CareerSimulator: React.FC<{ resumeId: string }> = ({ resumeId }) =>
     setLoading(true);
     try {
       const token = localStorage.getItem('token');
-      const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/simulator/simulate`, {
+      const res = await fetch(`${API_ORIGIN}/api/career-simulator/simulate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
         body: JSON.stringify({ resumeId, targetRole })

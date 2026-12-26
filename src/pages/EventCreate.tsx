@@ -11,6 +11,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { EventCard } from "@/components/events/EventCard";
+import { resolveMediaUrl } from "@/lib/api";
 
 const steps = [
   { id: 1, title: "Details" },
@@ -346,7 +347,7 @@ export default function EventCreate() {
                             </div>
                           ) : null}
                           {form.bannerImage && (
-                             <img src={form.bannerImage.startsWith('http') ? form.bannerImage : `http://localhost:5000${form.bannerImage}`} alt="Cover" className="absolute inset-0 w-full h-full object-cover opacity-50" />
+                             <img src={resolveMediaUrl(form.bannerImage)} alt="Cover" className="absolute inset-0 w-full h-full object-cover opacity-50" />
                           )}
                           <div className="relative z-20 flex flex-col items-center pointer-events-none">
                             <ImageIcon className={`w-8 h-8 mb-4 ${form.bannerImage ? 'text-white drop-shadow-md' : 'text-muted-foreground'}`} />

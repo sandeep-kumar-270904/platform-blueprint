@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { Header } from '@/components/layout/Header';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -13,6 +14,7 @@ const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 export const AlumniKnowledgePage: React.FC = () => {
   const [posts, setPosts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [selectedPost, setSelectedPost] = useState<any | null>(null);
 
   useEffect(() => {
     fetchKnowledge();
@@ -54,8 +56,8 @@ export const AlumniKnowledgePage: React.FC = () => {
               Curated articles, guides, and insights written by verified alumni.
             </p>
           </div>
-          <Button variant="outline" onClick={() => toast.info('To write an article, use the Community tab.')}>
-            Write an Article
+          <Button variant="outline" asChild>
+            <Link to="/community">Write an Article</Link>
           </Button>
         </div>
 
@@ -115,7 +117,7 @@ export const AlumniKnowledgePage: React.FC = () => {
                         <span>{post.comment_count || 0}</span>
                       </button>
                     </div>
-                    <Button variant="ghost" size="sm" className="text-primary hover:bg-primary/5" onClick={() => toast.info('Full article view coming soon!')}>
+                    <Button variant="ghost" size="sm" className="text-primary hover:bg-primary/5" onClick={() => setSelectedPost(post)}>
                       Read full article
                     </Button>
                   </div>
@@ -125,6 +127,33 @@ export const AlumniKnowledgePage: React.FC = () => {
           </div>
         )}
       </main>
+
+      {selectedPost && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="alumni-article-dialog-title"
+        >
+          <div className="bg-background border rounded-xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-xl">
+            <div className="flex items-center justify-between p-6 border-b">
+              <div>
+                <h2 id="alumni-article-dialog-title" className="text-lg font-bold">
+                  {selectedPost.user_id?.full_name || 'Alumni Author'}
+                </h2>
+                <p className="text-xs text-muted-foreground">{formatDate(selectedPost.createdAt)}</p>
+              </div>
+              <Button variant="ghost" size="sm" onClick={() => setSelectedPost(null)}>
+                Close
+              </Button>
+            </div>
+            <div
+              className="p-6 overflow-y-auto prose prose-sm max-w-none dark:prose-invert"
+              dangerouslySetInnerHTML={{ __html: sanitizeHtml(selectedPost.content || '') }}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 };

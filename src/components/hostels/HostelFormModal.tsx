@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCreateHostel, useUpdateHostel, Hostel } from "@/hooks/useHostels";
 import { useToast } from "@/hooks/use-toast";
+import { resolveMediaUrl } from "@/lib/api";
 import { Loader2, Plus, Trash2, X, CheckCircle2 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 
@@ -464,7 +465,7 @@ export const HostelFormModal = ({ open, onOpenChange, hostelToEdit }: HostelForm
                       className={`relative aspect-video rounded-xl overflow-hidden cursor-pointer border-2 transition-all ${formData.coverPhotoIndex === index ? 'border-primary ring-2 ring-primary ring-offset-2' : 'border-transparent hover:opacity-80'}`}
                       onClick={() => setFormData(p => ({...p, coverPhotoIndex: index}))}
                     >
-                      <img src={`http://localhost:5000${photo}`} alt="preview" className="w-full h-full object-cover" />
+                      <img src={resolveMediaUrl(photo)} alt="preview" className="w-full h-full object-cover" />
                       <button type="button" onClick={(e) => { e.stopPropagation(); removeExistingFile(index); }} className="absolute top-2 right-2 bg-black/50 hover:bg-red-500 text-white rounded-full p-1.5 transition-colors">
                         <X className="w-3 h-3" />
                       </button>

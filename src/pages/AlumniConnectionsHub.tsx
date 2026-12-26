@@ -139,13 +139,17 @@ export const AlumniConnectionsHub: React.FC = () => {
                     <span>Ask Alumni</span>
                   </Link>
                 </Button>
-                <Button variant="outline" className="h-24 flex-col gap-2 bg-white hover:bg-gray-50 border-gray-200" onClick={() => toast.info('Career Paths coming soon')}>
-                  <Compass className="w-6 h-6 text-green-500" />
-                  <span>Career Paths</span>
+                <Button variant="outline" className="h-24 flex-col gap-2 bg-white hover:bg-gray-50 border-gray-200" asChild>
+                  <Link to="/roadmaps">
+                    <Compass className="w-6 h-6 text-green-500" />
+                    <span>Career Paths</span>
+                  </Link>
                 </Button>
-                <Button variant="outline" className="h-24 flex-col gap-2 bg-white hover:bg-gray-50 border-gray-200" onClick={() => toast.info('Opportunities coming soon')}>
-                  <Briefcase className="w-6 h-6 text-orange-500" />
-                  <span>Opportunities</span>
+                <Button variant="outline" className="h-24 flex-col gap-2 bg-white hover:bg-gray-50 border-gray-200" asChild>
+                  <Link to="/alumni/connections/opportunities">
+                    <Briefcase className="w-6 h-6 text-orange-500" />
+                    <span>Opportunities</span>
+                  </Link>
                 </Button>
               </div>
             </section>

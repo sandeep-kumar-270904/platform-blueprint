@@ -744,7 +744,7 @@ export const DashboardOverview = ({
             </div>
 
             {cmdLoading ? (
-              <SkeletonList count={3} />
+              <SkeletonList rows={3} />
             ) : (
               <div className="divide-y divide-slate-100/80 dark:divide-white/5">
                 <div className="hidden md:grid grid-cols-12 gap-3 rounded-xl bg-slate-50/90 dark:bg-white/[0.04] px-3 py-2 mb-1 text-[11.5px] font-semibold text-slate-500 dark:text-slate-400">
@@ -1254,7 +1254,7 @@ export const DashboardOverview = ({
               </h3>
             </div>
             {cmdLoading ? (
-              <SkeletonList count={2} />
+              <SkeletonList rows={2} />
             ) : nextActions.length === 0 ? (
               <div className="rounded-xl border border-emerald-200/80 dark:border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-500/10 p-3.5 space-y-1.5">
                 <div className="flex items-center gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
@@ -1331,7 +1331,7 @@ export const DashboardOverview = ({
               )}
             </div>
             {cmdLoading ? (
-              <SkeletonList count={2} />
+              <SkeletonList rows={2} />
             ) : cmdData.notifications.length === 0 ? (
               <EmptyState
                 icon={Bell}

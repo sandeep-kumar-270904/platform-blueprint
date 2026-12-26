@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Hostel } from './useHostels';
+import { API_ORIGIN } from '@/lib/api';
 
 export interface Inquiry {
   _id: string;
@@ -14,7 +15,7 @@ export interface Inquiry {
   createdAt: string;
 }
 
-const API_URL = 'http://localhost:5000/api/hostels';
+const API_URL = `${API_ORIGIN}/api/hostels`;
 
 export const useSendInquiry = () => {
   const queryClient = useQueryClient();

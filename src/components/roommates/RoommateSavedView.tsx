@@ -69,7 +69,7 @@ export const RoommateSavedView: React.FC<RoommateSavedViewProps> = ({
         <Button 
           variant="secondary" 
           className="flex-1 gap-2 min-h-[44px]"
-          onClick={(e) => { e.stopPropagation(); onMessage && onMessage(conn._id, conn.requester._id === targetUserId ? conn.requester : conn.recipient); }}
+          onClick={(e) => { e.stopPropagation(); onMessage?.(conn._id, conn.requester._id === targetUserId ? conn.requester : conn.recipient); }}
           aria-label={`Message ${targetName}`}
         >
           Message

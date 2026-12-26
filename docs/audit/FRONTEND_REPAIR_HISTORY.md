@@ -1,0 +1,16 @@
+# StudentHub — Frontend Repair History (Phase 5)
+
+## Batch A — Critical React Crashes, Hooks, Design System Props & ESLint Cleanup
+1. **`PH1-FE-01` (`RoommateConnectionsView.tsx`):** Moved `useToast()` and `React.useState` hooks above `if (!myProfile || !myProfile.user) return null;`.
+2. **`PH1-FE-02` (`useScholarshipCircles.ts`):** Extracted `useQuery` out of helper `getCircleDetails` into top-level exported `useScholarshipCircleDetails(circleId)`.
+3. **`PH1-FE-04` (`CreatorsZone.tsx`, `CreatorReviewModal.tsx`):** Added missing `reviewItem` / `isReviewModalOpen` state, rendered `<CreatorReviewModal />`, aligned `CreatorCard` handler props on review tab, and guarded `typeof item.userId === 'string'` author access.
+4. **`PH1-FE-05` (`DashboardOverview.tsx`):** Replaced invalid `<SkeletonList count={...} />` props (`count` -> `rows`) in 3 places.
+5. **`PH1-FE-03` & `PH0-002` (All `14` ESLint Errors Resolved):** Fixed `RoommateSavedView.tsx` (`onMessage?.(...)`), `command.tsx` (`type CommandDialogProps`), `main.tsx` (`const`), `tailwind.config.ts` (ESM `tailwindAnimate` import), and unnecessary `\/` regex escapes in `LinkPreview.tsx`, `RichText.tsx`, and `CreatorMediaAndBody.tsx`.
+
+## Batch B — Role Guards, API Environment Portability, Mock Replacement & Dead Action Repairs
+6. **`PH0-006` (`ProtectedRoute.tsx`, `App.tsx`):** Added `allowedRoles?: string[]` support on `ProtectedRoute` with `"Access Restricted"` fallback UI; applied `['admin', 'moderator', 'super']` on all `21` `/admin/*` routes and `['institution_admin', 'admin']` on `/institution-dashboard`.
+7. **`PH0-004` (`src/lib/api.ts` + `14` Callers):** Exported `API_ORIGIN` & `resolveMediaUrl()`; removed hardcoded `http://localhost:5000` and relative `/api/*` calls across `HostelFormModal.tsx`, `HostelReviews.tsx`, `HostelsMapView.tsx`, `MyHostelsList.tsx`, `RoomRentalFormModal.tsx`, `EventCreate.tsx`, `useHostels.ts`, `useHostelInquiries.ts`, `useHostelReviews.ts`, `OASimulationTab.tsx`, `ATSScoreChecker.tsx`, `CompanyResumeTips.tsx`, `ResumeManager.tsx`, and `AdminCareerOpportunities.tsx`.
+8. **`PH0-003` (`CareerSimulator.tsx`, `NotesHub.tsx`):** Fixed `/api/simulator/simulate` -> `/api/career-simulator/simulate` and `/api/study-sessions` -> `/api/learning-sessions`.
+9. **`SH-006` (`backend/routes/qa.js`, `QnAFeed.tsx`, `AskQuestionForm.tsx`, `QuestionDetail.tsx`, `DoubtSolving.tsx`):** Added `GET /api/qa/questions/:id` + `?mine`/`?bookmarked` filters, removed hardcoded `mockQuestions`/`mockAnswers` and `const isAsker = true;`, and connected real Q&A fetch, duplicate lookup, voting, answer acceptance, comments, and reporting.
+10. **`SH-010` (`AlumniConnectionsHub.tsx`, `AlumniEventsPage.tsx`, `AlumniKnowledgePage.tsx`, `AlumniOpportunitiesPage.tsx`, `AdminRepairPanel.tsx`):** Replaced `"coming soon"` toasts with real route links (`/roadmaps`, `/alumni/connections/opportunities`, `/events/:id`, `/community`, `/jobs?search=...`), accessible Full Article Reader Modal, and live Edit Repair Provider Modal (`PUT /api/admin/repair/providers/:id`).
+11. **`PH2-FE-01` (`DailyHacks.tsx`):** Connected Daily Hacks & Achievements tabs to `/api/community/posts?tag=daily-hack|achievement`, `"Share Your Hack"` dialog submission, likes, bookmarks, loading/empty/error states.

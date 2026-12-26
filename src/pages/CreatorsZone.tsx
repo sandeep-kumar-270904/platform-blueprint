@@ -69,6 +69,8 @@ const CreatorsZone: React.FC = () => {
   const [reportReason, setReportReason] = useState("");
 
   const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [reviewItem, setReviewItem] = useState<CreatorContentItem | null>(null);
+  const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
 
   // Form States
   const [formType, setFormType] = useState<string>("article");
@@ -560,15 +562,19 @@ const CreatorsZone: React.FC = () => {
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {reviewRequests.map((item: any) => (
+                {reviewRequests.map((item: CreatorContentItem) => (
                   <div key={item._id} className="relative group">
                     <CreatorCard
                       item={item}
-                      currentUserId={user?.id || ''}
-                      onLike={() => {}}
-                      onCommentClick={() => {}}
-                      onClick={() => { setReviewItem(item); setIsReviewModalOpen(true); }}
+                      user={user}
+                      isMyContentView={false}
+                      onCardClick={() => { setReviewItem(item); setIsReviewModalOpen(true); }}
                       onCreatorClick={handleCreatorClick}
+                      onLike={handleLike}
+                      onTagClick={(t, e) => {
+                        e.stopPropagation();
+                        updateParam("tag", t);
+                      }}
                     />
                     <div className="absolute inset-0 bg-background/80 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center rounded-xl z-10 gap-2">
                       <Button onClick={() => { setReviewItem(item); setIsReviewModalOpen(true); }} className="gap-2">
@@ -674,6 +680,15 @@ const CreatorsZone: React.FC = () => {
         onClose={() => setExportModalOpen(false)}
         items={myItems}
         user={user}
+      />
+
+      <CreatorReviewModal
+        isOpen={isReviewModalOpen}
+        onClose={() => {
+          setIsReviewModalOpen(false);
+          setReviewItem(null);
+        }}
+        item={reviewItem}
       />
     </div>
   );

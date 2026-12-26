@@ -43,7 +43,9 @@ export interface Hostel {
   createdAt: string;
 }
 
-const API_URL = 'http://localhost:5000/api/hostels';
+import { API_ORIGIN } from '@/lib/api';
+
+const API_URL = `${API_ORIGIN}/api/hostels`;
 
 export const useHostels = (filters?: any) => {
   return useQuery({

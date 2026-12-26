@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../lib/api';
 
@@ -46,6 +45,17 @@ export interface CircleDetailsResponse {
   aggregate: CircleAggregate;
 }
 
+export const useScholarshipCircleDetails = (circleId?: string) =>
+  useQuery({
+    queryKey: ['scholarship-circle', circleId],
+    queryFn: async () => {
+      if (!circleId) return null;
+      const res = await api.get<CircleDetailsResponse>(`/scholarships/circles/${circleId}`);
+      return res.data;
+    },
+    enabled: !!circleId,
+  });
+
 export const useScholarshipCircles = () => {
   const queryClient = useQueryClient();
 
@@ -55,16 +65,6 @@ export const useScholarshipCircles = () => {
       const res = await api.get<ScholarshipCircle[]>('/scholarships/circles');
       return res.data;
     }
-  });
-
-  const getCircleDetails = (circleId?: string) => useQuery({
-    queryKey: ['scholarship-circle', circleId],
-    queryFn: async () => {
-      if (!circleId) return null;
-      const res = await api.get<CircleDetailsResponse>(`/scholarships/circles/${circleId}`);
-      return res.data;
-    },
-    enabled: !!circleId
   });
 
   const createCircle = useMutation({
@@ -109,7 +109,6 @@ export const useScholarshipCircles = () => {
 
   return {
     getCircles,
-    getCircleDetails,
     createCircle,
     joinCircle,
     shareScholarship,

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
 import { useSocket } from '../../hooks/useSocket';
+import { API_ORIGIN } from '../../lib/api';
 
 export default function AdminCareerOpportunities() {
   const [data, setData] = useState<any>(null);
@@ -24,7 +25,7 @@ export default function AdminCareerOpportunities() {
   const fetchData = async () => {
     try {
       const token = localStorage.getItem('token');
-      const res = await fetch('/api/admin/career-opportunities/overview', {
+      const res = await fetch(`${API_ORIGIN}/api/admin/career-opportunities/overview`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (!res.ok) throw new Error('Failed to fetch');
@@ -41,7 +42,7 @@ export default function AdminCareerOpportunities() {
     setRunningCheck(true);
     try {
       const token = localStorage.getItem('token');
-      const res = await fetch('/api/admin/career-opportunities/consistency-check', {
+      const res = await fetch(`${API_ORIGIN}/api/admin/career-opportunities/consistency-check`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       if (!res.ok) throw new Error('Failed to check');

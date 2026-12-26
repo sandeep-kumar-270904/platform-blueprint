@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogTrigger } from '@/components/ui/dialog';
 
 export default function DoubtSolving() {
   const [isAskDialogOpen, setIsAskDialogOpen] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   return (
     <div className="min-h-screen bg-background">
@@ -28,7 +29,12 @@ export default function DoubtSolving() {
               </Button>
             </DialogTrigger>
             <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
-              <AskQuestionForm onSuccess={() => setIsAskDialogOpen(false)} />
+              <AskQuestionForm
+                onSuccess={() => {
+                  setIsAskDialogOpen(false);
+                  setRefreshKey((k) => k + 1);
+                }}
+              />
             </DialogContent>
           </Dialog>
         </div>
@@ -40,11 +46,11 @@ export default function DoubtSolving() {
           </TabsList>
           
           <TabsContent value="feed" className="space-y-6">
-            <QnAFeed mode="feed" />
+            <QnAFeed mode="feed" refreshKey={refreshKey} />
           </TabsContent>
 
           <TabsContent value="activity" className="space-y-6">
-            <QnAFeed mode="activity" />
+            <QnAFeed mode="activity" refreshKey={refreshKey} />
           </TabsContent>
         </Tabs>
       </main>

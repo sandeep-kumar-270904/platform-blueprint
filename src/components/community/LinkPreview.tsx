@@ -14,7 +14,7 @@ export const LinkPreview = ({ preview }: { preview?: LinkPreviewData }) => {
   if (!preview || (!preview.title && !preview.image)) return null;
 
   // Check for YouTube URL
-  const ytMatch = preview.url.match(/(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/);
+  const ytMatch = preview.url.match(/(?:youtube\.com\/(?:[^/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?/\s]{11})/);
   if (ytMatch && ytMatch[1]) {
     const videoId = ytMatch[1];
     return (

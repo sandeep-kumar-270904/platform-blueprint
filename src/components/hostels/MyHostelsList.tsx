@@ -3,6 +3,7 @@ import { Hostel, useOwnerHostels, useDeleteHostel, useToggleAvailability } from 
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { resolveMediaUrl } from "@/lib/api";
 import { 
   Building2, 
   MapPin, 
@@ -90,7 +91,7 @@ export const MyHostelsList = ({ onEdit }: MyHostelsListProps) => {
             <div className="relative h-48 bg-muted">
               {hostel.photos && hostel.photos.length > 0 ? (
                 <img
-                  src={`http://localhost:5000${hostel.photos[0]}`}
+                  src={resolveMediaUrl(hostel.photos[0])}
                   alt={hostel.name}
                   className="w-full h-full object-cover"
                 />

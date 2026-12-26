@@ -3,6 +3,7 @@ import { Hostel } from "@/hooks/useHostels";
 import { MapPin, Bed, Users } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { resolveMediaUrl } from "@/lib/api";
 
 interface HostelsMapViewProps {
   hostels: Hostel[];
@@ -69,7 +70,7 @@ export const HostelsMapView = ({ hostels, onSelectHostel }: HostelsMapViewProps)
                 <Card className="absolute top-full mt-3 w-48 overflow-hidden shadow-xl animate-in fade-in zoom-in-95 duration-200 pointer-events-none">
                   <div className="h-24 bg-muted relative">
                     {hostel.photos?.[0] ? (
-                      <img src={`http://localhost:5000${hostel.photos[0]}`} alt={hostel.name} className="w-full h-full object-cover" />
+                      <img src={resolveMediaUrl(hostel.photos[0])} alt={hostel.name} className="w-full h-full object-cover" />
                     ) : (
                       <div className="flex items-center justify-center h-full opacity-20"><Bed className="h-8 w-8" /></div>
                     )}

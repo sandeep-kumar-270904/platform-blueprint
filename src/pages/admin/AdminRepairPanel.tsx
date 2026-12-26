@@ -7,8 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { Search, Edit, EyeOff, ShieldCheck, Flag, CheckCircle, XCircle } from "lucide-react";
+import { API_ORIGIN } from "@/lib/api";
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+const API_URL = API_ORIGIN;
 
 const getToken = () => localStorage.getItem('token') || localStorage.getItem('accessToken');
 
@@ -112,6 +113,41 @@ const ProvidersTab = () => {
   const [providers, setProviders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [editingProvider, setEditingProvider] = useState<any | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editCategory, setEditCategory] = useState("");
+  const [editPhone, setEditPhone] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  const openEditDialog = (provider: any) => {
+    setEditingProvider(provider);
+    setEditName(provider.name || "");
+    setEditCategory(provider.category || "");
+    setEditPhone(provider.contact?.phone || provider.phone || "");
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingProvider || !editName.trim()) return;
+    setSavingEdit(true);
+    try {
+      await fetchApi(`/api/admin/repair/providers/${editingProvider._id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          name: editName.trim(),
+          category: editCategory.trim() || editingProvider.category,
+          phone: editPhone.trim(),
+        })
+      });
+      toast.success("Repair provider updated");
+      setEditingProvider(null);
+      loadProviders();
+    } catch (err) {
+      toast.error("Failed to update provider");
+    } finally {
+      setSavingEdit(false);
+    }
+  };
 
   const loadProviders = async () => {
     try {
@@ -195,7 +231,7 @@ const ProvidersTab = () => {
                     <Button variant="outline" size="sm" onClick={() => handleVerify(p._id, p.verification?.isVerified)}>
                       <ShieldCheck className="h-4 w-4 mr-1" /> Verify
                     </Button>
-                    <Button variant="outline" size="sm" onClick={() => toast.info("Edit modal coming soon")}>
+                    <Button variant="outline" size="sm" aria-label={`Edit ${p.name}`} onClick={() => openEditDialog(p)}>
                       <Edit className="h-4 w-4" />
                     </Button>
                     {p.isActive && (
@@ -208,6 +244,32 @@ const ProvidersTab = () => {
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {editingProvider && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="edit-provider-title">
+          <div className="bg-background border rounded-xl max-w-md w-full p-6 shadow-xl space-y-4">
+            <h3 id="edit-provider-title" className="text-lg font-bold">Edit Repair Provider</h3>
+            <form onSubmit={handleSaveEdit} className="space-y-4">
+              <div className="space-y-1.5">
+                <label htmlFor="edit-provider-name" className="text-sm font-medium">Provider Name</label>
+                <Input id="edit-provider-name" value={editName} onChange={(e) => setEditName(e.target.value)} required />
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="edit-provider-category" className="text-sm font-medium">Category</label>
+                <Input id="edit-provider-category" value={editCategory} onChange={(e) => setEditCategory(e.target.value)} />
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="edit-provider-phone" className="text-sm font-medium">Contact Phone</label>
+                <Input id="edit-provider-phone" value={editPhone} onChange={(e) => setEditPhone(e.target.value)} />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setEditingProvider(null)}>Cancel</Button>
+                <Button type="submit" disabled={savingEdit}>{savingEdit ? 'Saving...' : 'Save Changes'}</Button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </div>

@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Calendar as CalendarIcon, MapPin, Users, Video, Clock } from 'lucide-react';
 import { toast } from 'sonner';
+import { Link } from 'react-router-dom';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
@@ -122,8 +123,8 @@ export const AlumniEventsPage: React.FC = () => {
                           <MapPin className="w-3 h-3 mr-1" /> In-person
                         </div>
                       )}
-                      <Button size="sm" onClick={() => toast.info('Event registration coming soon!')}>
-                        Register
+                      <Button size="sm" asChild>
+                        <Link to={`/events/${event._id}`}>View & Register</Link>
                       </Button>
                     </div>
                   </div>

@@ -6,6 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Progress } from '@/components/ui/progress';
 import { AlertTriangle, CheckCircle, Info, RefreshCw, FileText } from 'lucide-react';
 import { toast } from 'sonner';
+import { API_ORIGIN } from '@/lib/api';
 
 export default function ATSScoreChecker({ resumes, onResumesChange }) {
   const [selectedResumeId, setSelectedResumeId] = useState('');
@@ -21,7 +22,7 @@ export default function ATSScoreChecker({ resumes, onResumesChange }) {
     const toastId = toast.loading('Running ATS analysis...');
     
     try {
-      const res = await fetch(`/api/resumes/${selectedResumeId}/score`, {
+      const res = await fetch(`${API_ORIGIN}/api/resumes/${selectedResumeId}/score`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

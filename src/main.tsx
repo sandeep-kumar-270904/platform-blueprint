@@ -6,11 +6,8 @@ import "./index.css";
 // Global fetch interceptor to automatically include credentials (cookies) for all requests
 const originalFetch = window.fetch;
 window.fetch = async (...args) => {
-  let [resource, config] = args;
-  if (!config) {
-    config = {};
-  }
-  config.credentials = 'include';
+  const [resource, initialConfig] = args;
+  const config: RequestInit = { ...(initialConfig || {}), credentials: 'include' };
   return originalFetch(resource, config);
 };
 

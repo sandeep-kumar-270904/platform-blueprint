@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { API_ORIGIN } from '@/lib/api';
 
-const API_URL = 'http://localhost:5000/api/hostels';
+const API_URL = `${API_ORIGIN}/api/hostels`;
 
 export interface HostelReview {
   _id: string;

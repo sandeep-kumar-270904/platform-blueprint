@@ -10,6 +10,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { useToast } from '@/hooks/use-toast';
 import { formatDistanceToNow } from 'date-fns';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { resolveMediaUrl } from '@/lib/api';
 
 interface HostelReviewsProps {
   hostelId: string;
@@ -182,7 +183,7 @@ export function HostelReviews({ hostelId }: HostelReviewsProps) {
                 ) : (
                   <div className="flex items-start gap-4">
                     <Avatar>
-                      <AvatarImage src={`http://localhost:5000${review.userId.avatar_url}`} />
+                      <AvatarImage src={resolveMediaUrl(review.userId.avatar_url)} />
                       <AvatarFallback>{review.userId.full_name?.charAt(0)}</AvatarFallback>
                     </Avatar>
                     

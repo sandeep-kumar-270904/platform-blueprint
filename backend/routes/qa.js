@@ -8,6 +8,7 @@ const QABookmark = require('../models/QABookmark');
 const User = require('../models/User');
 const ReferrerProfile = require('../models/ReferrerProfile');
 const authMiddleware = require('../middleware/auth');
+const mongoose = require('mongoose');
 const { qaPostLimiter, voteLimiter } = require('../middleware/rateLimiter');
 const placementGamificationService = require('../services/placementGamificationService');
 const { syncItem, removeItem } = require('../services/placementSearchService');
@@ -36,12 +37,12 @@ async function fetchAuthorProfiles(userIds) {
 }
 
 // GET /api/qa/questions (Feed)
-router.get('/questions', async (req, res) => {
+router.get('/questions', authMiddleware.optionalAuth, async (req, res) => {
   try {
-    const { category, search, company, unanswered } = req.query;
+    const { category, search, company, unanswered, sort, mine, bookmarked } = req.query;
     
     // Auto-hide heavily reported items unless moderator reviewed
-    let query = { 
+    const query = { 
       $or: [
         { reportCount: { $lt: 3 } },
         { isModeratorReviewed: true }
@@ -51,19 +52,27 @@ router.get('/questions', async (req, res) => {
     if (category && category !== 'All') query.category = category;
     if (company) query.company = company;
     if (unanswered === 'true') query.answer_count = 0;
+
+    if (mine === 'true' && req.user?.id) {
+      query.user_id = req.user.id;
+    }
+    if (bookmarked === 'true' && req.user?.id) {
+      const saved = await QABookmark.find({ user_id: req.user.id }).select('question_id').lean();
+      query._id = { $in: saved.map(s => s.question_id) };
+    }
     
     if (search) {
       try {
-        const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        query.$or = [
-          { title: { $regex: escapedSearch, $options: 'i' } },
-          { body: { $regex: escapedSearch, $options: 'i' } }
+        const escapedSearch = String(search).slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        query.$and = [
+          { $or: [{ title: { $regex: escapedSearch, $options: 'i' } }, { body: { $regex: escapedSearch, $options: 'i' } }] }
         ];
       } catch (e) {}
     }
 
+    const sortSpec = sort === 'upvoted' ? { is_pinned: -1, upvotes: -1, createdAt: -1 } : { is_pinned: -1, createdAt: -1 };
     const questions = await QAQuestion.find(query)
-      .sort({ is_pinned: -1, createdAt: -1 })
+      .sort(sortSpec)
       .limit(100)
       .lean(); 
 
@@ -73,6 +82,23 @@ router.get('/questions', async (req, res) => {
     const questionsWithAuthor = questions.map(q => ({ ...q, author: userMap[q.user_id.toString()] || null }));
 
     res.json(questionsWithAuthor);
+  } catch (err) {
+    res.status(500).json({ message: 'Server error', error: err.message });
+  }
+});
+
+// GET /api/qa/questions/:id
+router.get('/questions/:id', async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(404).json({ message: 'Question not found' });
+    }
+    const question = await QAQuestion.findById(req.params.id).lean();
+    if (!question) {
+      return res.status(404).json({ message: 'Question not found' });
+    }
+    const userMap = await fetchAuthorProfiles([question.user_id.toString()]);
+    res.json({ ...question, author: userMap[question.user_id.toString()] || null });
   } catch (err) {
     res.status(500).json({ message: 'Server error', error: err.message });
   }

@@ -21,7 +21,7 @@ export const RichText = ({ content }: { content: string }) => {
               return <Link to={props.href} className="text-primary font-medium hover:underline">{props.children}</Link>;
             }
             
-            const ytMatch = props.href?.match(/(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/);
+            const ytMatch = props.href?.match(/(?:youtube\.com\/(?:[^/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?/\s]{11})/);
             if (ytMatch && ytMatch[1]) {
               return (
                 <div className="my-3 overflow-hidden rounded-lg border bg-background">

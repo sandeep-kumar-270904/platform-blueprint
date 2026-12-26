@@ -4,6 +4,14 @@ const rawApiUrl = import.meta.env.VITE_API_URL
   ? import.meta.env.VITE_API_URL.replace(/\/+$/, '').replace(/\/api$/, '')
   : 'http://localhost:5000';
 
+export const API_ORIGIN = rawApiUrl;
+
+export function resolveMediaUrl(url?: string | null): string {
+  if (!url) return '';
+  if (/^(https?:|data:|blob:)/i.test(url)) return url;
+  return `${API_ORIGIN}${url.startsWith('/') ? '' : '/'}${url}`;
+}
+
 const api = axios.create({
   baseURL: `${rawApiUrl}/api`,
   withCredentials: true,

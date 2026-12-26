@@ -7,10 +7,12 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Briefcase, MapPin, Building2, Search, ExternalLink } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { toast } from 'sonner';
+import { useNavigate } from 'react-router-dom';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
 export const AlumniOpportunitiesPage: React.FC = () => {
+  const navigate = useNavigate();
   const [jobs, setJobs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -156,10 +158,10 @@ export const AlumniOpportunitiesPage: React.FC = () => {
                     </div>
                     
                     <Button size="sm" variant={job.applyMode === 'external' ? 'outline' : 'default'} onClick={() => {
-                      if (job.applyMode === 'external') {
-                        window.open(job.externalUrl, '_blank');
+                      if (job.applyMode === 'external' && job.externalUrl) {
+                        window.open(job.externalUrl, '_blank', 'noopener,noreferrer');
                       } else {
-                        toast.info('In-app applications coming soon!');
+                        navigate(`/jobs?search=${encodeURIComponent(job.title || '')}`);
                       }
                     }}>
                       {job.applyMode === 'external' ? (

@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Loader2, PlayCircle, Clock } from "lucide-react";
 import axios from "axios";
+import { API_ORIGIN } from "@/lib/api";
 
 export const OASimulationTab = ({ companyId, companyName }: { companyId: string, companyName: string }) => {
   const navigate = useNavigate();
@@ -20,8 +21,8 @@ export const OASimulationTab = ({ companyId, companyName }: { companyId: string,
         const headers = { Authorization: `Bearer ${token}` };
         
         const [defRes, histRes] = await Promise.all([
-          axios.get(`http://localhost:5000/api/oa/company/${companyId}`, { headers }).catch(() => ({ data: null })),
-          axios.get(`http://localhost:5000/api/oa/history/${companyId}`, { headers })
+          axios.get(`${API_ORIGIN}/api/oa/company/${companyId}`, { headers }).catch(() => ({ data: null })),
+          axios.get(`${API_ORIGIN}/api/oa/history/${companyId}`, { headers })
         ]);
         
         setDefinition(defRes.data);
@@ -40,7 +41,7 @@ export const OASimulationTab = ({ companyId, companyName }: { companyId: string,
     setStarting(true);
     try {
       const token = localStorage.getItem('token');
-      const res = await axios.post(`http://localhost:5000/api/oa/start/${definition._id}`, {}, {
+      const res = await axios.post(`${API_ORIGIN}/api/oa/start/${definition._id}`, {}, {
         headers: { Authorization: `Bearer ${token}` }
       });
       navigate(`/placement/oa/simulate/${res.data._id}`);

@@ -56,7 +56,7 @@ export const CreatorReviewModal: React.FC<CreatorReviewModalProps> = ({ isOpen, 
         <div className="flex-1 overflow-hidden flex flex-col gap-4 mt-4">
           <div className="flex-1 border rounded-md p-4 overflow-y-auto">
             <h3 className="text-xl font-bold mb-2">{item.title}</h3>
-            <p className="text-sm text-muted-foreground mb-4">By {item.userId.name || 'Creator'}</p>
+            <p className="text-sm text-muted-foreground mb-4">By {typeof item.userId === 'string' ? 'Creator' : item.userId?.name || 'Creator'}</p>
             
             {item.mediaUrl && (
               <div className="mb-4 rounded-md overflow-hidden bg-muted">

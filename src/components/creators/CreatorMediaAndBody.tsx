@@ -17,7 +17,7 @@ export const MediaEmbedViewer: React.FC<{ url?: string; title?: string }> = ({ u
   }
 
   // Check YouTube
-  const ytMatch = cleanUrl.match(/(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/i);
+  const ytMatch = cleanUrl.match(/(?:youtube\.com\/(?:[^/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?/\s]{11})/i);
   if (ytMatch && ytMatch[1]) {
     return (
       <div className="my-4 rounded-xl overflow-hidden shadow-md border border-border/60 aspect-video bg-black max-w-full">
@@ -33,7 +33,7 @@ export const MediaEmbedViewer: React.FC<{ url?: string; title?: string }> = ({ u
   }
 
   // Check Vimeo
-  const vimeoMatch = cleanUrl.match(/vimeo\.com\/(?:channels\/(?:\w+\/)?|groups\/([^\/]*)\/videos\/|album\/(\d+)\/video\/|)(\d+)(?:$|\/|\?)/);
+  const vimeoMatch = cleanUrl.match(/vimeo\.com\/(?:channels\/(?:\w+\/)?|groups\/([^/]*)\/videos\/|album\/(\d+)\/video\/|)(\d+)(?:$|\/|\?)/);
   if (vimeoMatch && vimeoMatch[3]) {
     return (
       <div className="my-4 rounded-xl overflow-hidden shadow-md border border-border/60 aspect-video bg-black max-w-full">
