@@ -740,6 +740,8 @@ const Index = () => {
                         muted={isMuted}
                         loop
                         playsInline
+                        disablePictureInPicture
+                        controlsList="nodownload noplaybackrate noremoteplayback"
                         preload="auto"
                         onLoadedData={() => setVideoError(false)}
                         onError={() => {
