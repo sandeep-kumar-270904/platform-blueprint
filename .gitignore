@@ -42,3 +42,6 @@ build/
 coverage/
 .nyc_output/
 
+
+# TypeScript build cache
+*.tsbuildinfo
