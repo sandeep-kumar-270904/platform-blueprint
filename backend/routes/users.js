@@ -11,9 +11,10 @@ const { getTrendingSkillGaps, getMyTeams, getMyApplications, getUserLeaderboard 
 router.get('/search', async (req, res) => {
   try {
     const { q } = req.query;
-    if (!q || q.length < 1) return res.json([]);
-    
-    const searchRegex = new RegExp(q, 'i');
+    if (!q || typeof q !== 'string' || !q.trim()) return res.json([]);
+
+    const safeQuery = q.trim().slice(0, 64).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const searchRegex = new RegExp(safeQuery, 'i');
     const users = await User.find({
       $or: [
         { username: searchRegex },

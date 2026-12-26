@@ -45,6 +45,12 @@ const reviewLimiter = rateLimit({
 });
 
 // Apply apiLimiter generally to get routes
+function isMentorBookingReady(mentor) {
+  if (!mentor || !mentor.user_id) return false;
+  if (mentor.verificationStatus !== 'approved' || mentor.isActive === false) return false;
+  return typeof mentor.title === 'string' && mentor.title.trim().length > 0;
+}
+
 router.use('/', apiLimiter);
 
 // ==========================================

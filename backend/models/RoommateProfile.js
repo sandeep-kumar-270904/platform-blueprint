@@ -91,6 +91,26 @@ const RoommateProfileSchema = new mongoose.Schema({
     enum: ['none', 'email_verified', 'id_verified'],
     default: 'none'
   },
+  emailVerificationCodeHash: {
+    type: String,
+    default: null,
+    select: false
+  },
+  emailVerificationExpires: {
+    type: Date,
+    default: null,
+    select: false
+  },
+  emailVerificationPendingEmail: {
+    type: String,
+    default: null,
+    select: false
+  },
+  emailVerificationAttempts: {
+    type: Number,
+    default: 0,
+    select: false
+  },
   dismissedSuggestions: [{
     type: String
   }],

@@ -60,7 +60,6 @@ const mentorProfileSchema = new mongoose.Schema({
 // Indexes for fast lookup
 mentorProfileSchema.index({ expertise: 1 });
 mentorProfileSchema.index({ verificationStatus: 1 });
-mentorProfileSchema.index({ user_id: 1 });
 mentorProfileSchema.index({ pricePerHour: 1 });
 mentorProfileSchema.index({ rating: -1 });
 

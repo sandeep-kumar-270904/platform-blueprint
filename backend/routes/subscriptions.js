@@ -3,46 +3,67 @@ const router = express.Router();
 const User = require('../models/User');
 const authMiddleware = require('../middleware/auth');
 
-// Create a simulated checkout session
+const STRIPE_PRICE_MAP = {
+  plus: process.env.STRIPE_PRICE_PLUS || '',
+  pro: process.env.STRIPE_PRICE_PRO || ''
+};
+
+// Create a Stripe Checkout session (never grants paid tiers directly without webhook confirmation)
 router.post('/create-checkout-session', authMiddleware, async (req, res) => {
   try {
-    const { tier } = req.body;
-    if (!['free', 'plus', 'pro'].includes(tier)) {
-      return res.status(400).json({ message: 'Invalid subscription tier' });
+    const { tier } = req.body || {};
+    if (!['plus', 'pro'].includes(tier)) {
+      return res.status(400).json({ message: 'Invalid paid subscription tier (expected plus or pro)' });
     }
 
-    // Since we are mocking Stripe, we'll just immediately upgrade the user's tier
-    // In a real application, you would create a Stripe Checkout session and return the URL.
-    const user = await User.findById(req.user.id);
+    const stripeKey = (process.env.STRIPE_SECRET_KEY || '').trim();
+    const priceId = (STRIPE_PRICE_MAP[tier] || '').trim();
+    if (!stripeKey || stripeKey.startsWith('sk_test_mock') || !priceId) {
+      return res.status(503).json({
+        message: 'Paid subscription checkout is currently unavailable because Stripe billing is not configured on this server.'
+      });
+    }
+
+    const user = await User.findById(req.user.id).select('email subscriptionTier');
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
 
-    user.subscriptionTier = tier;
-    await user.save();
-
-    res.json({ 
-      success: true, 
-      message: `Successfully upgraded to ${tier.toUpperCase()} tier!`,
-      url: `/dashboard` // Mock redirect URL
+    const stripe = require('stripe')(stripeKey);
+    const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:8080').replace(/\/$/, '');
+    const session = await stripe.checkout.sessions.create({
+      mode: 'subscription',
+      payment_method_types: ['card'],
+      line_items: [{ price: priceId, quantity: 1 }],
+      customer_email: user.email,
+      client_reference_id: req.user.id,
+      metadata: {
+        purpose: 'subscription',
+        userId: req.user.id,
+        tier
+      },
+      success_url: `${frontendUrl}/dashboard?subscription=success`,
+      cancel_url: `${frontendUrl}/dashboard?subscription=cancelled`
     });
+
+    return res.json({ sessionId: session.id, url: session.url });
   } catch (error) {
-    console.error('Subscription error:', error);
-    res.status(500).json({ message: 'Server error' });
+    console.error('Subscription error:', error.message);
+    return res.status(500).json({ message: 'Failed to create checkout session' });
   }
 });
 
 // Get current subscription status
 router.get('/status', authMiddleware, async (req, res) => {
   try {
-    const user = await User.findById(req.user.id);
+    const user = await User.findById(req.user.id).select('subscriptionTier');
     if (!user) return res.status(404).json({ message: 'User not found' });
 
     res.json({
       subscriptionTier: user.subscriptionTier || 'free'
     });
   } catch (error) {
-    console.error('Subscription status error:', error);
+    console.error('Subscription status error:', error.message);
     res.status(500).json({ message: 'Server error' });
   }
 });

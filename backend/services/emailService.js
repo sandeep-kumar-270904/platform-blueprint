@@ -45,8 +45,8 @@ const sendEmailBase = async (to, subject, htmlContent, retries = 1) => {
   }
   
   if (!process.env.EMAIL_USER) {
-    console.log(`[MOCK EMAIL] To: ${to} | Subject: ${subject}`);
-    console.log(htmlContent);
+    const recipientDomain = typeof to === 'string' && to.includes('@') ? to.split('@')[1] : 'unknown';
+    console.log(`[EMAIL UNCONFIGURED] Skipped dispatch to *@${recipientDomain} | Subject: ${subject}`);
     return;
   }
 

@@ -32,8 +32,7 @@ const liveSessionSchema = new mongoose.Schema({
   },
   joinCode: { 
     type: String, 
-    required: true, 
-    unique: true 
+    required: true
   },
   pacingMode: {
     type: String,

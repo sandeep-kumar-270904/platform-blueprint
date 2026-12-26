@@ -1,6 +1,7 @@
 const express = require('express');
 const { getProviders, getProviderById, getReviews, addReview, markReviewHelpful, flagReview, getCompareProviders, createRequest, getMyRequests, cancelRequest, addRequestNote, reportProvider, updateRequestStatus, toggleSaveProvider, getSavedProviders, getRecommendations, getDashboardSummary, dismissReviewPrompt, getUrgencyConfig, submitProviderApplication, getProviderSlots, createQuoteRequest, getMyQuoteRequests, cancelQuoteRequest, closeQuoteRequest, acceptQuoteResponse, getRebookData, exportRepairData, updateReview, deleteReview, getAdminProviders, verifyProvider, getAdminReports, resolveReport } = require('../controllers/repairController');
 const { protect, optionalAuth } = require('../middleware/auth');
+const adminMiddleware = require('../middleware/admin');
 const uploadRepairPhoto = require('../middleware/uploadRepairPhoto');
 
 const router = express.Router();
@@ -33,16 +34,16 @@ router.route('/export')
   .get(protect, exportRepairData);
 
 router.route('/admin/providers')
-  .get(protect, getAdminProviders); // Note: add admin middleware if available
+  .get(protect, adminMiddleware, getAdminProviders);
 
 router.route('/admin/providers/:id/verify')
-  .put(protect, verifyProvider);
+  .put(protect, adminMiddleware, verifyProvider);
 
 router.route('/admin/reports')
-  .get(protect, getAdminReports);
+  .get(protect, adminMiddleware, getAdminReports);
 
 router.route('/admin/reports/:id/resolve')
-  .put(protect, resolveReport);
+  .put(protect, adminMiddleware, resolveReport);
 
 router.route('/compare')
   .get(optionalAuth, getCompareProviders);
@@ -89,7 +90,8 @@ router.route('/quotes/:id/close')
 router.route('/quotes/:quoteId/accept')
   .post(protect, acceptQuoteResponse);
 
-module.exports = router;
+router.route('/providers')
+  .get(optionalAuth, getProviders);
 
 router.route('/:id')
   .get(optionalAuth, getProviderById);
@@ -116,3 +118,5 @@ router.route('/reviews/:id/flag')
 router.route('/reviews/:id')
   .put(protect, updateReview)
   .delete(protect, deleteReview);
+
+module.exports = router;

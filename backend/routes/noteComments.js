@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { NoteComment, CommentVote } = require('../models/NoteComment');
+const Note = require('../models/Note');
 const Report = require('../models/Report');
 const User = require('../models/User');
 const authMiddleware = require('../middleware/auth');
@@ -166,13 +167,22 @@ router.post('/comments/:id/vote', authMiddleware, async (req, res) => {
   }
 });
 
-// Mark helpful
+// Mark helpful (note owner or admin only)
 router.post('/comments/:id/helpful', authMiddleware, async (req, res) => {
   try {
     const comment = await NoteComment.findById(req.params.id);
     if (!comment) return res.status(404).json({ message: 'Not found' });
-    // TODO: Ideally check if current user owns the note, but allow for now
-    comment.is_helpful = req.body.is_helpful;
+
+    const parentNote = await Note.findById(comment.note_id).select('user_id').lean();
+    if (!parentNote) return res.status(404).json({ message: 'Parent note not found' });
+
+    const isNoteOwner = parentNote.user_id?.toString() === req.user.id;
+    const isAdminUser = req.user.role === 'admin' || req.user.adminRole === 'super' || req.user.adminRole === 'moderator';
+    if (!isNoteOwner && !isAdminUser) {
+      return res.status(403).json({ message: 'Only the note owner or an admin can mark comments as helpful.' });
+    }
+
+    comment.is_helpful = Boolean(req.body.is_helpful);
     await comment.save();
     res.json(comment);
   } catch (error) {

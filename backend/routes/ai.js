@@ -15,9 +15,9 @@ router.post('/review-helper', authMiddleware, async (req, res) => {
     }
 
     if (!process.env.GEMINI_API_KEY) {
-      // Provide a mock response if no key is set so the UI doesn't break
-      return res.json({
-        reviewText: `This is a generated review based on your points: \nPros: ${pros}\nCons: ${cons}\n${bulletPoints}\n\n(Note: This is a placeholder because GEMINI_API_KEY is not set in the backend .env)`
+      return res.status(503).json({
+        message: 'AI review generation is unavailable because GEMINI_API_KEY is not configured on this server.',
+        unavailable: true
       });
     }
 
@@ -49,8 +49,9 @@ router.post('/connection-assistant', authMiddleware, async (req, res) => {
     const { intent, alumniName, userProfile } = req.body;
     
     if (!process.env.GEMINI_API_KEY) {
-      return res.json({
-        message: `Hi ${alumniName}, I saw your profile and would love to connect to discuss ${intent}. (Mock AI Response)`
+      return res.status(503).json({
+        message: 'AI connection drafting is unavailable because GEMINI_API_KEY is not configured on this server.',
+        unavailable: true
       });
     }
 
@@ -77,8 +78,9 @@ router.post('/session-prep', authMiddleware, async (req, res) => {
     const { alumniName, alumniRole, alumniCompany, alumniHistory } = req.body;
     
     if (!process.env.GEMINI_API_KEY) {
-      return res.json({
-        notes: `Mock Prep Notes for meeting with ${alumniName}:\n1. Ask about their role at ${alumniCompany}.\n2. Ask for general career advice.`
+      return res.status(503).json({
+        message: 'AI session prep is unavailable because GEMINI_API_KEY is not configured on this server.',
+        unavailable: true
       });
     }
 

@@ -1,4 +1,5 @@
 const express = require('express');
+const crypto = require('crypto');
 const router = express.Router();
 const ReferrerProfile = require('../models/ReferrerProfile');
 const ReferralRequest = require('../models/ReferralRequest');
@@ -6,8 +7,21 @@ const ResumeVersion = require('../models/ResumeVersion');
 const ReferralFeedback = require('../models/ReferralFeedback');
 const ReferrerReport = require('../models/ReferrerReport');
 const notificationService = require('../services/notificationService');
+const emailService = require('../services/emailService');
 const { syncItem, removeItem } = require('../services/placementSearchService');
 const authMiddleware = require('../middleware/auth');
+
+function hashOtp(otp) {
+  return crypto.createHash('sha256').update(String(otp)).digest('hex');
+}
+
+function sanitizeReferrerProfile(doc) {
+  if (!doc) return doc;
+  const obj = typeof doc.toObject === 'function' ? doc.toObject() : { ...doc };
+  delete obj.verificationCode;
+  delete obj.verificationCodeExpires;
+  return obj;
+}
 
 // Get active referrers for a company
 router.get('/company/:companyId', authMiddleware, async (req, res) => {
@@ -46,8 +60,8 @@ router.post('/opt-in', authMiddleware, async (req, res) => {
     
     let becomingInactive = false;
 
-    // Mock OTP Generation for Trust Layer
-    const mockOtp = "123456";
+    const generatedOtp = workEmail ? crypto.randomInt(100000, 1000000).toString() : null;
+    const otpHash = generatedOtp ? hashOtp(generatedOtp) : undefined;
     const otpExpiry = new Date();
     otpExpiry.setMinutes(otpExpiry.getMinutes() + 15); // Valid for 15 mins
 
@@ -65,7 +79,7 @@ router.post('/opt-in', authMiddleware, async (req, res) => {
       if (workEmail) {
         profile.verifiedEmail = workEmail;
         profile.verificationStatus = 'Pending';
-        profile.verificationCode = mockOtp;
+        profile.verificationCode = otpHash;
         profile.verificationCodeExpires = otpExpiry;
       }
       if (linkedInUrl !== undefined) {
@@ -84,11 +98,19 @@ router.post('/opt-in', authMiddleware, async (req, res) => {
         is_active: is_active !== undefined ? is_active : true,
         verifiedEmail: workEmail,
         verificationStatus: workEmail ? 'Pending' : 'Unverified',
-        verificationCode: workEmail ? mockOtp : undefined,
+        verificationCode: workEmail ? otpHash : undefined,
         verificationCodeExpires: workEmail ? otpExpiry : undefined,
         linkedInUrl
       });
       await profile.save();
+    }
+
+    if (workEmail && generatedOtp) {
+      await emailService.sendEmail(
+        workEmail,
+        'StudentHub Referrer Verification Code',
+        `<p>Your corporate referrer verification code is <strong>${generatedOtp}</strong>. It expires in 15 minutes.</p>`
+      );
     }
     
     // If opting out, mark pending/accepted requests as unavailable
@@ -99,7 +121,7 @@ router.post('/opt-in', authMiddleware, async (req, res) => {
       );
     }
     
-    res.json(profile);
+    res.json(sanitizeReferrerProfile(profile));
   } catch (error) {
     res.status(500).json({ message: 'Server error' });
   }
@@ -108,7 +130,9 @@ router.post('/opt-in', authMiddleware, async (req, res) => {
 // Get current user's referrer profiles
 router.get('/my-profile', authMiddleware, async (req, res) => {
   try {
-    const profiles = await ReferrerProfile.find({ user: req.user.id }).populate('company', 'name logoUrl');
+    const profiles = await ReferrerProfile.find({ user: req.user.id })
+      .select('-verificationCode -verificationCodeExpires')
+      .populate('company', 'name logoUrl');
     res.json(profiles);
   } catch (error) {
     res.status(500).json({ message: 'Server error' });
@@ -291,26 +315,33 @@ router.post('/verify-otp', authMiddleware, async (req, res) => {
       return res.status(400).json({ message: 'Profile is not pending verification' });
     }
     
+    if (typeof otp !== 'string' || !otp.trim()) {
+      return res.status(400).json({ message: 'Verification code is required' });
+    }
+
     if (!profile.verificationCode || !profile.verificationCodeExpires || new Date() > profile.verificationCodeExpires) {
       profile.verificationStatus = 'Failed';
+      profile.verificationCode = undefined;
+      profile.verificationCodeExpires = undefined;
       await profile.save();
       return res.status(400).json({ message: 'Verification code expired or invalid' });
     }
-    
-    if (profile.verificationCode !== otp) {
+
+    if (profile.verificationCode !== hashOtp(otp.trim())) {
       profile.verificationStatus = 'Failed';
+      profile.verificationCode = undefined;
+      profile.verificationCodeExpires = undefined;
       await profile.save();
       return res.status(400).json({ message: 'Incorrect verification code' });
     }
-    
+
     profile.verificationStatus = 'Verified';
     profile.verificationTimestamp = new Date();
+    profile.verificationCode = undefined;
+    profile.verificationCodeExpires = undefined;
     await profile.save();
-    
-    // Optionally sync with search service if they should appear prominently
-    // await syncItem('ReferrerProfile', profile);
-    
-    res.json(profile);
+
+    res.json(sanitizeReferrerProfile(profile));
   } catch (error) {
     res.status(500).json({ message: 'Server error' });
   }

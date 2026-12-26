@@ -15,7 +15,7 @@ const portfolioCustomBlockSchema = new mongoose.Schema({
 
 const portfolioPageSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-  slug: { type: String, required: true, unique: true, index: true },
+  slug: { type: String, required: true },
   resumeId: { type: mongoose.Schema.Types.ObjectId, ref: 'Resume' },
   theme: { type: String, default: 'modern' },
   syncMode: { type: String, enum: ['sync-from-resume', 'independent'], default: 'independent' },

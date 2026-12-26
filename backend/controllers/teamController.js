@@ -713,7 +713,7 @@ exports.getMyTeams = async (req, res) => {
   try {
     // 1. Teams I created
     const createdTeams = await Team.find({ creator: req.user.id }).sort({ createdAt: -1 }).lean();
-    
+
     // 2. Teams I joined (accepted applications)
     const acceptedApps = await TeamApplication.find({ applicant: req.user.id, status: 'accepted' }).populate('team');
     const joinedTeams = acceptedApps.map(app => app.team).filter(t => t && t.creator.toString() !== req.user.id);
@@ -854,27 +854,7 @@ exports.removeMember = async (req, res) => {
   }
 };
 
-// @desc    Get my created and joined teams
-// @route   GET /api/teams/me
-// @access  Private
-exports.getMyTeams = async (req, res) => {
-  try {
-    // 1. Teams I created
-    const createdTeams = await Team.find({ creator: req.user.id }).sort({ createdAt: -1 }).lean();
-    
-    // 2. Teams I joined (accepted applications)
-    const acceptedApps = await TeamApplication.find({ applicant: req.user.id, status: 'accepted' }).populate('team');
-    const joinedTeams = acceptedApps.map(app => app.team).filter(t => t && t.creator.toString() !== req.user.id);
-
-    res.status(200).json({
-      success: true,
-      data: { created: createdTeams, joined: joinedTeams }
-    });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ success: false, message: 'Server Error' });
-  }
-};
+// Duplicate getMyTeams removed cleanly in Phase 3 (canonical definition preserved at lines 712-729)
 
 // @desc    Get my applications
 // @route   GET /api/teams/applications/me

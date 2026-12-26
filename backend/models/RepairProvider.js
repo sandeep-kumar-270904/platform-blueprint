@@ -48,7 +48,6 @@ const RepairProviderSchema = new mongoose.Schema({
     // GeoJSON point for geospatial sorting (Nearest)
     coordinates: {
       type: [Number], // [longitude, latitude]
-      index: '2dsphere',
       required: true
     }
   },

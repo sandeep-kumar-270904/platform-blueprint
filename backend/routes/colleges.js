@@ -673,30 +673,33 @@ router.post('/:id/reviews/:reviewId/helpful', auth, async (req, res) => {
 });
 
 // POST /api/colleges/recommend - AI College Recommendation
-router.post('/recommend', async (req, res) => {
+router.post('/recommend', auth.optionalAuth, qaPostLimiter, async (req, res) => {
   try {
-    const { scores, course, budget, location, priorities } = req.body;
-    
-    // Fetch all colleges to process
-    let colleges = await College.find({ draft: { $ne: true } });
-    
-    // Initial filtering to reduce token usage
-    if (course) {
-      const courseRegex = new RegExp(course, 'i');
-      const filtered = colleges.filter(c => 
-        c.coursesOffered.some(co => courseRegex.test(co.name))
-      );
-      if (filtered.length > 0) colleges = filtered;
-    }
+    const { scores, course, budget, location, priorities } = req.body || {};
 
-    // Limit to top 20 for AI processing
-    colleges = colleges.slice(0, 20);
+    let baseFilter = { draft: { $ne: true } };
+    if (typeof course === 'string' && course.trim()) {
+      const safeCourse = course.trim().slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const courseRegex = new RegExp(safeCourse, 'i');
+      const matched = await College.find({ ...baseFilter, 'coursesOffered.name': courseRegex })
+        .select('name location fees rating coursesOffered')
+        .limit(20)
+        .lean();
+      var colleges = matched.length > 0
+        ? matched
+        : await College.find(baseFilter).select('name location fees rating coursesOffered').limit(20).lean();
+    } else {
+      var colleges = await College.find(baseFilter)
+        .select('name location fees rating coursesOffered')
+        .limit(20)
+        .lean();
+    }
 
     const collegeDataForPrompt = colleges.map(c => ({
       id: c._id,
       name: c.name,
-      location: `${c.location.city}, ${c.location.state}`,
-      fees: (c.fees.tuition || 0) + (c.fees.hostel || 0),
+      location: `${c.location?.city || ''}, ${c.location?.state || ''}`,
+      fees: (c.fees?.tuition || 0) + (c.fees?.hostel || 0),
       rating: c.rating
     }));
 
@@ -704,7 +707,7 @@ router.post('/recommend', async (req, res) => {
       // Fallback if no API key
       const result = { reach: [], target: [], safe: [] };
       colleges.forEach((c, index) => {
-        const cObj = { ...c.toObject(), matchScore: 85, matchReason: "Good fit (Fallback without API Key)" };
+        const cObj = { ...c, matchScore: 85, matchReason: "Good fit (Fallback without API Key)" };
         if (index < 2) result.reach.push(cObj);
         else if (index < 5) result.target.push(cObj);
         else if (index < 9) result.safe.push(cObj);

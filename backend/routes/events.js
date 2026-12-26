@@ -7,11 +7,12 @@ const EventBookmark = require('../models/EventBookmark');
 const User = require('../models/User');
 const notificationService = require('../services/notificationService');
 const authMiddleware = require('../middleware/auth');
+const adminMiddleware = require('../middleware/admin');
 const { notifyDashboardUpdate } = require('../services/dashboardCache');
 const { ingestEvents } = require('../services/eventIngestion');
 
-// POST /api/events/sync - Trigger external event ingestion
-router.post('/sync', async (req, res) => {
+// POST /api/events/sync - Trigger external event ingestion (Admin only)
+router.post('/sync', authMiddleware, adminMiddleware, async (req, res) => {
   try {
     const provider = req.body.provider || 'EXTERNAL_API';
     const log = await ingestEvents(provider);

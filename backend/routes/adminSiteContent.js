@@ -3,9 +3,11 @@ const router = express.Router();
 const SiteContent = require('../models/SiteContent');
 const SiteNavigation = require('../models/SiteNavigation');
 const SiteSettings = require('../models/SiteSettings');
+const authMiddleware = require('../middleware/auth');
+const adminMiddleware = require('../middleware/admin');
 
-// Middleware to check admin role (assuming req.user is set by auth middleware)
-// Since this is generic, we expect the caller app to mount this behind an auth/admin check.
+// Enforce authenticated admin access across all CMS admin routes
+router.use(authMiddleware, adminMiddleware);
 
 // UPDATE Site Settings
 router.put('/settings', async (req, res) => {

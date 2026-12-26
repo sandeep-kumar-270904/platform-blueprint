@@ -10,30 +10,8 @@ class AIService {
 
   async processRecording(bookingId, audioUrl, type = 'booking') {
     if (this.isMock) {
-      console.log(`[Mock] Submitting recording for ${type} ${bookingId} to AssemblyAI...`);
-      // Simulate async completion after 5 seconds
-      setTimeout(async () => {
-        try {
-          if (type === 'booking') {
-            await MentorBooking.findByIdAndUpdate(bookingId, {
-              recordingStatus: 'ready',
-              transcriptText: 'This is a mocked transcript of the session.',
-              aiSummary: 'The mentor and mentee discussed career growth and technical skills.',
-              aiActionItems: ['Update resume', 'Practice algorithms']
-            });
-          } else if (type === 'ama') {
-            await AMASession.findByIdAndUpdate(bookingId, {
-              recording_status: 'ready',
-              transcript_text: 'Mocked AMA transcript.',
-              ai_summary: 'AMA covered various topics.',
-              ai_action_items: []
-            });
-          }
-        } catch (e) {
-          console.error('Mock AI Update Error:', e);
-        }
-      }, 5000);
-      return;
+      console.warn(`[AIService] ASSEMBLYAI_API_KEY is not configured; skipped automated transcription for ${type} ${bookingId}.`);
+      return { queued: false, reason: 'ASSEMBLYAI_API_KEY_NOT_CONFIGURED' };
     }
 
     try {

@@ -74,7 +74,6 @@ const AlumniProfileSchema = new mongoose.Schema({
 });
 
 AlumniProfileSchema.index({ collegeId: 1, verificationStatus: 1, visibility: 1 });
-AlumniProfileSchema.index({ userId: 1 });
 AlumniProfileSchema.index({ currentCompany: 1, currentRole: 1 });
 AlumniProfileSchema.index({ skills: 1 });
 AlumniProfileSchema.index({ visibility: 1, currentCompany: 1, graduationYear: 1 });

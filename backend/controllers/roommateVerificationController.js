@@ -1,77 +1,101 @@
 const RoommateProfile = require('../models/RoommateProfile');
 const RoommateVerificationRequest = require('../models/RoommateVerificationRequest');
+const emailService = require('../services/emailService');
 const crypto = require('crypto');
 
-// In a real app, this would be stored in Redis/DB or JWT
-// We'll use a global mock store for the demo since it's a prototype phase
-const mockEmailTokens = new Map();
+const MAX_OTP_ATTEMPTS = 5;
+
+function hashOtp(otp) {
+  return crypto.createHash('sha256').update(String(otp)).digest('hex');
+}
 
 exports.requestEmailCode = async (req, res) => {
   try {
-    const { email } = req.body;
-    if (!email || !email.endsWith('.edu')) {
-      // Don't hard-block, but flag it logically (for this prototype, we'll allow it but warn, or just accept it as valid for demo purposes)
-      // The prompt asks to accept it if we don't maintain a list, but routing to manual review if it doesn't match a pattern.
-      // We'll enforce a strict .edu check for the auto-email flow, and tell them to use ID upload otherwise.
-      if (!email.includes('@')) return res.status(400).json({ message: 'Invalid email format.' });
-      
-      if (!email.endsWith('.edu') && !email.endsWith('.ac.uk')) {
-        return res.status(400).json({ 
-          message: 'Email does not appear to be a recognized university domain. Please use the Student ID upload option for manual review instead.' 
-        });
-      }
+    const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    if (!rawEmail || !rawEmail.includes('@')) {
+      return res.status(400).json({ message: 'Invalid email format.' });
     }
 
-    const code = Math.floor(100000 + Math.random() * 900000).toString();
-    mockEmailTokens.set(req.user.id, { code, email, expires: Date.now() + 15 * 60 * 1000 });
-
-    // Mock sending email
-    console.log(`[MOCK EMAIL] To: ${email} | Your Roommate Finder verification code is: ${code}`);
-
-    res.json({ message: 'Verification code sent to your email (check server console for the mock code).' });
-  } catch (error) {
-    console.error('Error requesting email code:', error);
-    res.status(500).json({ message: 'Server error', error: error.message });
-  }
-};
-
-exports.confirmEmailCode = async (req, res) => {
-  try {
-    const { code } = req.body;
-    
-    const tokenData = mockEmailTokens.get(req.user.id);
-    if (!tokenData) {
-      return res.status(400).json({ message: 'No verification request found. Please request a new code.' });
+    if (!rawEmail.endsWith('.edu') && !rawEmail.endsWith('.ac.uk')) {
+      return res.status(400).json({
+        message: 'Email does not appear to be a recognized university domain. Please use the Student ID upload option for manual review instead.'
+      });
     }
 
-    if (Date.now() > tokenData.expires) {
-      mockEmailTokens.delete(req.user.id);
-      return res.status(400).json({ message: 'Verification code expired. Please request a new code.' });
-    }
-
-    if (tokenData.code !== code) {
-      return res.status(400).json({ message: 'Invalid verification code.' });
-    }
-
-    // Success! Update profile
     const profile = await RoommateProfile.findOne({ user: req.user.id });
     if (!profile) {
       return res.status(404).json({ message: 'Roommate profile not found.' });
     }
 
-    // Don't downgrade if they are already ID verified
-    if (profile.verificationStatus !== 'id_verified') {
-      profile.verificationStatus = 'email_verified';
-      await profile.save();
+    const code = crypto.randomInt(100000, 1000000).toString();
+    profile.emailVerificationCodeHash = hashOtp(code);
+    profile.emailVerificationPendingEmail = rawEmail;
+    profile.emailVerificationExpires = new Date(Date.now() + 15 * 60 * 1000);
+    profile.emailVerificationAttempts = 0;
+    await profile.save();
+
+    await emailService.sendEmail(
+      rawEmail,
+      'StudentHub Roommate Finder Verification Code',
+      `<p>Your Roommate Finder verification code is <strong>${code}</strong>. It expires in 15 minutes.</p>`
+    );
+
+    res.json({ message: 'Verification code sent to your university email address.' });
+  } catch (error) {
+    console.error('Error requesting email code:', error.message);
+    res.status(500).json({ message: 'Server error' });
+  }
+};
+
+exports.confirmEmailCode = async (req, res) => {
+  try {
+    const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+    if (!code) {
+      return res.status(400).json({ message: 'Verification code is required.' });
     }
 
-    // Cleanup
-    mockEmailTokens.delete(req.user.id);
+    const profile = await RoommateProfile.findOne({ user: req.user.id }).select(
+      '+emailVerificationCodeHash +emailVerificationExpires +emailVerificationPendingEmail +emailVerificationAttempts'
+    );
+    if (!profile || !profile.emailVerificationCodeHash || !profile.emailVerificationExpires) {
+      return res.status(400).json({ message: 'No verification request found. Please request a new code.' });
+    }
+
+    if (Date.now() > new Date(profile.emailVerificationExpires).getTime()) {
+      profile.emailVerificationCodeHash = null;
+      profile.emailVerificationExpires = null;
+      profile.emailVerificationPendingEmail = null;
+      profile.emailVerificationAttempts = 0;
+      await profile.save();
+      return res.status(400).json({ message: 'Verification code expired. Please request a new code.' });
+    }
+
+    if ((profile.emailVerificationAttempts || 0) >= MAX_OTP_ATTEMPTS) {
+      profile.emailVerificationCodeHash = null;
+      profile.emailVerificationExpires = null;
+      await profile.save();
+      return res.status(429).json({ message: 'Too many invalid verification attempts. Please request a new code.' });
+    }
+
+    if (profile.emailVerificationCodeHash !== hashOtp(code)) {
+      profile.emailVerificationAttempts = (profile.emailVerificationAttempts || 0) + 1;
+      await profile.save();
+      return res.status(400).json({ message: 'Invalid verification code.' });
+    }
+
+    if (profile.verificationStatus !== 'id_verified') {
+      profile.verificationStatus = 'email_verified';
+    }
+    profile.emailVerificationCodeHash = null;
+    profile.emailVerificationExpires = null;
+    profile.emailVerificationPendingEmail = null;
+    profile.emailVerificationAttempts = 0;
+    await profile.save();
 
     res.json({ message: 'Email verified successfully!', verificationStatus: profile.verificationStatus });
   } catch (error) {
-    console.error('Error confirming email code:', error);
-    res.status(500).json({ message: 'Server error', error: error.message });
+    console.error('Error confirming email code:', error.message);
+    res.status(500).json({ message: 'Server error' });
   }
 };
 

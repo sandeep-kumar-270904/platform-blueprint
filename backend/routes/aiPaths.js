@@ -54,14 +54,9 @@ Return ONLY a valid JSON object in this exact format:
 
     const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
     if (!apiKey) {
-      return res.json({
-        id: "mock_path_1",
-        title: `AI Path for ${goal}`,
-        description: `This is a mock learning path because the Gemini API key is missing.`,
-        duration: "4 weeks",
-        modules: [
-          { title: "Module 1", description: "Mock intro", duration: "1 week", type: "course" }
-        ]
+      return res.status(503).json({
+        message: 'AI learning path generation is unavailable because GEMINI_API_KEY is not configured on this server.',
+        unavailable: true
       });
     }
     const genAI = new GoogleGenerativeAI(apiKey);

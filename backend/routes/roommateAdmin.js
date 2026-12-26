@@ -3,10 +3,10 @@ const router = express.Router();
 const RoommateVerificationRequest = require('../models/RoommateVerificationRequest');
 const RoommateProfile = require('../models/RoommateProfile');
 const auth = require('../middleware/auth');
-// In a real app we'd have a checkAdmin middleware
-// const { checkAdmin } = require('../middleware/checkAdmin');
+const adminMiddleware = require('../middleware/admin');
 
 // Route: /api/admin/roommates
+router.use(auth, adminMiddleware);
 
 // Get pending ID verification requests
 router.get('/verification-requests', auth, async (req, res) => {
