@@ -6,6 +6,7 @@ const UserActivity = require('../models/UserActivity');
 const notificationService = require('../services/notificationService');
 const placementGamificationService = require('../services/placementGamificationService');
 const auth = require('../middleware/auth');
+const { buildSafeRegex, escapeRegex } = require('../utils/regexSafety');
 
 // @route   GET /api/dsa/problems
 // @desc    Get all DSA problems with pagination, search, and filters
@@ -16,7 +17,7 @@ router.get('/problems', auth, async (req, res) => {
     const query = {};
 
     if (search) {
-      query.title = { $regex: search, $options: 'i' };
+      query.title = { $regex: escapeRegex(search), $options: 'i' };
     }
     if (difficulty) {
       query.difficulty = difficulty;
@@ -25,7 +26,7 @@ router.get('/problems', auth, async (req, res) => {
       query.topic = topic;
     }
     if (company) {
-      query.companies = { $in: [new RegExp(`^${company}$`, 'i')] };
+      query.companies = { $in: [buildSafeRegex(company, 'i', true)] };
     }
 
     const total = await DSAProblem.countDocuments(query);

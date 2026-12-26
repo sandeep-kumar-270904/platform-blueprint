@@ -6,6 +6,7 @@ const MentorChatHistory = require('../models/MentorChatHistory');
 const College = require('../models/College');
 const SalaryEntry = require('../models/SalaryEntry');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
+const { buildSafeRegex } = require('../utils/regexSafety');
 
 // Helper to fetch context data
 async function getContextData(profile, prompt) {
@@ -14,7 +15,7 @@ async function getContextData(profile, prompt) {
   // 1. Relevant Colleges
   try {
     // Basic match: if they specified a budget and location, try to find top 3 colleges
-    const locationRegex = new RegExp(profile.locationPreference, 'i');
+    const locationRegex = buildSafeRegex(profile.locationPreference, 'i');
     const colleges = await College.find({
       $or: [
         { 'location.city': locationRegex },
@@ -34,7 +35,7 @@ async function getContextData(profile, prompt) {
 
   // 2. Real Salary Data for Branch
   try {
-    const branchRegex = new RegExp(profile.branchOfInterest, 'i');
+    const branchRegex = buildSafeRegex(profile.branchOfInterest, 'i');
     const salaries = await SalaryEntry.find({ branch: branchRegex }).limit(50);
     
     if (salaries.length > 0) {

@@ -1,6 +1,7 @@
 const Job = require('../models/Job');
 const Resume = require('../models/Resume');
 const geminiService = require('../services/geminiService');
+const { buildSafeRegex } = require('../utils/regexSafety');
 
 exports.getSalaryInsightsAndNegotiation = async (req, res) => {
   try {
@@ -15,8 +16,8 @@ exports.getSalaryInsightsAndNegotiation = async (req, res) => {
     // Find published jobs with matching role/location (simple matching for this implementation)
     // We only want jobs that have a defined salary
     const jobs = await Job.find({ 
-      title: { $regex: new RegExp(role, 'i') },
-      location: { $regex: new RegExp(location, 'i') },
+      title: { $regex: buildSafeRegex(role, 'i') },
+      location: { $regex: buildSafeRegex(location, 'i') },
       status: 'published',
       'salary.min': { $exists: true }
     });

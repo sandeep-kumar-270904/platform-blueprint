@@ -8,6 +8,7 @@ const AlumniRegistry = require('../models/AlumniRegistry');
 const Notification = require('../models/Notification');
 const User = require('../models/User');
 const auth = require('../middleware/auth');
+const { buildSafeRegex } = require('../utils/regexSafety');
 
 // Middleware to check if user is admin
 const isAdmin = async (req, res, next) => {
@@ -173,7 +174,7 @@ router.get('/', auth, isAdmin, async (req, res) => {
     if (collegeId) query.collegeId = collegeId;
     if (status) query.status = status;
     if (search) {
-       query.fullName = { $regex: new RegExp(search, 'i') };
+       query.fullName = { $regex: buildSafeRegex(search, 'i') };
     }
 
     const skip = (parseInt(page) - 1) * parseInt(limit);

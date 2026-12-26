@@ -5,6 +5,7 @@ const Note = require('../models/Note');
 const multer = require('multer');
 const path = require('path');
 const { notifyDashboardUpdate } = require('../services/dashboardCache');
+const { getJwtSecret } = require('../config/secrets');
 
 // Configure Multer for local storage
 const storage = multer.diskStorage({
@@ -78,7 +79,7 @@ router.get('/top-contributors', async (req, res) => {
     if (authHeader && authHeader.startsWith('Bearer ')) {
       const token = authHeader.split(' ')[1];
       try {
-        const decoded = jwt.verify(token, process.env.JWT_SECRET || 'studenthub_secret_key_2024');
+        const decoded = jwt.verify(token, getJwtSecret());
         if (decoded && decoded.user) {
           currentUserId = decoded.user.id;
         }
@@ -303,7 +304,7 @@ router.get('/:id/ratings', async (req, res) => {
       const jwt = require('jsonwebtoken');
       const token = authHeader.split(' ')[1];
       try {
-        const decoded = jwt.verify(token, process.env.JWT_SECRET || 'studenthub_secret_key_2024');
+        const decoded = jwt.verify(token, getJwtSecret());
         if (decoded && decoded.user) {
           const rating = await NoteRating.findOne({ note_id: req.params.id, user_id: decoded.user.id });
           if (rating) userRating = rating.score;

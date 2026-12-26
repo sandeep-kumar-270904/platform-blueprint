@@ -4,11 +4,12 @@ const authMiddleware = require('../middleware/auth');
 const calendarService = require('../services/calendarService');
 const CalendarConnection = require('../models/CalendarConnection');
 const jwt = require('jsonwebtoken');
+const { getJwtSecret } = require('../config/secrets');
 
 // Initiates OAuth Flow
 router.get('/auth/google', authMiddleware, (req, res) => {
-  // Pass user ID in state to link accounts on callback
-  const state = jwt.sign({ id: req.user.id }, process.env.JWT_SECRET || 'secret', { expiresIn: '10m' });
+  // Pass user ID + purpose claim in state to link accounts on callback
+  const state = jwt.sign({ id: req.user.id, purpose: 'google_calendar_oauth' }, getJwtSecret(), { expiresIn: '10m' });
   
   const url = calendarService.getAuthUrl();
   res.redirect(`${url}&state=${state}`);
@@ -19,12 +20,15 @@ router.get('/auth/google/callback', async (req, res) => {
   const { code, state, error } = req.query;
   const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
 
-  if (error) {
+  if (error || !state) {
     return res.redirect(`${frontendUrl}/dashboard?calendar=error`);
   }
 
   try {
-    const decoded = jwt.verify(state, process.env.JWT_SECRET || 'secret');
+    const decoded = jwt.verify(state, getJwtSecret());
+    if (!decoded || decoded.purpose !== 'google_calendar_oauth' || !decoded.id) {
+      return res.redirect(`${frontendUrl}/dashboard?calendar=error`);
+    }
     await calendarService.handleCallback(code, decoded.id);
     res.redirect(`${frontendUrl}/dashboard?calendar=success`);
   } catch (err) {

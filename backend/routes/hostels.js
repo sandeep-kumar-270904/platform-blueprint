@@ -12,6 +12,7 @@ const HostelReport = require('../models/HostelReport');
 const HostelReview = require('../models/HostelReview');
 const HostelReviewReport = require('../models/HostelReviewReport');
 const auth = require('../middleware/auth');
+const { getJwtSecret } = require('../config/secrets');
 
 // Configure multer storage for hostels
 const uploadDir = path.join(__dirname, '../uploads/hostels');
@@ -358,7 +359,7 @@ router.get('/:id', async (req, res) => {
     if (token) {
       const jwt = require('jsonwebtoken');
       try {
-        jwt.verify(token, process.env.JWT_SECRET);
+        jwt.verify(token, getJwtSecret());
         isAuthenticated = true;
       } catch (err) {
         // invalid token, treat as unauthenticated

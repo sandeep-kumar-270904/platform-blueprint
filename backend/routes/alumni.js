@@ -4,6 +4,7 @@ const AlumniProfile = require('../models/AlumniProfile');
 const User = require('../models/User');
 const College = require('../models/College');
 const auth = require('../middleware/auth');
+const { buildSafeRegex } = require('../utils/regexSafety');
 
 // Middleware to check if user is admin
 const isAdmin = async (req, res, next) => {
@@ -121,19 +122,19 @@ router.get('/directory', auth, async (req, res) => {
     const filter = { visibility: { $in: ['public', 'students-only'] } }; 
     
     if (company) {
-      filter.currentCompany = { $regex: new RegExp(company, 'i') };
+      filter.currentCompany = { $regex: buildSafeRegex(company, 'i') };
     }
     if (pastCompany) {
-      filter['careerHistory.company'] = { $regex: new RegExp(pastCompany, 'i') };
+      filter['careerHistory.company'] = { $regex: buildSafeRegex(pastCompany, 'i') };
     }
     if (year) {
       filter.graduationYear = Number(year);
     }
     if (role) {
-      filter.currentRole = { $regex: new RegExp(role, 'i') };
+      filter.currentRole = { $regex: buildSafeRegex(role, 'i') };
     }
     if (skills) {
-      const skillsArray = skills.split(',').map(s => new RegExp(s.trim(), 'i'));
+      const skillsArray = String(skills).split(',').slice(0, 20).map(s => buildSafeRegex(s, 'i'));
       filter.skills = { $in: skillsArray };
     }
     if (willingToMentor === 'true') {

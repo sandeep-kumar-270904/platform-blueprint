@@ -2,21 +2,10 @@ const express = require('express');
 const router = express.Router();
 const mongoose = require('mongoose');
 const User = require('../models/User');
+const authMiddleware = require('../middleware/auth');
+const adminMiddleware = require('../middleware/admin');
 
-// Middleware to verify admin status
-const isAdmin = async (req, res, next) => {
-  try {
-    const user = await User.findById(req.user.id);
-    if (!user || user.role !== 'admin') {
-      return res.status(403).json({ message: 'Access denied. Admin only.' });
-    }
-    next();
-  } catch (error) {
-    res.status(500).json({ message: 'Server error' });
-  }
-};
-
-router.use(isAdmin);
+router.use(authMiddleware, adminMiddleware);
 
 // GET /api/admin/analytics/growth
 router.get('/growth', async (req, res) => {

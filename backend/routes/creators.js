@@ -12,6 +12,9 @@ const User = require('../models/User');
 const UserFollow = require('../models/UserFollow');
 const Notification = require('../models/Notification');
 const authMiddleware = require('../middleware/auth');
+const adminMiddleware = require('../middleware/admin');
+const { getJwtSecret } = require('../config/secrets');
+const { buildSafeRegex, escapeRegex } = require('../utils/regexSafety');
 
 // GET /api/creators/content - Public feed of published content
 router.get('/content', async (req, res) => {
@@ -23,10 +26,10 @@ router.get('/content', async (req, res) => {
       query.type = type;
     }
     if (tag && tag !== 'all' && typeof tag === 'string' && tag.trim()) {
-      query.tags = { $regex: new RegExp(`^${tag.trim()}$`, 'i') };
+      query.tags = { $regex: buildSafeRegex(tag.trim(), 'i', true) };
     }
     if (search && typeof search === 'string' && search.trim()) {
-      const searchTerm = search.trim();
+      const searchTerm = escapeRegex(search.trim());
       query.$or = [
         { title: { $regex: searchTerm, $options: 'i' } },
         { description: { $regex: searchTerm, $options: 'i' } },
@@ -58,10 +61,10 @@ router.get('/content/my', authMiddleware, async (req, res) => {
       query.type = type;
     }
     if (tag && tag !== 'all' && typeof tag === 'string' && tag.trim()) {
-      query.tags = { $regex: new RegExp(`^${tag.trim()}$`, 'i') };
+      query.tags = { $regex: buildSafeRegex(tag.trim(), 'i', true) };
     }
     if (search && typeof search === 'string' && search.trim()) {
-      const searchTerm = search.trim();
+      const searchTerm = escapeRegex(search.trim());
       query.$or = [
         { title: { $regex: searchTerm, $options: 'i' } },
         { description: { $regex: searchTerm, $options: 'i' } },
@@ -724,7 +727,7 @@ router.get('/profile/:userId', async (req, res) => {
     if (token) {
       const jwt = require('jsonwebtoken');
       try {
-        const decoded = jwt.verify(token, process.env.JWT_SECRET || 'secret');
+        const decoded = jwt.verify(token, getJwtSecret());
         if (decoded && decoded.user && decoded.user.id) {
           const follow = await UserFollow.findOne({ follower_id: decoded.user.id, followed_id: req.params.userId });
           isFollowing = !!follow;
@@ -871,9 +874,8 @@ router.get('/recommendations', authMiddleware, async (req, res) => {
 // ==========================================
 
 // GET /api/creators/admin/content
-router.get('/admin/content', authMiddleware, async (req, res) => {
+router.get('/admin/content', authMiddleware, adminMiddleware, async (req, res) => {
   try {
-    // In a real app, verify admin role. Here we assume the frontend admin portal uses this.
     const items = await CreatorContent.find({})
       .sort({ createdAt: -1 })
       .populate('userId', 'name email profilePicture');
@@ -885,7 +887,7 @@ router.get('/admin/content', authMiddleware, async (req, res) => {
 });
 
 // POST /api/creators/admin/content/:id/action
-router.post('/admin/content/:id/action', authMiddleware, async (req, res) => {
+router.post('/admin/content/:id/action', authMiddleware, adminMiddleware, async (req, res) => {
   try {
     const { action } = req.body; // 'approve', 'suspend', 'delete'
     const item = await CreatorContent.findById(req.params.id);

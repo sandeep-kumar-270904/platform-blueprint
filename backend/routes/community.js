@@ -15,8 +15,8 @@ const Notification = require('../models/Notification');
 const authMiddleware = require('../middleware/auth');
 const notificationService = require('../services/notificationService');
 const jwt = require('jsonwebtoken');
-const axios = require('axios');
 const cheerio = require('cheerio');
+const { safeFetchExternalHtml } = require('../utils/urlSafety');
 
 const optionalAuth = async (req, res, next) => {
   let token = req.cookies?.accessToken;
@@ -372,11 +372,11 @@ router.get('/tags/popular', async (req, res) => {
 });
 
 // GET /api/community/link-preview
-router.get('/link-preview', async (req, res) => {
+router.get('/link-preview', authMiddleware, async (req, res) => {
   const { url } = req.query;
-  if (!url) return res.status(400).json({ message: 'URL is required' });
+  if (!url || typeof url !== 'string') return res.status(400).json({ message: 'URL is required' });
   try {
-    const response = await axios.get(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, timeout: 5000 });
+    const response = await safeFetchExternalHtml(url);
     const $ = cheerio.load(response.data);
     const title = $('meta[property="og:title"]').attr('content') || $('title').text() || '';
     const description = $('meta[property="og:description"]').attr('content') || $('meta[name="description"]').attr('content') || '';
@@ -385,6 +385,9 @@ router.get('/link-preview', async (req, res) => {
 
     res.json({ title, description, image, siteName, url });
   } catch (err) {
+    if (err.message && (err.message.includes('Blocked') || err.message.includes('protocol') || err.message.includes('Credentials') || err.message.includes('Invalid URL'))) {
+      return res.status(400).json({ message: err.message });
+    }
     res.status(400).json({ message: 'Failed to fetch preview' });
   }
 });
@@ -573,7 +576,7 @@ router.post('/posts', authMiddleware, async (req, res) => {
       if (urlMatch) {
         try {
           const url = urlMatch[0];
-          const response = await axios.get(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, timeout: 5000 });
+          const response = await safeFetchExternalHtml(url);
           const $ = cheerio.load(response.data);
           const title = $('meta[property="og:title"]').attr('content') || $('title').text() || '';
           const description = $('meta[property="og:description"]').attr('content') || $('meta[name="description"]').attr('content') || '';

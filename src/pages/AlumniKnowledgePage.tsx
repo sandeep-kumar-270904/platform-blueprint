@@ -6,6 +6,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { BookOpen, ThumbsUp, MessageSquare, Clock } from 'lucide-react';
 import { toast } from 'sonner';
+import { sanitizeHtml } from '@/utils/sanitizeHtml';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
@@ -95,7 +96,7 @@ export const AlumniKnowledgePage: React.FC = () => {
                   </div>
                   
                   {/* Since CommunityPost content can be large/rich text, we clamp it for the preview */}
-                  <div className="prose prose-sm max-w-none text-gray-700 line-clamp-3 mb-4" dangerouslySetInnerHTML={{ __html: post.content }} />
+                  <div className="prose prose-sm max-w-none text-gray-700 line-clamp-3 mb-4" dangerouslySetInnerHTML={{ __html: sanitizeHtml(post.content || '') }} />
                   
                   {post.image_urls && post.image_urls.length > 0 && (
                     <div className="mb-4 rounded-lg overflow-hidden border">

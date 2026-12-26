@@ -8,6 +8,7 @@ const QAAnswer = require('../models/QAAnswer');
 const MentorProfile = require('../models/MentorProfile');
 const User = require('../models/User');
 const Report = require('../models/Report');
+const { buildSafeRegex } = require('../utils/regexSafety');
 
 // --- FORUMS ---
 
@@ -254,7 +255,7 @@ router.get('/alumni', auth, async (req, res) => {
     const { year, company, field } = req.query;
     const filter = { isActive: true, graduationYear: { $exists: true } };
     if (year) filter.graduationYear = parseInt(year);
-    if (company) filter.currentCompany = new RegExp(company, 'i');
+    if (company) filter.currentCompany = buildSafeRegex(company, 'i');
     if (field) filter.expertise = field; // matching expertise
 
     const alumni = await MentorProfile.find(filter)

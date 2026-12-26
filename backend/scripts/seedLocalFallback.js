@@ -4,6 +4,7 @@ const NewsArticle = require('../models/NewsArticle');
 const NewsSourceHealth = require('../models/NewsSourceHealth');
 const seedQuizzes = require('./seedQuizzes');
 const Quiz = require('../models/Quiz');
+const { getJwtSecret } = require('../config/secrets');
 
 async function seedLocalFallback() {
   try {
@@ -24,10 +25,11 @@ async function seedLocalFallback() {
       lastName: 'User'
     });
     await admin.save();
-    const jwt = require('jsonwebtoken');
-    console.log("================ ADMIN TOKEN ================");
-    console.log(jwt.sign({ id: admin._id, role: admin.role }, process.env.JWT_SECRET || 'your-secret-key'));
-    console.log("=============================================");
+    if (process.env.NODE_ENV !== 'production') {
+      const jwt = require('jsonwebtoken');
+      jwt.sign({ id: admin._id, role: admin.role }, getJwtSecret());
+      console.log('✅ Seeded local fallback admin user (admin@test.com).');
+    }
 
     // 2. Create a normal user with preferences
     const user = new User({

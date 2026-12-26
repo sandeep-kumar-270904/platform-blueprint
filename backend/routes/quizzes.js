@@ -14,6 +14,7 @@ const notificationService = require('../services/notificationService');
 const multer = require('multer');
 const { parse } = require('csv-parse/sync');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
+const { buildSafeRegex } = require('../utils/regexSafety');
 
 
 const upload = multer({ 
@@ -1024,7 +1025,7 @@ router.get('/check-skill', authMiddleware, async (req, res) => {
     if (!skill) return res.status(400).json({ message: 'Skill required' });
     
     // Check if any quiz category exactly matches (case-insensitive) the skill
-    const quiz = await Quiz.findOne({ category: { $regex: new RegExp(`^${skill}$`, 'i') }, status: 'published' });
+    const quiz = await Quiz.findOne({ category: { $regex: buildSafeRegex(skill, 'i', true) }, status: 'published' });
     if (quiz) {
       return res.json({ exists: true, quizId: quiz._id });
     }

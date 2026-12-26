@@ -3,23 +3,16 @@ const router = express.Router();
 const mongoose = require('mongoose');
 const AdminActionLog = require('../models/AdminActionLog');
 const User = require('../models/User'); // Required to check roles
+const authMiddleware = require('../middleware/auth');
+const adminMiddleware = require('../middleware/admin');
+const { buildSafeRegex } = require('../utils/regexSafety');
 
-// Middleware to verify admin status
-const isAdmin = async (req, res, next) => {
-  try {
-    const user = await User.findById(req.user.id);
-    if (!user || user.role !== 'admin') {
-      return res.status(403).json({ message: 'Access denied. Admin only.' });
-    }
-    req.adminUser = user;
-    next();
-  } catch (error) {
-    res.status(500).json({ message: 'Server error' });
-  }
-};
-
-// Protect all routes
-router.use(isAdmin);
+// Protect all routes with JWT auth + DB-verified admin check
+router.use(authMiddleware, adminMiddleware);
+router.use((req, res, next) => {
+  req.adminUser = { ...req.user, _id: req.user.id || req.user._id };
+  next();
+});
 
 // GET /api/admin/collections - Get all registered models
 router.get('/', (req, res) => {
@@ -45,7 +38,7 @@ router.get('/:modelName', async (req, res) => {
     if (search && search.trim() !== '') {
       // Basic text search across common string fields
       const paths = Object.keys(Model.schema.paths).filter(path => Model.schema.paths[path].instance === 'String');
-      const searchRegex = new RegExp(search, 'i');
+      const searchRegex = buildSafeRegex(search, 'i');
       query = {
         $or: paths.map(path => ({ [path]: searchRegex }))
       };
@@ -59,11 +52,14 @@ router.get('/:modelName', async (req, res) => {
       sort.created_at = -1;
     }
 
-    const records = await Model.find(query)
+    let dbQuery = Model.find(query)
       .sort(sort)
       .limit(parseInt(limit))
-      .skip((parseInt(page) - 1) * parseInt(limit))
-      .lean();
+      .skip((parseInt(page) - 1) * parseInt(limit));
+    if (req.params.modelName === 'User') {
+      dbQuery = dbQuery.select('-password -passwordHash -resetPasswordToken -emailVerificationToken -twoFactorSecret');
+    }
+    const records = await dbQuery.lean();
       
     const total = await Model.countDocuments(query);
     
@@ -93,9 +89,13 @@ router.put('/:modelName/:id', async (req, res) => {
     const before = await Model.findById(req.params.id).lean();
     if (!before) return res.status(404).json({ message: 'Record not found' });
 
-    // Prevent overriding critical fields like _id directly through mass assignment, but allow deep edits
+    // Prevent overriding critical fields directly through mass assignment
     const updateData = { ...req.body };
     delete updateData._id;
+    if (req.params.modelName === 'User') {
+      delete updateData.password;
+      delete updateData.passwordHash;
+    }
 
     // We use findOneAndUpdate to apply updates
     const after = await Model.findOneAndUpdate({ _id: req.params.id }, updateData, { new: true, runValidators: true }).lean();
