@@ -487,17 +487,12 @@ export const Header = () => {
               size="sm"
               onClick={openCommandPalette}
               aria-label="Search StudentHub"
-              className="hidden sm:inline-flex w-9 xl:w-44 h-9 justify-center xl:justify-between text-muted-foreground px-0 xl:px-3 bg-surface border-border hover:bg-accent hover:text-accent-foreground"
+              className="hidden sm:inline-flex w-9 lg:w-48 xl:w-56 h-9 rounded-full justify-center lg:justify-start gap-2.5 px-0 lg:px-3.5 border-slate-300/80 dark:border-white/15 bg-white/75 dark:bg-white/[0.04] text-slate-500 dark:text-slate-300/75 hover:bg-white dark:hover:bg-white/[0.08] hover:text-slate-800 dark:hover:text-white hover:border-slate-400/80 dark:hover:border-white/25 shadow-none transition-colors"
             >
-              <span className="flex items-center gap-2 truncate">
-                <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className="hidden xl:inline text-xs font-normal truncate">
-                  Search...
-                </span>
+              <Search className="h-4 w-4 shrink-0 stroke-[1.75]" aria-hidden="true" />
+              <span className="hidden lg:inline text-[13.5px] font-normal truncate">
+                Search...
               </span>
-              <kbd className="hidden xl:inline-flex items-center rounded border border-border bg-surface-muted px-1.5 py-0.5 text-[10px] font-mono">
-                Ctrl K
-              </kbd>
             </Button>
 
             <IconButton
@@ -667,14 +662,14 @@ export const Header = () => {
             <Button
               type="button"
               variant="outline"
-              className="w-full justify-start gap-2 text-muted-foreground"
+              className="w-full h-10 rounded-full justify-start gap-2.5 px-4 border-slate-300/80 dark:border-white/15 bg-white/75 dark:bg-white/[0.04] text-slate-500 dark:text-slate-300/80 hover:bg-white dark:hover:bg-white/[0.08] shadow-none"
               onClick={() => {
                 setMobileMenuOpen(false);
                 openCommandPalette();
               }}
             >
-              <Search className="h-4 w-4" aria-hidden="true" />
-              <span>Search modules & resources...</span>
+              <Search className="h-4 w-4 shrink-0 stroke-[1.75]" aria-hidden="true" />
+              <span className="text-[13.5px] font-normal">Search...</span>
             </Button>
 
             {user && (
