@@ -32,16 +32,21 @@ export const MyCollaborations = ({ userId }: { userId: string }) => {
   const [teamIds, setTeamIds] = useState<string[]>([]);
 
   const fetchCollabs = useCallback(async () => {
+    if (!userId) {
+      setLoading(false);
+      return;
+    }
     try {
       const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
       const token = localStorage.getItem('token');
       const res = await fetch(`${API_URL}/api/dashboard/my-collaborations`, {
-        headers: { 'Authorization': `Bearer ${token}` }
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        credentials: 'include'
       });
       if (res.ok) {
         const data = await res.json();
-        setCollabs(data);
-        setTeamIds(data.map((c: any) => c.team_id));
+        setCollabs(Array.isArray(data) ? data : []);
+        setTeamIds(Array.isArray(data) ? data.map((c: any) => c.team_id) : []);
       } else {
         setCollabs([]);
         setTeamIds([]);

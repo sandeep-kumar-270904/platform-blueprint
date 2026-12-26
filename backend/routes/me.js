@@ -72,6 +72,13 @@ router.get('/quiz-dashboard', authMiddleware, async (req, res) => {
     const totalAttempts = attempts.length;
     const completedAttempts = attempts.filter(a => a.status === 'completed').length;
     const abandonedAttempts = attempts.filter(a => a.status === 'abandoned').length;
+    const scoredAttempts = attempts.filter(
+      a => a.status === 'completed' && typeof a.percentageScore === 'number' && !Number.isNaN(a.percentageScore)
+    );
+    const averageScore =
+      scoredAttempts.length > 0
+        ? Number((scoredAttempts.reduce((sum, a) => sum + a.percentageScore, 0) / scoredAttempts.length).toFixed(1))
+        : 0;
 
     // Badges & Stats
 
@@ -103,6 +110,7 @@ router.get('/quiz-dashboard', authMiddleware, async (req, res) => {
         totalAttempts,
         completedAttempts,
         abandonedAttempts,
+        averageScore,
         currentStreak: userDoc.quizStreak?.current || 0,
         longestStreak: userDoc.quizStreak?.longest || 0,
         totalPoints: userDoc.totalQuizPoints || 0,

@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { formatDistanceToNow } from "date-fns";
-import { createAuthenticatedSocket, getAuthToken } from "@/lib/socket";
+import { createAuthenticatedSocket, closeSocketCleanly, getAuthToken } from "@/lib/socket";
 import { useAuth } from "@/hooks/useAuth";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
@@ -111,7 +111,7 @@ export const NotificationBell = () => {
 
     return () => {
       clearInterval(interval);
-      newSocket.disconnect();
+      closeSocketCleanly(newSocket);
     };
   }, [user?.id]);
 

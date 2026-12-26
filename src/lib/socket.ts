@@ -19,6 +19,7 @@ export function createAuthenticatedSocket(
 ): Socket {
   const token = getAuthToken();
   return io(url, {
+    transports: ['websocket', 'polling'],
     reconnectionAttempts: 4,
     reconnectionDelay: 2000,
     reconnectionDelayMax: 10000,
@@ -29,4 +30,26 @@ export function createAuthenticatedSocket(
     },
     withCredentials: true
   });
+}
+
+export function closeSocketCleanly(socket: Socket | null | undefined) {
+  if (!socket) return;
+  if (typeof socket.off === 'function') {
+    socket.off();
+  }
+  if (socket.connected || typeof socket.once !== 'function') {
+    socket.disconnect();
+    return;
+  }
+  let closed = false;
+  const finalize = () => {
+    if (closed) return;
+    closed = true;
+    socket.disconnect();
+  };
+  socket.once('connect', finalize);
+  socket.once('connect_error', finalize);
+  if (typeof window !== 'undefined') {
+    window.setTimeout(finalize, 2500);
+  }
 }

@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { useAuth } from "@/hooks/useAuth";
 import { formatDistanceToNow } from "date-fns";
 import { motion, AnimatePresence } from "framer-motion";
-import io from 'socket.io-client';
+import { createAuthenticatedSocket, closeSocketCleanly, getAuthToken } from "@/lib/socket";
 
 interface Notification {
   id: string;
@@ -59,9 +59,10 @@ export const NotificationCenter = () => {
     const fetchNotifications = async () => {
       try {
         const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-        const token = localStorage.getItem('token');
+        const token = getAuthToken();
         const res = await fetch(`${API_URL}/api/notifications`, {
-          headers: { 'Authorization': `Bearer ${token}` }
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          credentials: 'include'
         });
         if (res.ok) {
           const data = await res.json();
@@ -75,10 +76,7 @@ export const NotificationCenter = () => {
     const interval = setInterval(fetchNotifications, 15000);
 
     const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-    const socket = io(API_URL, {
-      auth: { token: localStorage.getItem('token') },
-      withCredentials: true
-    });
+    const socket = createAuthenticatedSocket(API_URL);
     socket.emit('join_user_room', user.id);
     socket.on('notification:new', (newNotification: any) => {
       setNotifications(prev => {
@@ -95,7 +93,7 @@ export const NotificationCenter = () => {
 
     return () => {
       clearInterval(interval);
-      socket.disconnect();
+      closeSocketCleanly(socket);
     };
   }, [user]);
 

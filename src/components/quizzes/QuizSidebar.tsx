@@ -22,16 +22,15 @@ export function QuizSidebar({
   const [userStats, setUserStats] = useState<any>(null);
   
   useEffect(() => {
-    if (user) {
-      fetch(`${API_URL}/api/me/quiz-dashboard`, {
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
-        }
-      })
-      .then(r => r.ok ? r.json() : null)
-      .then(d => d && setUserStats(d.summary))
+    if (!user) return;
+    const token = localStorage.getItem('token');
+    fetch(`${API_URL}/api/me/quiz-dashboard`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      credentials: 'include'
+    })
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => d?.summary && setUserStats(d.summary))
       .catch(console.error);
-    }
   }, [user]);
 
   return (
@@ -49,15 +48,15 @@ export function QuizSidebar({
               <div className="space-y-3 text-sm">
                 <div className="flex justify-between items-center">
                   <span className="text-muted-foreground">Total Quizzes</span>
-                  <span className="font-medium text-foreground">{userStats.totalAttempts}</span>
+                  <span className="font-medium text-foreground">{userStats.totalAttempts ?? 0}</span>
                 </div>
                 <div className="flex justify-between items-center">
                   <span className="text-muted-foreground">Total Points</span>
-                  <span className="font-medium text-primary">{userStats.totalPoints}</span>
+                  <span className="font-medium text-primary">{userStats.totalPoints ?? 0}</span>
                 </div>
                 <div className="flex justify-between items-center">
                   <span className="text-muted-foreground">Avg Score</span>
-                  <span className="font-medium text-foreground">{userStats.averageScore.toFixed(1)}%</span>
+                  <span className="font-medium text-foreground">{Number(userStats.averageScore ?? 0).toFixed(1)}%</span>
                 </div>
               </div>
             ) : (

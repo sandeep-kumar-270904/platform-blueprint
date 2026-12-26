@@ -3,6 +3,9 @@ const router = express.Router();
 const authMiddleware = require('../middleware/auth');
 const Note = require('../models/Note');
 const Idea = require('../models/Idea');
+const Team = require('../models/Team');
+const TeamMember = require('../models/TeamMember');
+const TeamApplication = require('../models/TeamApplication');
 const StudyGroup = require('../models/StudyGroup');
 const Notification = require('../models/Notification');
 const VirtualClassroom = require('../models/VirtualClassroom');
@@ -390,6 +393,82 @@ router.get('/my-ideas', authMiddleware, async (req, res) => {
     const userId = await getTargetUserId(req);
     const ideas = await Idea.find({ user_id: userId }).sort({ created_at: -1 });
     res.json(ideas);
+  } catch (error) {
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// GET /api/dashboard/my-collaborations
+router.get('/my-collaborations', authMiddleware, async (req, res) => {
+  try {
+    const userId = await getTargetUserId(req);
+    const [memberships, createdTeams, acceptedApps, sharedIdeas] = await Promise.all([
+      TeamMember.find({ user_id: userId }).populate('team_id').lean(),
+      Team.find({ creator: userId }).lean(),
+      TeamApplication.find({ applicant: userId, status: 'accepted' }).populate('team').lean(),
+      Idea.find({ 'collaborators.user': userId }).lean()
+    ]);
+
+    const byKey = new Map();
+
+    for (const m of memberships) {
+      if (!m.team_id) continue;
+      const t = m.team_id;
+      const idStr = t._id.toString();
+      if (!byKey.has(idStr)) {
+        byKey.set(idStr, {
+          team_id: idStr,
+          role: m.role || 'member',
+          team_name: t.title || t.name || 'Untitled Team',
+          idea_title: t.description ? null : null,
+          idea_category: t.category || null
+        });
+      }
+    }
+
+    for (const t of createdTeams) {
+      const idStr = t._id.toString();
+      if (!byKey.has(idStr)) {
+        byKey.set(idStr, {
+          team_id: idStr,
+          role: 'founder',
+          team_name: t.title || t.name || 'Untitled Team',
+          idea_title: null,
+          idea_category: t.category || null
+        });
+      }
+    }
+
+    for (const app of acceptedApps) {
+      if (!app.team) continue;
+      const t = app.team;
+      const idStr = t._id.toString();
+      if (!byKey.has(idStr)) {
+        byKey.set(idStr, {
+          team_id: idStr,
+          role: app.role || 'member',
+          team_name: t.title || t.name || 'Untitled Team',
+          idea_title: null,
+          idea_category: t.category || null
+        });
+      }
+    }
+
+    for (const idea of sharedIdeas) {
+      const collab = (idea.collaborators || []).find((c) => c.user?.toString() === userId.toString());
+      const idStr = `idea-${idea._id.toString()}`;
+      if (!byKey.has(idStr)) {
+        byKey.set(idStr, {
+          team_id: idStr,
+          role: collab?.role || 'collaborator',
+          team_name: idea.title || 'Innovation Idea',
+          idea_title: idea.title || null,
+          idea_category: idea.category || null
+        });
+      }
+    }
+
+    res.json(Array.from(byKey.values()));
   } catch (error) {
     res.status(500).json({ message: 'Server error' });
   }

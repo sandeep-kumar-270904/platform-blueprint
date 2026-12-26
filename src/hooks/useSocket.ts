@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Socket } from 'socket.io-client';
-import { createAuthenticatedSocket } from '@/lib/socket';
+import { createAuthenticatedSocket, closeSocketCleanly } from '@/lib/socket';
 import { useAuth } from '@/hooks/useAuth';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
@@ -25,7 +25,7 @@ export const useSocket = () => {
     setSocket(newSocket);
 
     return () => {
-      newSocket.disconnect();
+      closeSocketCleanly(newSocket);
       setSocket(null);
     };
   }, [user?.id, token]);
