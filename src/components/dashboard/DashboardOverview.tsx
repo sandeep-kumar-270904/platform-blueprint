@@ -1,38 +1,45 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
-import { format, formatDistanceToNow } from "date-fns";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge, StatusBadge } from "@/components/ui/badge";
+import {
+  addDays,
+  format,
+  formatDistanceToNow,
+  isSameDay,
+  startOfWeek,
+} from "date-fns";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { StatCard } from "@/components/ui/stat-card";
-import { SectionHeader } from "@/components/ui/section-header";
-import { ListItem } from "@/components/ui/list-item";
-import { PageHeading } from "@/components/ui/typography";
-import { ProgressIndicator } from "@/components/ui/progress";
 import { Skeleton, SkeletonList } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/EmptyState";
 import { useAuth } from "@/hooks/useAuth";
 import { useRecentModules } from "@/hooks/useRecentModules";
 import { useCommandCenterData } from "@/hooks/useCommandCenterData";
 import { isAdminUser, isHostUser, isRecruiterUser } from "@/config/navigation";
+import { cn } from "@/lib/utils";
 import {
   ArrowRight,
+  ArrowUpRight,
   Users,
   Lightbulb,
   Target,
   Calendar,
-  Flame,
   BookOpen,
   FileText,
   Briefcase,
   Video,
   GraduationCap,
   CheckCircle2,
-  Clock,
   Bell,
   ShieldCheck,
   Radio,
   Sparkles,
+  ChevronRight,
+  Plus,
+  Clock,
+  Layers,
+  Award,
+  Flame,
 } from "lucide-react";
 
 export interface DashboardStats {
@@ -76,6 +83,10 @@ export const DashboardOverview = ({
     refetch: refetchCmd,
   } = useCommandCenterData(targetUserId);
 
+  const [selectedDay, setSelectedDay] = useState<Date | null>(null);
+  const [hoveredPointIdx, setHoveredPointIdx] = useState<number | null>(null);
+  const [hoveredBarIndex, setHoveredBarIndex] = useState<number | null>(null);
+
   const combinedLoading = Boolean(isLoading || cmdLoading);
   const currentStreak = stats.currentStreak ?? 0;
 
@@ -95,9 +106,11 @@ export const DashboardOverview = ({
     Boolean(user?.degree || user?.graduation_year),
     Boolean(user?.avatar_url || user?.profilePicture),
   ];
+  const completedProfileFields = profileChecks.filter(Boolean).length;
   const profileCompletion = Math.round(
-    (profileChecks.filter(Boolean).length / profileChecks.length) * 100
+    (completedProfileFields / profileChecks.length) * 100
   );
+  const unlockedBadgesCount = achievements.filter((a) => !a.locked).length;
 
   // Real derived recommended actions
   const nextActions: Array<{
@@ -158,39 +171,293 @@ export const DashboardOverview = ({
           href: "/events",
         };
 
-  const containerVariants = {
-    hidden: { opacity: 0 },
-    visible: {
-      opacity: 1,
-      transition: { staggerChildren: prefersReducedMotion ? 0 : 0.04 },
-    },
-  };
-
-  const itemVariants = {
-    hidden: { opacity: 0, y: prefersReducedMotion ? 0 : 8 },
-    visible: {
-      opacity: 1,
-      y: 0,
-      transition: { duration: 0.22, ease: "easeOut" },
-    },
-  };
-
   const placementValue = !cmdData.placement
     ? "—"
     : cmdData.placement.status === "active"
     ? `${cmdData.placement.readinessScore}%`
-    : "Not started";
+    : "0%";
 
-  const placementHelper = !cmdData.placement
-    ? "Placement summary unavailable"
-    : cmdData.placement.status === "active"
-    ? `${cmdData.placement.dsaSolved} DSA solved · ${cmdData.placement.mocksCompleted} mocks`
-    : "Start DSA or mock interview track";
+  const latestResumeAts =
+    typeof cmdData.resumes[0]?.atsScore?.score === "number" &&
+    cmdData.resumes[0].atsScore.score > 0
+      ? `ATS ${cmdData.resumes[0].atsScore.score}/100`
+      : null;
 
-  const quizHelper =
-    cmdData.learning.quizAttempts > 0
-      ? `${cmdData.learning.avgQuizScore}% avg · ${cmdData.learning.roadmapStepsDone} steps`
-      : "No quiz attempts yet";
+  // Row 1: 4 Spotlight Track Cards (TalentOS-inspired top row adapted for StudentHub modules)
+  const spotlightTracks = [
+    {
+      id: "learning",
+      title: "Learning & Quizzes",
+      subtitle: "Practice quizzes, study rooms, and course materials.",
+      href: "/quizzes",
+      icon: BookOpen,
+      iconBg:
+        "bg-pink-50 text-pink-600 border-pink-200/70 dark:bg-pink-500/15 dark:text-pink-300 dark:border-pink-500/20",
+      status: cmdData.learning.quizAttempts > 0 ? "Active" : "Ready",
+      statusPill:
+        cmdData.learning.quizAttempts > 0
+          ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+          : "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300",
+      metricLabel: "Attempts",
+      metricValue: `${cmdData.learning.quizAttempts} · ${cmdData.learning.avgQuizScore}% avg`,
+      metaLabel: "Rooms",
+      metaValue: `${cmdData.learning.studyGroups} groups · ${cmdData.learning.classroomsJoined} classes`,
+    },
+    {
+      id: "placement",
+      title: "Placement & DSA",
+      subtitle: "Coding practice, mock interviews, and company prep.",
+      href: "/placement",
+      icon: Briefcase,
+      iconBg:
+        "bg-sky-50 text-sky-600 border-sky-200/70 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/20",
+      status: cmdData.placement?.status === "active" ? "Active" : "Open",
+      statusPill:
+        cmdData.placement?.status === "active"
+          ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+          : "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300",
+      metricLabel: "Readiness",
+      metricValue: `${placementValue} (${cmdData.placement?.dsaSolved ?? 0} DSA)`,
+      metaLabel: "Mocks",
+      metaValue: `${cmdData.placement?.mocksCompleted ?? 0} completed`,
+    },
+    {
+      id: "resumes",
+      title: "Resumes & Portfolio",
+      subtitle: "Craft ATS resumes, portfolios, and cover letters.",
+      href: "/resume-builder",
+      icon: FileText,
+      iconBg:
+        "bg-violet-50 text-violet-600 border-violet-200/70 dark:bg-violet-500/15 dark:text-violet-300 dark:border-violet-500/20",
+      status: cmdData.resumes.length > 0 ? "Active" : "Draft",
+      statusPill:
+        cmdData.resumes.length > 0
+          ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+          : "bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300",
+      metricLabel: "Documents",
+      metricValue: `${cmdData.resumes.length} saved`,
+      metaLabel: "ATS Check",
+      metaValue: latestResumeAts || (cmdData.resumes.length > 0 ? "Ready" : "Not scored"),
+    },
+    {
+      id: "teams",
+      title: "Innovation & Teams",
+      subtitle: "Pitch startup ideas, join teams, and enter hackathons.",
+      href: "/team-hunt",
+      icon: Users,
+      iconBg:
+        "bg-teal-50 text-teal-600 border-teal-200/70 dark:bg-teal-500/15 dark:text-teal-300 dark:border-teal-500/20",
+      status:
+        (stats.teamsCount ?? 0) + (stats.ideasCount ?? 0) > 0
+          ? "Active"
+          : "Open",
+      statusPill:
+        (stats.teamsCount ?? 0) + (stats.ideasCount ?? 0) > 0
+          ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+          : "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300",
+      metricLabel: "Teams",
+      metricValue: `${stats.teamsCount ?? 0} active`,
+      metaLabel: "Ideas & Events",
+      metaValue: `${stats.ideasCount ?? 0} ideas · ${stats.eventsCount ?? 0} events`,
+    },
+  ];
+
+  // Row 2: 4 Clean KPI Cards (TalentOS middle KPI strip)
+  const kpiCards = [
+    {
+      label: "Quizzes Completed",
+      value: cmdData.learning.quizAttempts,
+      helper:
+        cmdData.learning.quizAttempts > 0
+          ? `${cmdData.learning.avgQuizScore}% average score`
+          : "Attempt your first quiz",
+      href: "/quizzes",
+      icon: Target,
+      iconBg: "bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300",
+    },
+    {
+      label: "Placement Readiness",
+      value: placementValue,
+      helper:
+        cmdData.placement?.status === "active"
+          ? `${cmdData.placement.dsaSolved} DSA · ${cmdData.placement.mocksCompleted} mocks`
+          : "Start DSA or mock prep",
+      href: "/placement",
+      icon: Briefcase,
+      iconBg: "bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300",
+    },
+    {
+      label: "Notes Shared",
+      value: stats.notesCount ?? 0,
+      helper: `${stats.notesViews ?? 0} views · ${stats.notesDownloads ?? 0} downloads`,
+      href: "/notes",
+      icon: Layers,
+      iconBg: "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300",
+    },
+    {
+      label: "Upcoming Schedule",
+      value: cmdData.upcomingTimeline.length,
+      helper:
+        cmdData.upcomingTimeline.length > 0
+          ? "Events, classrooms & sessions"
+          : "No scheduled commitments",
+      href: "/events",
+      icon: Calendar,
+      iconBg: "bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300",
+    },
+  ];
+
+  // Current week strip anchored on Monday for Schedule gradient panel
+  const today = new Date();
+  const weekStart = startOfWeek(today, { weekStartsOn: 1 });
+  const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
+
+  const visibleTimeline = selectedDay
+    ? cmdData.upcomingTimeline.filter((item) =>
+        isSameDay(new Date(item.date), selectedDay)
+      )
+    : cmdData.upcomingTimeline;
+
+  // Real metrics across modules for Area Curve & Bar Breakdown (0 invented points)
+  const moduleSeries = [
+    { label: "Notes", value: stats.notesCount ?? 0, accent: "#00C4B8" },
+    { label: "Quizzes", value: cmdData.learning.quizAttempts, accent: "#7C5CFC" },
+    { label: "Groups", value: cmdData.learning.studyGroups, accent: "#00C4B8" },
+    { label: "Classes", value: cmdData.learning.classroomsJoined, accent: "#7C5CFC" },
+    { label: "Events", value: stats.eventsCount ?? 0, accent: "#00C4B8" },
+    {
+      label: "Teams",
+      value: (stats.teamsCount ?? 0) + (stats.ideasCount ?? 0),
+      accent: "#7C5CFC",
+    },
+  ];
+  const maxSeriesVal = Math.max(1, ...moduleSeries.map((s) => s.value));
+  const totalActivityItems = moduleSeries.reduce((s, item) => s + item.value, 0);
+
+  // Indigo Smooth Area Curve coordinates (viewBox 340 x 120)
+  const chartWidth = 340;
+  const chartTop = 18;
+  const chartBottom = 100;
+  const chartSpanY = chartBottom - chartTop;
+  const curvePoints = moduleSeries.map((item, idx) => {
+    const x = 18 + (idx / (moduleSeries.length - 1)) * (chartWidth - 36);
+    const ratio = item.value / maxSeriesVal;
+    const y = chartBottom - ratio * chartSpanY;
+    return { ...item, x, y };
+  });
+  const linePath = curvePoints
+    .map((pt, i) => `${i === 0 ? "M" : "L"} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`)
+    .join(" ");
+  const areaPath = `${linePath} L ${curvePoints[curvePoints.length - 1].x.toFixed(
+    1
+  )} ${chartBottom} L ${curvePoints[0].x.toFixed(1)} ${chartBottom} Z`;
+
+  // Real semi-circular gauge for Profile Health
+  const gaugeRadius = 56;
+  const gaugeArcLength = Math.PI * gaugeRadius;
+  const gaugeProgress = (profileCompletion / 100) * gaugeArcLength;
+
+  // Workspace Table Rows derived strictly from real state
+  const workspaceRows = [
+    {
+      id: "resume",
+      initials: "RS",
+      avatarBg:
+        "bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300",
+      title:
+        cmdData.resumes.length > 0
+          ? cmdData.resumes[0].title || "Untitled Resume"
+          : "Create your first ATS Resume",
+      subtitle:
+        cmdData.resumes.length > 0
+          ? `${cmdData.resumes.length} saved ${
+              cmdData.resumes.length === 1 ? "resume" : "resumes"
+            }`
+          : "Resume Builder",
+      statusLabel: latestResumeAts
+        ? latestResumeAts
+        : cmdData.resumes.length > 0
+        ? "Saved"
+        : "Not started",
+      statusTone:
+        cmdData.resumes.length > 0
+          ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+          : "bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300",
+      dotColor: cmdData.resumes.length > 0 ? "bg-emerald-500" : "bg-amber-500",
+      when: cmdData.resumes[0]?.updated_at
+        ? formatDistanceToNow(new Date(cmdData.resumes[0].updated_at), {
+            addSuffix: true,
+          })
+        : "Ready to build",
+      category: "Career & Portfolio",
+      href: "/resume-builder",
+    },
+    {
+      id: "collab",
+      initials: "TM",
+      avatarBg:
+        "bg-teal-100 text-teal-700 dark:bg-teal-500/20 dark:text-teal-300",
+      title: `${stats.teamsCount ?? 0} Teams · ${stats.ideasCount ?? 0} Ideas`,
+      subtitle: "Innovation & Team Hunt",
+      statusLabel:
+        (stats.teamsCount ?? 0) + (stats.ideasCount ?? 0) > 0
+          ? "Active"
+          : "Open",
+      statusTone:
+        (stats.teamsCount ?? 0) + (stats.ideasCount ?? 0) > 0
+          ? "bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300"
+          : "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300",
+      dotColor:
+        (stats.teamsCount ?? 0) + (stats.ideasCount ?? 0) > 0
+          ? "bg-violet-500"
+          : "bg-slate-400",
+      when: `${stats.eventsCount ?? 0} registered events`,
+      category: "Collaboration",
+      href: "/team-hunt",
+    },
+    ...(recentModules.length > 0
+      ? recentModules.slice(0, 2).map((mod, idx) => ({
+          id: `recent-${mod.href}-${idx}`,
+          initials: mod.label
+            .split(/\s+/)
+            .slice(0, 2)
+            .map((w) => w[0]?.toUpperCase() || "")
+            .join(""),
+          avatarBg:
+            "bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300",
+          title: mod.label,
+          subtitle: mod.groupLabel,
+          statusLabel: "Visited",
+          statusTone:
+            "bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300",
+          dotColor: "bg-sky-500",
+          when: formatDistanceToNow(mod.visitedAt, { addSuffix: true }),
+          category: mod.groupLabel,
+          href: mod.href,
+        }))
+      : [
+          {
+            id: "learning-starter",
+            initials: "LR",
+            avatarBg:
+              "bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300",
+            title: "Learning Resources & Study Groups",
+            subtitle: `${cmdData.learning.classroomsJoined} classrooms · ${
+              stats.notesCount ?? 0
+            } notes`,
+            statusLabel:
+              cmdData.learning.studyGroups > 0 || (stats.notesCount ?? 0) > 0
+                ? "Active"
+                : "Explore",
+            statusTone:
+              "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300",
+            dotColor: "bg-emerald-500",
+            when: `${cmdData.learning.roadmapStepsDone} roadmap steps`,
+            category: "Learning",
+            href: "/learning-resources",
+          },
+        ]),
+  ];
 
   const timelineIcon = (type: string) => {
     switch (type) {
@@ -205,500 +472,927 @@ export const DashboardOverview = ({
     }
   };
 
+  const containerVariants = {
+    hidden: { opacity: 0 },
+    visible: {
+      opacity: 1,
+      transition: { staggerChildren: prefersReducedMotion ? 0 : 0.04 },
+    },
+  };
+
+  const itemVariants = {
+    hidden: { opacity: 0, y: prefersReducedMotion ? 0 : 8 },
+    visible: {
+      opacity: 1,
+      y: 0,
+      transition: { duration: 0.24, ease: [0.22, 1, 0.36, 1] as const },
+    },
+  };
+
+  const cardSurface =
+    "rounded-[20px] bg-white dark:bg-[#0D1A34] border border-slate-200/80 dark:border-white/10 shadow-[0_4px_24px_-10px_rgba(15,23,42,0.06)] dark:shadow-[0_12px_36px_-12px_rgba(0,0,0,0.55)]";
+
   return (
     <motion.div
-      className="space-y-6"
+      className="space-y-5"
       variants={containerVariants}
       initial="hidden"
       animate="visible"
     >
-      {/* Band 1: Welcome & Profile Summary + Primary CTA */}
-      <motion.div variants={itemVariants} className="space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 rounded-xl border border-border bg-surface p-5 shadow-xs">
-          <div className="space-y-1.5 min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <PageHeading>
-                {greeting}
-                {firstName ? `, ${firstName}` : ""}
-              </PageHeading>
-              <StatusBadge status="success" label="Active" />
-            </div>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm text-muted-foreground">
-              {user?.university && <span>{user.university}</span>}
-              {user?.degree && (
-                <>
-                  {user?.university && <span aria-hidden="true">•</span>}
-                  <span>{user.degree}</span>
-                </>
-              )}
-              <span>
-                {user?.university || user?.degree ? "• " : ""}Profile{" "}
-                <strong className="font-medium text-foreground tabular-nums">
-                  {profileCompletion}%
-                </strong>{" "}
-                complete
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            {profileCompletion < 100 && setActiveSection && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setActiveSection("profile")}
-              >
-                Edit Profile
-              </Button>
+      {/* ============================================================
+          BAND 1: EXECUTIVE HEADER + TALENTOS-STYLE COMPACT STATUS STRIP
+         ============================================================ */}
+      <motion.div
+        variants={itemVariants}
+        className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 px-0.5"
+      >
+        <div className="space-y-1 min-w-0">
+          <div className="flex flex-wrap items-center gap-2 text-xs sm:text-[13px] text-slate-500 dark:text-slate-400">
+            <span className="font-medium text-slate-700 dark:text-slate-200">
+              {greeting}
+              {firstName ? `, ${firstName}` : ""}
+            </span>
+            {user?.university && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="truncate">{user.university}</span>
+              </>
             )}
-            <Button size="sm" asChild>
-              <Link to={primaryAction.href}>
-                {primaryAction.label}
-                <ArrowRight className="ml-1.5 h-4 w-4" aria-hidden="true" />
-              </Link>
-            </Button>
+            {user?.degree && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>{user.degree}</span>
+              </>
+            )}
           </div>
+          <h1 className="text-[26px] sm:text-[32px] leading-tight font-semibold tracking-tight text-slate-900 dark:text-white">
+            Let&apos;s get to work
+          </h1>
         </div>
 
-        {/* Error Alert if summary failed cleanly */}
-        {(hasSummaryError || cmdError) && (
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {/* Streak Badge Pill (Real Data) */}
+          <span className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full bg-white dark:bg-[#0D1A34] border border-slate-200/80 dark:border-white/10 text-xs font-semibold text-slate-800 dark:text-slate-100 tabular-nums shadow-2xs">
+            <Flame className="h-3.5 w-3.5 text-amber-500 fill-amber-500" aria-hidden="true" />
+            <span>
+              {stats.currentStreak !== null ? `${currentStreak}d Streak` : "—"}
+            </span>
+          </span>
+
+          {/* Unlocked Badges / Status Pill (Real Data) */}
+          <span className="hidden sm:inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-white dark:bg-[#0D1A34] border border-slate-200/80 dark:border-white/10 text-xs font-medium text-slate-700 dark:text-slate-200">
+            <Award className="h-3.5 w-3.5 text-[#7C5CFC]" aria-hidden="true" />
+            <span>{unlockedBadgesCount} badges unlocked</span>
+          </span>
+
+          {profileCompletion < 100 && setActiveSection && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setActiveSection("profile")}
+              className="rounded-full h-9 px-3.5 bg-white dark:bg-[#0D1A34] border-slate-200/80 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/10 text-xs font-medium"
+            >
+              Edit Profile
+            </Button>
+          )}
+
+          <Button
+            size="sm"
+            asChild
+            className="rounded-full h-9 px-4 bg-gradient-to-r from-[#7C5CFC] to-[#6366F1] hover:from-[#6D48F5] hover:to-[#4F46E5] text-white shadow-[0_6px_18px_-4px_rgba(124,92,252,0.45)] text-xs font-medium"
+          >
+            <Link to={primaryAction.href}>
+              <span>{primaryAction.label}</span>
+              <ArrowRight className="ml-1.5 h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          </Button>
+        </div>
+      </motion.div>
+
+      {/* Explicit Error Recovery Banner */}
+      {(hasSummaryError || cmdError) && (
+        <motion.div variants={itemVariants}>
           <ErrorState
             title="Some workspace metrics could not be loaded"
-            description={cmdError || "Check your connection or retry refreshing the dashboard."}
+            description={
+              cmdError || "Check your connection or retry refreshing the dashboard."
+            }
             onRetry={() => {
               onRetrySummary?.();
               refetchCmd();
             }}
           />
-        )}
+        </motion.div>
+      )}
 
-        {/* Real 4-Metric KPI Strip */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <StatCard
-            label="Active Streak"
-            value={
-              stats.currentStreak !== null ? `${currentStreak}d` : "—"
-            }
-            helper={
-              currentStreak > 0
-                ? "Consecutive active days"
-                : "Complete an activity today"
-            }
-            icon={Flame}
-            loading={isLoading}
-          />
-          <StatCard
-            label="Quizzes Completed"
-            value={cmdData.learning.quizAttempts}
-            helper={quizHelper}
-            icon={Target}
-            loading={combinedLoading}
-            href="/quizzes"
-          />
-          <StatCard
-            label="Placement Readiness"
-            value={placementValue}
-            helper={placementHelper}
-            icon={Briefcase}
-            loading={cmdLoading}
-            href="/placement"
-          />
-          <StatCard
-            label="Upcoming Schedule"
-            value={cmdData.upcomingTimeline.length}
-            helper={
-              cmdData.upcomingTimeline.length > 0
-                ? "Events, classrooms & sessions"
-                : "No scheduled commitments"
-            }
-            icon={Calendar}
-            loading={cmdLoading}
-            href="/events"
-          />
-        </div>
+      {/* ============================================================
+          BAND 2: 4 SPOTLIGHT TRACK CARDS (TalentOS Top Row Style)
+         ============================================================ */}
+      <motion.div
+        variants={itemVariants}
+        className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
+      >
+        {spotlightTracks.map((track) => (
+          <Link
+            key={track.id}
+            to={track.href}
+            className={cn(
+              cardSurface,
+              "group p-4 sm:p-5 flex flex-col justify-between gap-4 transition-all hover:-translate-y-0.5 hover:shadow-md hover:border-slate-300/90 dark:hover:border-white/20"
+            )}
+          >
+            <div className="space-y-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div
+                  className={cn(
+                    "h-9 w-9 rounded-xl border flex items-center justify-center shrink-0",
+                    track.iconBg
+                  )}
+                >
+                  <track.icon className="h-4 w-4" aria-hidden="true" />
+                </div>
+                <span className="h-7 w-7 rounded-full border border-slate-200/70 dark:border-white/10 flex items-center justify-center text-slate-400 group-hover:text-slate-800 dark:group-hover:text-white transition-colors">
+                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </span>
+              </div>
+
+              <div>
+                <h2 className="text-[15px] font-semibold tracking-tight text-slate-900 dark:text-white group-hover:text-[#7C5CFC] dark:group-hover:text-violet-300 transition-colors truncate">
+                  {track.title}
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-1 mt-0.5">
+                  {track.subtitle}
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-white/5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-400 dark:text-slate-500">Status</span>
+                <span
+                  className={cn(
+                    "rounded-md px-2 py-0.5 text-[11px] font-medium",
+                    track.statusPill
+                  )}
+                >
+                  {track.status}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-400 dark:text-slate-500">
+                  {track.metricLabel}
+                </span>
+                <span className="font-semibold text-slate-800 dark:text-slate-100 tabular-nums truncate">
+                  {combinedLoading ? "…" : track.metricValue}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-400 dark:text-slate-500">
+                  {track.metaLabel}
+                </span>
+                <span className="font-medium text-slate-700 dark:text-slate-200 tabular-nums truncate">
+                  {combinedLoading ? "…" : track.metaValue}
+                </span>
+              </div>
+            </div>
+          </Link>
+        ))}
       </motion.div>
 
-      {/* Band 2: 12-Column Action Grid */}
-      <motion.div variants={itemVariants} className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Main Column (8 Cols) */}
-        <div className="lg:col-span-8 space-y-6 min-w-0">
-          {/* A. Continue Previous Activity / Quick Launch */}
-          <Card>
-            <CardHeader className="pb-3 flex flex-row items-center justify-between gap-2">
-              <CardTitle className="text-base font-semibold flex items-center gap-2">
-                <Clock className="h-4 w-4 text-primary" aria-hidden="true" />
-                {recentModules.length > 0
-                  ? "Continue where you left off"
-                  : "Quick Start Workspace"}
-              </CardTitle>
-              {setActiveSection && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="text-xs h-8"
-                  onClick={() => setActiveSection("links")}
-                >
-                  All shortcuts
-                  <ArrowRight className="ml-1 h-3.5 w-3.5" aria-hidden="true" />
-                </Button>
-              )}
-            </CardHeader>
-            <CardContent className="pt-0 space-y-2">
-              {recentModules.length > 0 ? (
-                recentModules.map((mod) => (
-                  <ListItem
-                    key={mod.href}
-                    to={mod.href}
-                    icon={Clock}
-                    title={mod.label}
-                    description={`Visited in ${mod.groupLabel}`}
-                    trailing={
-                      <span className="text-xs text-muted-foreground hidden sm:inline">
-                        {formatDistanceToNow(mod.visitedAt, { addSuffix: true })}
-                      </span>
-                    }
-                    showChevron
-                  />
-                ))
-              ) : (
-                <>
-                  <ListItem
-                    to="/resume-builder"
-                    icon={FileText}
-                    title="Build or upload your Resume"
-                    description="Create ATS-ready resumes & cover letters"
-                    showChevron
-                  />
-                  <ListItem
-                    to="/study-groups"
-                    icon={Users}
-                    title="Join a Study Group"
-                    description="Collaborate in peer study rooms"
-                    showChevron
-                  />
-                  <ListItem
-                    to="/events"
-                    icon={Calendar}
-                    title="Discover Hackathons & Events"
-                    description="Register for campus workshops and competitions"
-                    showChevron
-                  />
-                </>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* B. Upcoming Activities & Deadlines */}
-          <Card>
-            <CardHeader className="pb-3 flex flex-row items-center justify-between gap-2">
-              <CardTitle className="text-base font-semibold flex items-center gap-2">
-                <Calendar className="h-4 w-4 text-primary" aria-hidden="true" />
-                Upcoming Activities & Sessions
-              </CardTitle>
-              <Link
-                to="/events"
-                className="text-xs font-medium text-primary hover:underline"
+      {/* ============================================================
+          BAND 3: 4 CLEAN KPI STAT CARDS (TalentOS Metric Strip Style)
+         ============================================================ */}
+      <motion.div
+        variants={itemVariants}
+        className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
+      >
+        {kpiCards.map((kpi) => (
+          <Link
+            key={kpi.label}
+            to={kpi.href}
+            className={cn(
+              cardSurface,
+              "group p-4 sm:p-5 flex flex-col justify-between gap-3 transition-all hover:shadow-md hover:border-slate-300/90 dark:hover:border-white/20"
+            )}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[13.5px] font-medium text-slate-600 dark:text-slate-300">
+                {kpi.label}
+              </span>
+              <div
+                className={cn(
+                  "h-7 w-7 rounded-lg flex items-center justify-center shrink-0",
+                  kpi.iconBg
+                )}
               >
-                Browse Events
-              </Link>
-            </CardHeader>
-            <CardContent className="pt-0">
-              {cmdLoading ? (
-                <SkeletonList count={3} />
-              ) : cmdData.upcomingTimeline.length === 0 ? (
-                <EmptyState
-                  icon={Calendar}
-                  title="No upcoming sessions or events"
-                  description="Your registered events, scheduled virtual classrooms, and confirmed mentor sessions will appear here."
-                  actionLabel="Explore Events"
-                  actionHref="/events"
-                />
-              ) : (
-                <div className="space-y-2">
-                  {cmdData.upcomingTimeline.map((item) => (
-                    <ListItem
-                      key={item.id}
-                      to={item.href}
-                      icon={timelineIcon(item.type)}
-                      title={item.title}
-                      description={`${format(new Date(item.date), "EEE, MMM d · p")}${
-                        item.meta ? ` · ${item.meta}` : ""
-                      }`}
-                      trailing={
-                        <Badge variant="secondary" className="text-[11px] font-medium">
-                          {item.badge}
-                        </Badge>
-                      }
-                      showChevron
+                <kpi.icon className="h-3.5 w-3.5" aria-hidden="true" />
+              </div>
+            </div>
+
+            {combinedLoading ? (
+              <Skeleton className="h-9 w-24" />
+            ) : (
+              <div>
+                <p className="text-[30px] leading-none font-semibold tracking-tight text-slate-900 dark:text-white tabular-nums">
+                  {kpi.value}
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-2 truncate">
+                  {kpi.helper}
+                </p>
+              </div>
+            )}
+          </Link>
+        ))}
+      </motion.div>
+
+      {/* ============================================================
+          BAND 4: MAIN WORKSPACE + CHARTS (8 COLS) & SCHEDULE RAIL (4 COLS)
+         ============================================================ */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+        {/* LEFT COLUMN (8 Cols) */}
+        <div className="xl:col-span-8 space-y-5 min-w-0">
+          {/* A. Active Workspace Table Card */}
+          <motion.div variants={itemVariants} className={cn(cardSurface, "p-5 sm:p-6")}>
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <div>
+                <h2 className="text-[16.5px] font-semibold tracking-tight text-slate-900 dark:text-white">
+                  Active Workspace
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Resumes, collaborations, and recently visited modules
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                {setActiveSection && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection("links")}
+                    className="rounded-full px-3 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 transition-colors"
+                  >
+                    All Shortcuts
+                  </button>
+                )}
+                <Link
+                  to="/resume-builder"
+                  className="inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-medium bg-violet-50 text-violet-700 hover:bg-violet-100 dark:bg-violet-500/15 dark:text-violet-300 dark:hover:bg-violet-500/25 transition-colors"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>New Resume</span>
+                </Link>
+              </div>
+            </div>
+
+            {cmdLoading ? (
+              <SkeletonList count={3} />
+            ) : (
+              <div className="divide-y divide-slate-100 dark:divide-white/5">
+                <div className="hidden md:grid grid-cols-12 gap-3 pb-2.5 text-[11.5px] font-medium text-slate-400 dark:text-slate-500">
+                  <div className="col-span-5">Workspace Item</div>
+                  <div className="col-span-2">Status</div>
+                  <div className="col-span-2">Activity</div>
+                  <div className="col-span-2">Category</div>
+                  <div className="col-span-1 text-right">Open</div>
+                </div>
+
+                {workspaceRows.map((row) => (
+                  <Link
+                    key={row.id}
+                    to={row.href}
+                    className="group grid grid-cols-1 md:grid-cols-12 gap-2.5 md:gap-3 py-3.5 items-center rounded-xl px-2 -mx-2 hover:bg-slate-50/90 dark:hover:bg-white/[0.04] transition-colors"
+                  >
+                    <div className="md:col-span-5 flex items-center gap-3 min-w-0">
+                      <div
+                        className={cn(
+                          "h-9 w-9 rounded-full flex items-center justify-center text-xs font-semibold shrink-0",
+                          row.avatarBg
+                        )}
+                      >
+                        {row.initials}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[13.5px] font-medium text-slate-900 dark:text-white truncate group-hover:text-[#7C5CFC] dark:group-hover:text-violet-300 transition-colors">
+                          {row.title}
+                        </p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                          {row.subtitle}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="md:col-span-2 flex items-center">
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11.5px] font-medium",
+                          row.statusTone
+                        )}
+                      >
+                        <span
+                          className={cn("h-1.5 w-1.5 rounded-full", row.dotColor)}
+                          aria-hidden="true"
+                        />
+                        {row.statusLabel}
+                      </span>
+                    </div>
+
+                    <div className="md:col-span-2 text-xs text-slate-600 dark:text-slate-300 truncate">
+                      {row.when}
+                    </div>
+
+                    <div className="md:col-span-2 text-xs text-slate-500 dark:text-slate-400 truncate">
+                      {row.category}
+                    </div>
+
+                    <div className="hidden md:flex md:col-span-1 justify-end">
+                      <span className="h-7 w-7 rounded-full border border-slate-200/80 dark:border-white/10 flex items-center justify-center text-slate-400 group-hover:text-slate-800 dark:group-hover:text-white group-hover:border-slate-300 transition-colors">
+                        <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </span>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </motion.div>
+
+          {/* B. Visual Analytics Row (Indigo Curve Card + Workload Bars + Profile Health Gauge) */}
+          <motion.div
+            variants={itemVariants}
+            className="grid grid-cols-1 md:grid-cols-12 gap-4"
+          >
+            {/* Card 1 (5 cols): Activity Curve (TalentOS "Candidate Growth" style with real data) */}
+            <div className={cn(cardSurface, "md:col-span-5 p-5 flex flex-col justify-between")}>
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-[15px] font-semibold text-slate-900 dark:text-white">
+                    Activity Footprint
+                  </h3>
+                  <p className="text-[11.5px] text-slate-500 dark:text-slate-400">
+                    {hoveredPointIdx !== null
+                      ? `${curvePoints[hoveredPointIdx].label}: ${curvePoints[hoveredPointIdx].value} recorded`
+                      : `${totalActivityItems} total items across modules`}
+                  </p>
+                </div>
+                <Link
+                  to="/analytics"
+                  aria-label="Open Analytics"
+                  className="h-7 w-7 rounded-full border border-slate-200/80 dark:border-white/10 flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors shrink-0"
+                >
+                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+              </div>
+
+              <div className="mt-2">
+                <svg
+                  viewBox={`0 0 ${chartWidth} 118`}
+                  className="w-full h-32 overflow-visible"
+                  role="img"
+                  aria-label={`Activity footprint chart across ${moduleSeries.length} modules`}
+                >
+                  <defs>
+                    <linearGradient id="indigoAreaFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#7C5CFC" stopOpacity="0.28" />
+                      <stop offset="100%" stopColor="#7C5CFC" stopOpacity="0.02" />
+                    </linearGradient>
+                  </defs>
+                  {[28, 64, 100].map((yLine) => (
+                    <line
+                      key={yLine}
+                      x1="12"
+                      y1={yLine}
+                      x2={chartWidth - 12}
+                      y2={yLine}
+                      stroke="currentColor"
+                      strokeDasharray="3 4"
+                      className="text-slate-200 dark:text-white/10"
                     />
                   ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          {/* C. Learning, Career & Collaboration Snapshot */}
-          <div className="space-y-3">
-            <SectionHeader title="Module Snapshots" as="h2" />
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {/* Learning Card */}
-              <Card className="flex flex-col">
-                <CardContent className="p-5 flex-1 flex flex-col justify-between gap-4">
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                        Learning
-                      </span>
-                      <BookOpen className="h-4 w-4 text-primary" aria-hidden="true" />
-                    </div>
-                    <div className="space-y-2">
-                      <ProgressIndicator
-                        label="Avg Quiz Score"
-                        value={cmdData.learning.avgQuizScore}
-                        size="sm"
-                      />
-                      <p className="text-xs text-muted-foreground">
-                        {cmdData.learning.studyGroups} study groups ·{" "}
-                        {cmdData.learning.classroomsJoined} classrooms ·{" "}
-                        {stats.notesCount ?? 0} notes
-                      </p>
-                    </div>
-                  </div>
-                  <Button variant="outline" size="sm" asChild className="w-full justify-between">
-                    <Link to="/learning-resources">
-                      Learning Hub
-                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </Link>
-                  </Button>
-                </CardContent>
-              </Card>
-
-              {/* Career & Resume Card */}
-              <Card className="flex flex-col">
-                <CardContent className="p-5 flex-1 flex flex-col justify-between gap-4">
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                        Career & Resumes
-                      </span>
-                      <FileText className="h-4 w-4 text-primary" aria-hidden="true" />
-                    </div>
-                    {cmdLoading ? (
-                      <Skeleton className="h-12 w-full" />
-                    ) : cmdData.resumes.length > 0 ? (
-                      <>
-                        <p className="text-sm font-semibold text-foreground truncate">
-                          {cmdData.resumes[0].title || "Untitled Resume"}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {cmdData.resumes.length} saved{" "}
-                          {cmdData.resumes.length === 1 ? "resume" : "resumes"}
-                          {typeof cmdData.resumes[0].atsScore?.score === "number" &&
-                          cmdData.resumes[0].atsScore.score > 0
-                            ? ` · ATS ${cmdData.resumes[0].atsScore.score}/100`
-                            : ""}
-                        </p>
-                      </>
-                    ) : (
-                      <p className="text-xs text-muted-foreground">
-                        No resumes saved yet. Create a tailored resume or prepare for interviews.
-                      </p>
-                    )}
-                  </div>
-                  <Button variant="outline" size="sm" asChild className="w-full justify-between">
-                    <Link to="/resume-builder">
-                      Resume Suite
-                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </Link>
-                  </Button>
-                </CardContent>
-              </Card>
-
-              {/* Collaboration Card */}
-              <Card className="flex flex-col">
-                <CardContent className="p-5 flex-1 flex flex-col justify-between gap-4">
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                        Collaboration
-                      </span>
-                      <Users className="h-4 w-4 text-primary" aria-hidden="true" />
-                    </div>
-                    <p className="text-sm font-semibold text-foreground tabular-nums">
-                      {stats.teamsCount ?? 0} Teams · {stats.ideasCount ?? 0} Ideas
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {stats.eventsCount ?? 0} event registrations ·{" "}
-                      {achievements.filter((a) => !a.locked).length} unlocked badges
-                    </p>
-                  </div>
-                  <Button variant="outline" size="sm" asChild className="w-full justify-between">
-                    <Link to="/team-hunt">
-                      Team Hunt
-                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </Link>
-                  </Button>
-                </CardContent>
-              </Card>
+                  <path d={areaPath} fill="url(#indigoAreaFill)" />
+                  <path
+                    d={linePath}
+                    fill="none"
+                    stroke="#6366F1"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                  {curvePoints.map((pt, idx) => {
+                    const active = hoveredPointIdx === idx;
+                    return (
+                      <g
+                        key={pt.label}
+                        className="cursor-pointer"
+                        onMouseEnter={() => setHoveredPointIdx(idx)}
+                        onMouseLeave={() => setHoveredPointIdx(null)}
+                      >
+                        {active && (
+                          <line
+                            x1={pt.x}
+                            y1={pt.y}
+                            x2={pt.x}
+                            y2={chartBottom}
+                            stroke="#7C5CFC"
+                            strokeWidth="1.5"
+                            strokeDasharray="3 3"
+                          />
+                        )}
+                        <circle
+                          cx={pt.x}
+                          cy={pt.y}
+                          r={active ? 5 : 3.5}
+                          fill={active ? "#7C5CFC" : "#FFFFFF"}
+                          stroke="#6366F1"
+                          strokeWidth="2"
+                        />
+                        <text
+                          x={pt.x}
+                          y="114"
+                          textAnchor="middle"
+                          className="fill-slate-400 dark:fill-slate-500 text-[9.5px]"
+                        >
+                          {pt.label}
+                        </text>
+                      </g>
+                    );
+                  })}
+                </svg>
+              </div>
             </div>
-          </div>
+
+            {/* Card 2 (4 cols): Workload Bars */}
+            <div className={cn(cardSurface, "md:col-span-4 p-5 flex flex-col justify-between")}>
+              <div className="flex items-start justify-between gap-2 mb-2">
+                <div>
+                  <h3 className="text-[15px] font-semibold text-slate-900 dark:text-white">
+                    Workload
+                  </h3>
+                  <p className="text-[11.5px] text-slate-500 dark:text-slate-400">
+                    {hoveredBarIndex !== null
+                      ? `${moduleSeries[hoveredBarIndex].label}: ${moduleSeries[hoveredBarIndex].value}`
+                      : "Module breakdown"}
+                  </p>
+                </div>
+                <Link
+                  to="/learning-resources"
+                  aria-label="Open Learning Hub"
+                  className="h-7 w-7 rounded-full border border-slate-200/80 dark:border-white/10 flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors shrink-0"
+                >
+                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+              </div>
+
+              <div className="h-28 flex items-end justify-between gap-2 pt-3 pb-1 border-b border-dashed border-slate-200/80 dark:border-white/10">
+                {moduleSeries.slice(0, 5).map((bar, idx) => {
+                  const heightPct =
+                    bar.value > 0
+                      ? Math.max(18, Math.round((bar.value / maxSeriesVal) * 100))
+                      : 10;
+                  const isActive = hoveredBarIndex === idx;
+                  return (
+                    <button
+                      key={bar.label}
+                      type="button"
+                      onMouseEnter={() => setHoveredBarIndex(idx)}
+                      onMouseLeave={() => setHoveredBarIndex(null)}
+                      onFocus={() => setHoveredBarIndex(idx)}
+                      onBlur={() => setHoveredBarIndex(null)}
+                      aria-label={`${bar.label}: ${bar.value}`}
+                      className="flex-1 h-full flex flex-col justify-end items-center gap-1 focus-visible:outline-none"
+                    >
+                      <span
+                        className={cn(
+                          "text-[10px] font-semibold tabular-nums",
+                          isActive || bar.value > 0
+                            ? "text-slate-700 dark:text-slate-200"
+                            : "text-slate-400/70"
+                        )}
+                      >
+                        {bar.value}
+                      </span>
+                      <div
+                        className="w-full max-w-[22px] rounded-t-lg transition-all duration-300"
+                        style={{
+                          height: `${heightPct}%`,
+                          backgroundColor:
+                            bar.value > 0
+                              ? bar.accent
+                              : "rgba(148, 163, 184, 0.25)",
+                          opacity:
+                            hoveredBarIndex !== null && !isActive ? 0.5 : 1,
+                        }}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex items-center justify-between gap-2 pt-2 text-[10px] text-slate-500 dark:text-slate-400">
+                {moduleSeries.slice(0, 5).map((b) => (
+                  <span key={b.label} className="flex-1 text-center truncate">
+                    {b.label}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            {/* Card 3 (3 cols): Profile Health Semi-Circular Gauge */}
+            <div className={cn(cardSurface, "md:col-span-3 p-5 flex flex-col justify-between")}>
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-[15px] font-semibold text-slate-900 dark:text-white">
+                    Profile Health
+                  </h3>
+                  <p className="text-[11.5px] text-slate-500 dark:text-slate-400">
+                    {completedProfileFields}/{profileChecks.length} fields
+                  </p>
+                </div>
+                {setActiveSection && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection("profile")}
+                    aria-label="Edit Profile Details"
+                    className="h-7 w-7 rounded-full border border-slate-200/80 dark:border-white/10 flex items-center justify-center text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors shrink-0"
+                  >
+                    <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+
+              <div className="relative flex flex-col items-center justify-center my-1">
+                <svg
+                  viewBox="0 0 140 84"
+                  className="w-36 h-24 overflow-visible"
+                  role="img"
+                  aria-label={`Profile completion ${profileCompletion}%`}
+                >
+                  <defs>
+                    <linearGradient id="profileGaugeGrad" x1="0" y1="0" x2="1" y2="0">
+                      <stop offset="0%" stopColor="#F59E0B" />
+                      <stop offset="50%" stopColor="#00C4B8" />
+                      <stop offset="100%" stopColor="#7C5CFC" />
+                    </linearGradient>
+                  </defs>
+                  <path
+                    d="M 14 70 A 56 56 0 0 1 126 70"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="14"
+                    strokeLinecap="round"
+                    className="text-slate-100 dark:text-white/10"
+                  />
+                  <path
+                    d="M 14 70 A 56 56 0 0 1 126 70"
+                    fill="none"
+                    stroke="url(#profileGaugeGrad)"
+                    strokeWidth="14"
+                    strokeLinecap="round"
+                    strokeDasharray={`${gaugeProgress} ${gaugeArcLength}`}
+                  />
+                </svg>
+                <span className="-mt-7 rounded-full bg-[#00C4B8] text-white px-3 py-0.5 text-xs font-semibold shadow-sm tabular-nums">
+                  {profileCompletion}%
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 pt-1">
+                <span>Profile</span>
+                <span className="font-medium text-emerald-600 dark:text-emerald-400">
+                  {profileCompletion >= 80 ? "Complete" : "In progress"}
+                </span>
+              </div>
+            </div>
+          </motion.div>
         </div>
 
-        {/* Right Rail (4 Cols) */}
-        <div className="lg:col-span-4 space-y-6 min-w-0">
-          {/* 1. Recommended Next Actions */}
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base font-semibold flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />
-                Recommended Next Steps
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="pt-0 space-y-2">
-              {cmdLoading ? (
-                <SkeletonList count={3} />
-              ) : nextActions.length === 0 ? (
-                <div className="rounded-lg border border-[var(--status-success-border)] bg-[var(--status-success-bg)] p-3.5 space-y-2">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-[var(--status-success-fg)]">
-                    <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>Core workspace ready</span>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    Your profile, resume, quizzes, and team setup are active. Continue practicing in Placement Hub.
-                  </p>
-                  <Button size="sm" variant="outline" asChild className="w-full mt-1">
-                    <Link to="/placement">Open Placement Hub</Link>
-                  </Button>
-                </div>
-              ) : (
-                nextActions.map((act) =>
-                  act.section && setActiveSection ? (
-                    <ListItem
-                      key={act.id}
-                      onClick={() => setActiveSection(act.section)}
-                      icon={Lightbulb}
-                      title={act.label}
-                      description={act.detail}
-                      showChevron
-                    />
-                  ) : (
-                    <ListItem
-                      key={act.id}
-                      to={act.href}
-                      icon={ArrowRight}
-                      title={act.label}
-                      description={act.detail}
-                      showChevron
-                    />
-                  )
-                )
-              )}
-            </CardContent>
-          </Card>
+        {/* ============================================================
+            RIGHT RAIL (4 Cols): GRADIENT SCHEDULE + RECENT ACTIONS / NOTIFICATIONS
+           ============================================================ */}
+        <div className="xl:col-span-4 space-y-5 min-w-0">
+          {/* Vibrant Teal-to-Cobalt Gradient Schedule Panel */}
+          <motion.div
+            variants={itemVariants}
+            className="rounded-[24px] bg-gradient-to-br from-[#00C4B8] via-[#0B8FE6] to-[#4A6CF7] text-white p-5 sm:p-6 shadow-[0_18px_40px_-14px_rgba(11,143,230,0.45)]"
+          >
+            <div className="flex items-center justify-between gap-2 mb-4">
+              <h2 className="text-lg font-semibold tracking-tight">Schedule</h2>
+              <Link
+                to="/events"
+                className="rounded-full px-3.5 py-1.5 text-xs font-medium bg-white/20 hover:bg-white/30 text-white backdrop-blur-sm border border-white/25 transition-colors"
+              >
+                Explore Events
+              </Link>
+            </div>
 
-          {/* 2. Recent Notifications */}
-          <Card>
-            <CardHeader className="pb-3 flex flex-row items-center justify-between gap-2">
-              <CardTitle className="text-base font-semibold flex items-center gap-2">
-                <Bell className="h-4 w-4 text-primary" aria-hidden="true" />
+            <div className="flex items-center justify-between text-xs font-medium text-white/90 mb-3">
+              <span>{format(today, "MMMM, yyyy")}</span>
+              {selectedDay && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedDay(null)}
+                  className="underline text-white/90 hover:text-white"
+                >
+                  Show all ({cmdData.upcomingTimeline.length})
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-7 gap-1 mb-5">
+              {weekDays.map((day) => {
+                const isToday = isSameDay(day, today);
+                const isSelected = selectedDay ? isSameDay(day, selectedDay) : false;
+                const hasEvent = cmdData.upcomingTimeline.some((item) =>
+                  isSameDay(new Date(item.date), day)
+                );
+                return (
+                  <button
+                    key={day.toISOString()}
+                    type="button"
+                    onClick={() =>
+                      setSelectedDay((prev) =>
+                        prev && isSameDay(prev, day) ? null : day
+                      )
+                    }
+                    className={cn(
+                      "flex flex-col items-center justify-center py-2 rounded-2xl transition-all text-center",
+                      isSelected || (isToday && !selectedDay)
+                        ? "bg-white text-[#0B2545] shadow-md font-semibold"
+                        : "text-white/85 hover:bg-white/15"
+                    )}
+                  >
+                    <span className="text-[10px] opacity-80">
+                      {format(day, "EEE")}
+                    </span>
+                    <span className="text-sm font-semibold tabular-nums mt-0.5">
+                      {format(day, "d")}
+                    </span>
+                    <span
+                      className={cn(
+                        "mt-1 h-1 w-1 rounded-full",
+                        hasEvent
+                          ? isSelected || (isToday && !selectedDay)
+                            ? "bg-[#7C5CFC]"
+                            : "bg-white"
+                          : "opacity-0"
+                      )}
+                      aria-hidden="true"
+                    />
+                  </button>
+                );
+              })}
+            </div>
+
+            {cmdLoading ? (
+              <div className="space-y-3">
+                <div className="h-16 rounded-2xl bg-white/15 animate-pulse" />
+                <div className="h-16 rounded-2xl bg-white/15 animate-pulse" />
+              </div>
+            ) : visibleTimeline.length === 0 ? (
+              <div className="rounded-2xl bg-white/15 backdrop-blur-md border border-white/20 p-5 text-center space-y-2.5">
+                <Calendar className="h-7 w-7 mx-auto text-white/90" aria-hidden="true" />
+                <p className="text-sm font-medium">
+                  {selectedDay
+                    ? `No sessions on ${format(selectedDay, "MMM d")}`
+                    : "No upcoming sessions or events"}
+                </p>
+                <p className="text-xs text-white/80 leading-relaxed">
+                  Registered events, virtual classrooms, and mentor bookings will appear here.
+                </p>
+                <div className="pt-1">
+                  <Link
+                    to="/classrooms"
+                    className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium bg-white text-[#0B2545] hover:bg-white/90 transition-colors"
+                  >
+                    <span>Browse Classrooms</span>
+                    <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                  </Link>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2.5 max-h-[300px] overflow-y-auto pr-0.5">
+                {visibleTimeline.map((item) => {
+                  const Icon = timelineIcon(item.type);
+                  return (
+                    <Link
+                      key={item.id}
+                      to={item.href}
+                      className="group flex items-center gap-3 rounded-2xl bg-white/18 hover:bg-white/28 backdrop-blur-md border border-white/25 p-3 transition-all"
+                    >
+                      <div className="h-9 w-9 rounded-full bg-white text-[#0B2545] flex items-center justify-center shrink-0 shadow-xs">
+                        <Icon className="h-4 w-4" aria-hidden="true" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[13px] font-semibold text-white truncate">
+                          {item.title}
+                        </p>
+                        <p className="text-[11px] text-white/85 truncate">
+                          {format(new Date(item.date), "EEE, MMM d · p")}
+                          {item.meta ? ` · ${item.meta}` : ""}
+                        </p>
+                      </div>
+                      <Badge className="bg-white/20 hover:bg-white/25 text-white border-0 text-[10px] shrink-0">
+                        {item.badge}
+                      </Badge>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </motion.div>
+
+          {/* Recommended Next Steps (Clean TalentOS "Recent Candidates" Row Aesthetic) */}
+          <motion.div variants={itemVariants} className={cn(cardSurface, "p-5")}>
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <h3 className="text-[15px] font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-[#7C5CFC]" aria-hidden="true" />
+                Recommended Next Steps
+              </h3>
+            </div>
+            {cmdLoading ? (
+              <SkeletonList count={2} />
+            ) : nextActions.length === 0 ? (
+              <div className="rounded-xl border border-emerald-200/80 dark:border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-500/10 p-3.5 space-y-1.5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Core workspace ready</span>
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-300">
+                  Profile, resume, quizzes, and team collaboration are active.
+                </p>
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100 dark:divide-white/5">
+                {nextActions.map((act) =>
+                  act.section && setActiveSection ? (
+                    <button
+                      key={act.id}
+                      type="button"
+                      onClick={() => setActiveSection(act.section)}
+                      className="w-full text-left flex items-center gap-3 py-2.5 first:pt-1 last:pb-1 hover:bg-slate-50/80 dark:hover:bg-white/[0.04] rounded-lg px-1.5 -mx-1.5 transition-colors"
+                    >
+                      <div className="h-8 w-8 rounded-full bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300 flex items-center justify-center shrink-0">
+                        <Lightbulb className="h-3.5 w-3.5" aria-hidden="true" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-medium text-slate-900 dark:text-white truncate">
+                          {act.label}
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                          {act.detail}
+                        </p>
+                      </div>
+                      <ChevronRight className="h-3.5 w-3.5 text-slate-400 shrink-0" aria-hidden="true" />
+                    </button>
+                  ) : (
+                    <Link
+                      key={act.id}
+                      to={act.href || "/dashboard"}
+                      className="flex items-center gap-3 py-2.5 first:pt-1 last:pb-1 hover:bg-slate-50/80 dark:hover:bg-white/[0.04] rounded-lg px-1.5 -mx-1.5 transition-colors"
+                    >
+                      <div className="h-8 w-8 rounded-full bg-violet-50 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300 flex items-center justify-center shrink-0">
+                        <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-medium text-slate-900 dark:text-white truncate">
+                          {act.label}
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                          {act.detail}
+                        </p>
+                      </div>
+                      <ChevronRight className="h-3.5 w-3.5 text-slate-400 shrink-0" aria-hidden="true" />
+                    </Link>
+                  )
+                )}
+              </div>
+            )}
+          </motion.div>
+
+          {/* Notifications Card */}
+          <motion.div variants={itemVariants} className={cn(cardSurface, "p-5")}>
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <h3 className="text-[15px] font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                <Bell className="h-4 w-4 text-[#00C4B8]" aria-hidden="true" />
                 Notifications
-              </CardTitle>
+              </h3>
               {setActiveSection && (
                 <button
                   type="button"
                   onClick={() => setActiveSection("notifications")}
-                  className="text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded px-1"
+                  className="text-xs font-medium text-[#7C5CFC] hover:underline rounded px-1"
                 >
                   View all
                 </button>
               )}
-            </CardHeader>
-            <CardContent className="pt-0">
-              {cmdLoading ? (
-                <SkeletonList count={3} />
-              ) : cmdData.notifications.length === 0 ? (
-                <EmptyState
-                  icon={Bell}
-                  title="All caught up"
-                  description="No recent notifications right now."
-                />
-              ) : (
-                <ul className="divide-y divide-border">
-                  {cmdData.notifications.map((notif) => (
-                    <li key={notif._id} className="py-2.5 first:pt-0 last:pb-0 flex items-start gap-2.5">
-                      <span
-                        aria-hidden="true"
-                        className={`mt-1.5 h-2 w-2 rounded-full shrink-0 ${
-                          notif.isRead ? "bg-muted-foreground/30" : "bg-primary"
-                        }`}
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p
-                          className={`text-xs leading-snug ${
-                            notif.isRead
-                              ? "text-muted-foreground"
-                              : "font-medium text-foreground"
-                          }`}
-                        >
-                          {notif.message}
-                        </p>
-                        <p className="text-[11px] text-muted-foreground mt-1">
-                          {formatDistanceToNow(new Date(notif.createdAt), {
-                            addSuffix: true,
-                          })}
-                        </p>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </CardContent>
-          </Card>
+            </div>
+            {cmdLoading ? (
+              <SkeletonList count={2} />
+            ) : cmdData.notifications.length === 0 ? (
+              <EmptyState
+                icon={Bell}
+                title="All caught up"
+                description="No recent notifications right now."
+              />
+            ) : (
+              <ul className="divide-y divide-slate-100 dark:divide-white/5">
+                {cmdData.notifications.map((notif) => (
+                  <li
+                    key={notif._id}
+                    className="py-2.5 first:pt-0 last:pb-0 flex items-start gap-2.5"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "mt-1.5 h-2 w-2 rounded-full shrink-0",
+                        notif.isRead
+                          ? "bg-slate-300 dark:bg-slate-600"
+                          : "bg-[#7C5CFC]"
+                      )}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p
+                        className={cn(
+                          "text-xs leading-snug",
+                          notif.isRead
+                            ? "text-slate-500 dark:text-slate-400"
+                            : "font-medium text-slate-900 dark:text-white"
+                        )}
+                      >
+                        {notif.message}
+                      </p>
+                      <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
+                        {formatDistanceToNow(new Date(notif.createdAt), {
+                          addSuffix: true,
+                        })}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </motion.div>
 
-          {/* 3. Role-Gated Portals (Shown Strictly When Authorized) */}
+          {/* Role-Gated Portals */}
           {(isHostUser(user) || isRecruiterUser(user) || isAdminUser(user)) && (
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="text-base font-semibold flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 text-primary" aria-hidden="true" />
-                  Authorized Portals
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="pt-0 space-y-2">
+            <motion.div variants={itemVariants} className={cn(cardSurface, "p-5")}>
+              <h3 className="text-[15px] font-semibold text-slate-900 dark:text-white flex items-center gap-2 mb-3">
+                <ShieldCheck className="h-4 w-4 text-[#7C5CFC]" aria-hidden="true" />
+                Authorized Portals
+              </h3>
+              <div className="space-y-1.5">
                 {isHostUser(user) && (
-                  <ListItem
+                  <Link
                     to="/host-dashboard"
-                    icon={Radio}
-                    title="Host Console"
-                    description="Manage hosted classrooms & analytics"
-                    showChevron
-                  />
+                    className="flex items-center gap-3 rounded-xl p-2 hover:bg-slate-50 dark:hover:bg-white/[0.05] transition-colors"
+                  >
+                    <Radio className="h-4 w-4 text-teal-500 shrink-0" aria-hidden="true" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-medium text-slate-900 dark:text-white">
+                        Host Console
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        Manage classrooms & analytics
+                      </p>
+                    </div>
+                    <ChevronRight className="h-3.5 w-3.5 text-slate-400 shrink-0" aria-hidden="true" />
+                  </Link>
                 )}
                 {isRecruiterUser(user) && (
-                  <ListItem
+                  <Link
                     to="/recruiter/verify"
-                    icon={ShieldCheck}
-                    title="Recruiter Verification"
-                    description="Verify recruiter access & status"
-                    showChevron
-                  />
+                    className="flex items-center gap-3 rounded-xl p-2 hover:bg-slate-50 dark:hover:bg-white/[0.05] transition-colors"
+                  >
+                    <ShieldCheck className="h-4 w-4 text-sky-500 shrink-0" aria-hidden="true" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-medium text-slate-900 dark:text-white">
+                        Recruiter Verification
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        Verify recruiter access & status
+                      </p>
+                    </div>
+                    <ChevronRight className="h-3.5 w-3.5 text-slate-400 shrink-0" aria-hidden="true" />
+                  </Link>
                 )}
                 {isAdminUser(user) && (
-                  <ListItem
+                  <Link
                     to="/admin"
-                    icon={ShieldCheck}
-                    title="Admin Control Plane"
-                    description="Platform moderation & governance"
-                    showChevron
-                  />
+                    className="flex items-center gap-3 rounded-xl p-2 hover:bg-slate-50 dark:hover:bg-white/[0.05] transition-colors"
+                  >
+                    <ShieldCheck className="h-4 w-4 text-violet-500 shrink-0" aria-hidden="true" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-medium text-slate-900 dark:text-white">
+                        Admin Control Plane
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        Platform moderation & governance
+                      </p>
+                    </div>
+                    <ChevronRight className="h-3.5 w-3.5 text-slate-400 shrink-0" aria-hidden="true" />
+                  </Link>
                 )}
-              </CardContent>
-            </Card>
+              </div>
+            </motion.div>
           )}
         </div>
-      </motion.div>
+      </div>
     </motion.div>
   );
 };

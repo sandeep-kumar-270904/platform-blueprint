@@ -437,13 +437,13 @@ const Dashboard = () => {
   );
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-[#F3F6FA] dark:bg-[#071124]">
       <Header />
 
-      <div className="container mx-auto pt-5 pb-10 space-y-5">
+      <div className="container mx-auto pt-5 pb-12 space-y-5">
         {/* Impersonation Banner (Preserved for Admin Impersonation Route) */}
         {impersonateUserId && (
-          <div className="bg-[var(--status-error-bg)] border border-[var(--status-error-border)] text-[var(--status-error-fg)] p-4 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="bg-[var(--status-error-bg)] border border-[var(--status-error-border)] text-[var(--status-error-fg)] p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h3 className="font-semibold text-sm">Admin Impersonation Mode</h3>
               <p className="text-xs opacity-90">
@@ -476,11 +476,11 @@ const Dashboard = () => {
 
         {user || impersonateUserId ? (
           <>
-            {/* Unified Command Center Section Bar (Replaces Competing 23-Item Inner Sidebar) */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border pb-3">
+            {/* Executive Rounded-Full Section Pill Navigation Bar */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-1">
               <nav
                 aria-label="Dashboard sections"
-                className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0"
+                className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0"
               >
                 {PRIMARY_TABS.map((tab) => {
                   const active = currentSection === tab.id;
@@ -491,10 +491,10 @@ const Dashboard = () => {
                       onClick={() => setActiveSection(tab.id)}
                       aria-current={active ? "page" : undefined}
                       className={cn(
-                        "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition-colors shrink-0 min-h-9",
+                        "inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs sm:text-[13.5px] font-medium whitespace-nowrap transition-all shrink-0 h-9",
                         active
-                          ? "bg-primary text-primary-foreground shadow-xs"
-                          : "text-muted-foreground hover:text-foreground hover:bg-muted"
+                          ? "bg-[#7C5CFC] text-white shadow-[0_6px_16px_-4px_rgba(124,92,252,0.45)]"
+                          : "bg-white/85 dark:bg-white/[0.06] text-slate-600 dark:text-slate-300 border border-slate-200/70 dark:border-white/10 hover:bg-white dark:hover:bg-white/10 hover:text-slate-900 dark:hover:text-white"
                       )}
                     >
                       <tab.icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -505,8 +505,8 @@ const Dashboard = () => {
                             className={cn(
                               "ml-1 rounded-full px-1.5 py-0.2 text-[10px] font-semibold tabular-nums",
                               active
-                                ? "bg-primary-foreground/20 text-primary-foreground"
-                                : "bg-primary/10 text-primary"
+                                ? "bg-white/20 text-white"
+                                : "bg-violet-50 text-[#7C5CFC] dark:bg-violet-500/20 dark:text-violet-300"
                             )}
                           >
                             {stats.notificationsCount}
@@ -520,9 +520,14 @@ const Dashboard = () => {
                   <DropdownMenuTrigger asChild>
                     <Button
                       type="button"
-                      variant={isSecondarySectionActive ? "default" : "ghost"}
+                      variant={isSecondarySectionActive ? "default" : "outline"}
                       size="sm"
-                      className="h-9 gap-1.5 shrink-0 text-xs sm:text-sm"
+                      className={cn(
+                        "h-9 rounded-full px-4 gap-1.5 shrink-0 text-xs sm:text-[13.5px]",
+                        isSecondarySectionActive
+                          ? "bg-[#7C5CFC] hover:bg-[#6B48F5] text-white border-transparent shadow-[0_6px_16px_-4px_rgba(124,92,252,0.45)]"
+                          : "bg-white/85 dark:bg-white/[0.06] text-slate-600 dark:text-slate-300 border-slate-200/70 dark:border-white/10 hover:bg-white dark:hover:bg-white/10"
+                      )}
                     >
                       <span>More Tools</span>
                       <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />

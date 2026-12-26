@@ -124,10 +124,21 @@ router.post('/register', verifyCaptcha, async (req, res) => {
     const hashedPassword = await bcrypt.hash(password, salt);
     const verificationToken = crypto.randomBytes(32).toString('hex');
 
+    const rawUsernameBase =
+      typeof username === 'string' && username.trim()
+        ? username.trim()
+        : normalizedEmail.split('@')[0];
+    let resolvedUsername = rawUsernameBase;
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const existingByUsername = await User.findOne({ username: resolvedUsername }).select('_id').lean();
+      if (!existingByUsername) break;
+      resolvedUsername = `${rawUsernameBase}_${crypto.randomBytes(2).toString('hex')}`;
+    }
+
     user = new User({
       email: normalizedEmail,
       password: hashedPassword,
-      username: (typeof username === 'string' && username.trim()) ? username.trim() : normalizedEmail.split('@')[0],
+      username: resolvedUsername,
       full_name: typeof full_name === 'string' ? full_name.trim() : undefined,
       role: 'user',
       authProvider: 'local',
@@ -155,6 +166,10 @@ router.post('/register', verifyCaptcha, async (req, res) => {
       user: serializeAuthUser(user)
     });
   } catch (err) {
+    if (err?.code === 11000) {
+      return res.status(409).json({ message: 'An account with this email or username already exists' });
+    }
+    console.error('Register error:', err?.message || err);
     res.status(500).json({ message: 'Server error' });
   }
 });
