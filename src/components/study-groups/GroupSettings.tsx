@@ -97,8 +97,7 @@ export default function GroupSettings({ group, onUpdate }: GroupSettingsProps) {
     try {
       setIsDeleting(true);
       await deleteGroup(group._id);
-      // Navigation is handled by the hook (or we could navigate here if the hook doesn't)
-      window.location.href = '/placement/study-groups'; // Force navigation
+      window.location.href = '/study-groups';
     } catch (err: any) {
       setError(err.response?.data?.message || err.message || "Failed to delete group.");
       setIsDeleting(false);

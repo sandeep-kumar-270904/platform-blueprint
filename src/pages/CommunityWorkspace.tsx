@@ -49,6 +49,7 @@ import {
   leaveCommunity,
   updateCommunitySettings,
   updateCommunitySpace,
+  reorderCommunitySpaces,
   markSpaceVisited,
   fetchCommunityDiscussions,
   createCommunityDiscussion,
@@ -61,11 +62,14 @@ import {
   acceptQuestionAnswer,
   fetchCommunityMembers,
   manageCommunityMember,
+  transferCommunityOwnership,
   createCommunityInvite,
   fetchCommunityInvites,
   fetchCommunityResources,
   deleteCommunityResource,
   fetchCommunitySessions,
+  linkCommunitySession,
+  linkCommunityStudyGroup,
   fetchCommunityModeration,
   performModerationAction,
   submitCommunityReport,
@@ -79,10 +83,13 @@ import {
 import {
   fetchConnections,
   sendConnectionRequest,
+  revokeInvite,
   ConnectionRecord,
 } from '@/hooks/usePhase1Social';
 import {
   ArrowLeft,
+  ArrowUp,
+  ArrowDown,
   Menu,
   Hash,
   Megaphone,
@@ -94,6 +101,7 @@ import {
   Plus,
   Search,
   Pin,
+  Pencil,
   Bookmark,
   ThumbsUp,
   Sparkles,
@@ -105,6 +113,7 @@ import {
   Users,
   Shield,
   ShieldCheck,
+  ShieldAlert,
   Settings,
   Archive,
   RotateCcw,
@@ -117,6 +126,7 @@ import {
   Loader2,
   Check,
   X,
+  Link2,
 } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { toast } from 'sonner';
@@ -195,7 +205,29 @@ export default function CommunityWorkspace() {
     groups: any[];
     learningResources: any[];
     notes: any[];
-  }>({ teams: [], groups: [], learningResources: [], notes: [] });
+    events?: any[];
+    classrooms?: any[];
+  }>({ teams: [], groups: [], learningResources: [], notes: [], events: [], classrooms: [] });
+
+  // Edit Post modal state
+  const [editingPost, setEditingPost] = useState<CommunityDiscussion | null>(null);
+  const [editPostTitle, setEditPostTitle] = useState('');
+  const [editPostContent, setEditPostContent] = useState('');
+  const [editPostTags, setEditPostTags] = useState('');
+  const [savingPostEdit, setSavingPostEdit] = useState(false);
+
+  // Member sanction (warn / ban), invite email, session/group linking, ownership transfer
+  const [sanctionTarget, setSanctionTarget] = useState<{ user: any; mode: 'warn' | 'ban' } | null>(null);
+  const [sanctionReason, setSanctionReason] = useState('');
+  const [inviteEmailInput, setInviteEmailInput] = useState('');
+  const [inviteRoleInput, setInviteRoleInput] = useState<'member' | 'moderator'>('member');
+  const [linkSessionOpen, setLinkSessionOpen] = useState(false);
+  const [linkSessionType, setLinkSessionType] = useState<'event' | 'classroom'>('event');
+  const [linkSessionTargetId, setLinkSessionTargetId] = useState('');
+  const [linkGroupOpen, setLinkGroupOpen] = useState(false);
+  const [linkGroupTargetId, setLinkGroupTargetId] = useState('');
+  const [transferTargetId, setTransferTargetId] = useState('');
+  const [transferConfirmOpen, setTransferConfirmOpen] = useState(false);
 
   // Thread Drawer / Modal
   const [threadPost, setThreadPost] = useState<CommunityDiscussion | null>(null);
@@ -350,10 +382,17 @@ export default function CommunityWorkspace() {
   }, [communityId, workspace?.isRestrictedPreview, activeSection, resourceSearch, memberSearch, myRole, isStaff]);
 
   useEffect(() => {
-    if (communityId && user && (composerOpen || shareResourceOpen)) {
+    if (
+      communityId &&
+      user &&
+      (composerOpen || shareResourceOpen || linkSessionOpen || linkGroupOpen || activeSection === 'settings')
+    ) {
       fetchCommunityLinkOptions(communityId).then(setLinkOptions).catch(() => {});
     }
-  }, [communityId, user, composerOpen, shareResourceOpen]);
+    if (communityId && isAdminOrOwner && activeSection === 'settings') {
+      fetchCommunityMembers(communityId).then(setMembersData).catch(() => {});
+    }
+  }, [communityId, user, composerOpen, shareResourceOpen, linkSessionOpen, linkGroupOpen, activeSection, isAdminOrOwner]);
 
   useEffect(() => {
     if (inviteOpen && communityId && isStaff) {
@@ -1023,6 +1062,22 @@ export default function CommunityWorkspace() {
                                         <Pin className={`h-3.5 w-3.5 ${post.is_pinned ? 'text-amber-500' : ''}`} />
                                       </Button>
                                     )}
+                                    {author?._id === myId && (
+                                      <Button
+                                        size="icon"
+                                        variant="ghost"
+                                        className="h-7 w-7"
+                                        title="Edit post"
+                                        onClick={() => {
+                                          setEditingPost(post);
+                                          setEditPostTitle(post.title || '');
+                                          setEditPostContent(post.content || '');
+                                          setEditPostTags((post.tags || []).join(', '));
+                                        }}
+                                      >
+                                        <Pencil className="h-3.5 w-3.5" />
+                                      </Button>
+                                    )}
                                     <Button
                                       size="icon"
                                       variant="ghost"
@@ -1408,25 +1463,80 @@ export default function CommunityWorkspace() {
                                 )}
 
                                 {isStaff && m.role !== 'owner' && m.user._id !== myId && (
-                                  <Button
-                                    size="icon"
-                                    variant="ghost"
-                                    className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                                    title="Remove member"
-                                    onClick={async () => {
-                                      await manageCommunityMember(communityId, m.user._id, { action: 'remove' });
-                                      toast.success('Member removed');
-                                      loadWorkspace();
-                                      fetchCommunityMembers(communityId).then(setMembersData);
-                                    }}
-                                  >
-                                    <Ban className="h-4 w-4" />
-                                  </Button>
+                                  <>
+                                    <Button
+                                      size="icon"
+                                      variant="ghost"
+                                      className="h-8 w-8 text-muted-foreground hover:text-amber-600"
+                                      title="Warn member"
+                                      onClick={() => {
+                                        setSanctionTarget({ user: m.user, mode: 'warn' });
+                                        setSanctionReason('');
+                                      }}
+                                    >
+                                      <ShieldAlert className="h-4 w-4" />
+                                    </Button>
+                                    <Button
+                                      size="icon"
+                                      variant="ghost"
+                                      className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                                      title="Ban member"
+                                      onClick={() => {
+                                        setSanctionTarget({ user: m.user, mode: 'ban' });
+                                        setSanctionReason('');
+                                      }}
+                                    >
+                                      <Ban className="h-4 w-4" />
+                                    </Button>
+                                    <Button
+                                      size="icon"
+                                      variant="ghost"
+                                      className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                                      title="Remove member"
+                                      onClick={async () => {
+                                        await manageCommunityMember(communityId, m.user._id, { action: 'remove' });
+                                        toast.success('Member removed');
+                                        loadWorkspace();
+                                        fetchCommunityMembers(communityId).then(setMembersData);
+                                      }}
+                                    >
+                                      <Trash2 className="h-4 w-4" />
+                                    </Button>
+                                  </>
                                 )}
                               </div>
                             </div>
                           ))}
                         </div>
+
+                        {isStaff && membersData.bannedMembers.length > 0 && (
+                          <div className="pt-4 border-t space-y-2.5">
+                            <h4 className="text-xs font-semibold uppercase tracking-wider text-destructive">
+                              Banned Members ({membersData.bannedMembers.length})
+                            </h4>
+                            {membersData.bannedMembers.map((bm) => (
+                              <div key={bm._id} className="p-3 rounded-xl border border-destructive/25 bg-destructive/5 flex items-center justify-between gap-3">
+                                <div className="min-w-0">
+                                  <p className="text-sm font-semibold truncate">{bm.user?.full_name || bm.user?.username}</p>
+                                  <p className="text-xs text-muted-foreground truncate">
+                                    {bm.bannedReason || 'Banned by moderator'}
+                                  </p>
+                                </div>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={async () => {
+                                    await manageCommunityMember(communityId, bm.user._id, { action: 'unban' });
+                                    toast.success('Member unbanned');
+                                    fetchCommunityMembers(communityId).then(setMembersData);
+                                  }}
+                                >
+                                  Unban
+                                </Button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </CardContent>
                     </Card>
                   </div>
@@ -1435,9 +1545,14 @@ export default function CommunityWorkspace() {
                 {/* EVENTS & SESSIONS TAB */}
                 {activeSection === 'sessions' && (
                   <Card className="bg-white dark:bg-card border-slate-200/90">
-                    <CardHeader className="flex flex-row items-center justify-between gap-3">
+                    <CardHeader className="flex flex-wrap flex-row items-center justify-between gap-3">
                       <CardTitle className="text-lg">Events &amp; Virtual Classrooms</CardTitle>
-                      <div className="flex gap-2">
+                      <div className="flex flex-wrap gap-2">
+                        {isStaff && (
+                          <Button size="sm" variant="outline" onClick={() => setLinkSessionOpen(true)}>
+                            <Link2 className="h-3.5 w-3.5 mr-1.5" /> Link Existing
+                          </Button>
+                        )}
                         <Button size="sm" variant="outline" asChild>
                           <Link to="/events/create">Host Event</Link>
                         </Button>
@@ -1718,10 +1833,10 @@ export default function CommunityWorkspace() {
                       </CardContent>
                     </Card>
 
-                    {/* Manage & Archive/Restore Spaces */}
+                    {/* Manage, Reorder & Archive/Restore Spaces */}
                     <Card className="bg-white dark:bg-card border-slate-200/90">
                       <CardHeader className="flex flex-row items-center justify-between">
-                        <CardTitle className="text-base">Space Management &amp; Archive</CardTitle>
+                        <CardTitle className="text-base">Space Management, Order &amp; Archive</CardTitle>
                         <Button
                           size="sm"
                           variant="outline"
@@ -1734,7 +1849,7 @@ export default function CommunityWorkspace() {
                         </Button>
                       </CardHeader>
                       <CardContent className="space-y-2.5">
-                        {workspace.spaces.map((sp) => (
+                        {workspace.spaces.map((sp, spIdx) => (
                           <div key={sp._id} className="p-3 rounded-xl border flex items-center justify-between gap-3">
                             <div className="min-w-0">
                               <div className="flex items-center gap-2">
@@ -1743,7 +1858,39 @@ export default function CommunityWorkspace() {
                                 {sp.isArchived && <Badge variant="secondary" className="text-[10px]">Archived</Badge>}
                               </div>
                             </div>
-                            <div className="flex items-center gap-2 shrink-0">
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-7 w-7"
+                                title="Move up"
+                                disabled={spIdx === 0}
+                                onClick={async () => {
+                                  const nextOrder = workspace.spaces.map((item) => item._id);
+                                  [nextOrder[spIdx - 1], nextOrder[spIdx]] = [nextOrder[spIdx], nextOrder[spIdx - 1]];
+                                  await reorderCommunitySpaces(communityId, nextOrder);
+                                  toast.success('Space order updated');
+                                  loadWorkspace();
+                                }}
+                              >
+                                <ArrowUp className="h-3.5 w-3.5" />
+                              </Button>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-7 w-7"
+                                title="Move down"
+                                disabled={spIdx === workspace.spaces.length - 1}
+                                onClick={async () => {
+                                  const nextOrder = workspace.spaces.map((item) => item._id);
+                                  [nextOrder[spIdx], nextOrder[spIdx + 1]] = [nextOrder[spIdx + 1], nextOrder[spIdx]];
+                                  await reorderCommunitySpaces(communityId, nextOrder);
+                                  toast.success('Space order updated');
+                                  loadWorkspace();
+                                }}
+                              >
+                                <ArrowDown className="h-3.5 w-3.5" />
+                              </Button>
                               <Button
                                 size="sm"
                                 variant="ghost"
@@ -1778,6 +1925,39 @@ export default function CommunityWorkspace() {
                         ))}
                       </CardContent>
                     </Card>
+
+                    {/* Owner-Only Ownership Transfer */}
+                    {myRole === 'owner' && (
+                      <Card className="bg-white dark:bg-card border-amber-300/70 dark:border-amber-500/30">
+                        <CardHeader>
+                          <CardTitle className="text-base">Transfer Community Ownership</CardTitle>
+                        </CardHeader>
+                        <CardContent className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                          <Select value={transferTargetId} onValueChange={setTransferTargetId}>
+                            <SelectTrigger className="flex-1">
+                              <SelectValue placeholder="Select an active member..." />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {membersData.members
+                                .filter((m) => m.user?._id && m.user._id !== myId)
+                                .map((m) => (
+                                  <SelectItem key={m.user._id} value={m.user._id}>
+                                    {m.user.full_name || m.user.username} ({m.role})
+                                  </SelectItem>
+                                ))}
+                            </SelectContent>
+                          </Select>
+                          <Button
+                            type="button"
+                            variant="destructive"
+                            disabled={!transferTargetId}
+                            onClick={() => setTransferConfirmOpen(true)}
+                          >
+                            Transfer Ownership
+                          </Button>
+                        </CardContent>
+                      </Card>
+                    )}
                   </div>
                 )}
               </>
@@ -1829,27 +2009,42 @@ export default function CommunityWorkspace() {
               </Card>
             )}
 
-            {workspace.relatedStudyGroups.length > 0 && (
+            {(workspace.relatedStudyGroups.length > 0 || isStaff) && (
               <Card className="bg-white dark:bg-card border-slate-200/90 shadow-xs">
-                <CardHeader className="pb-2 flex flex-row items-center justify-between">
+                <CardHeader className="pb-2 flex flex-row items-center justify-between gap-2">
                   <CardTitle className="text-sm font-semibold">Related Study Groups</CardTitle>
-                  <Link to="/study-groups" className="text-[11px] text-primary hover:underline">
-                    Browse
-                  </Link>
+                  <div className="flex items-center gap-2">
+                    {isStaff && (
+                      <button
+                        type="button"
+                        onClick={() => setLinkGroupOpen(true)}
+                        className="text-[11px] font-medium text-primary hover:underline"
+                      >
+                        + Link
+                      </button>
+                    )}
+                    <Link to="/study-groups" className="text-[11px] text-muted-foreground hover:underline">
+                      Browse
+                    </Link>
+                  </div>
                 </CardHeader>
                 <CardContent className="space-y-2">
-                  {workspace.relatedStudyGroups.slice(0, 3).map((g: any) => (
-                    <Link
-                      key={g._id}
-                      to={`/study-groups/${g._id}`}
-                      className="block p-2.5 rounded-xl border hover:border-primary/40 text-xs"
-                    >
-                      <div className="font-semibold truncate text-foreground">{g.name}</div>
-                      <div className="text-muted-foreground mt-0.5">
-                        {g.member_count}/{g.member_limit} members
-                      </div>
-                    </Link>
-                  ))}
+                  {workspace.relatedStudyGroups.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">No study groups linked yet.</p>
+                  ) : (
+                    workspace.relatedStudyGroups.slice(0, 4).map((g: any) => (
+                      <Link
+                        key={g._id}
+                        to={`/study-groups/${g._id}`}
+                        className="block p-2.5 rounded-xl border hover:border-primary/40 text-xs"
+                      >
+                        <div className="font-semibold truncate text-foreground">{g.name}</div>
+                        <div className="text-muted-foreground mt-0.5">
+                          {g.member_count}/{g.member_limit} members
+                        </div>
+                      </Link>
+                    ))
+                  )}
                 </CardContent>
               </Card>
             )}
@@ -2143,6 +2338,49 @@ export default function CommunityWorkspace() {
               )}
             </div>
 
+            {/* Email Invite + Role Picker */}
+            <form
+              className="p-3.5 rounded-xl border space-y-2.5"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!inviteEmailInput.trim()) return;
+                try {
+                  await createCommunityInvite(communityId, {
+                    inviteeEmail: inviteEmailInput.trim(),
+                    role: inviteRoleInput,
+                  });
+                  toast.success(`Invitation sent to ${inviteEmailInput.trim()}`);
+                  setInviteEmailInput('');
+                  fetchCommunityInvites(communityId).then(setCommInvites);
+                } catch (err: any) {
+                  toast.error(err?.response?.data?.message || 'Failed to send invite');
+                }
+              }}
+            >
+              <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Invite by Email
+              </Label>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <Input
+                  type="email"
+                  placeholder="student@university.edu"
+                  value={inviteEmailInput}
+                  onChange={(e) => setInviteEmailInput(e.target.value)}
+                  className="flex-1"
+                />
+                <Select value={inviteRoleInput} onValueChange={(v) => setInviteRoleInput(v as any)}>
+                  <SelectTrigger className="w-[125px]"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="member">Member</SelectItem>
+                    <SelectItem value="moderator">Moderator</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Button type="submit" size="sm" disabled={!inviteEmailInput.trim()}>
+                  Send
+                </Button>
+              </div>
+            </form>
+
             {myConnections.length > 0 && (
               <div className="space-y-2">
                 <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -2157,8 +2395,9 @@ export default function CommunityWorkspace() {
                         variant="outline"
                         onClick={async () => {
                           try {
-                            await createCommunityInvite(communityId, { targetUserId: conn.user._id });
+                            await createCommunityInvite(communityId, { targetUserId: conn.user._id, role: inviteRoleInput });
                             toast.success(`Invited ${conn.user.full_name}`);
+                            fetchCommunityInvites(communityId).then(setCommInvites);
                           } catch (err: any) {
                             toast.error(err?.response?.data?.message || 'Already invited or member');
                           }
@@ -2177,10 +2416,32 @@ export default function CommunityWorkspace() {
                 <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   Recent Invites ({commInvites.length})
                 </Label>
-                {commInvites.slice(0, 4).map((inv) => (
-                  <div key={inv._id} className="text-xs p-2 rounded border flex justify-between">
-                    <span>{inv.targetUser ? inv.targetUser.full_name : `Link (${inv.uses}/${inv.maxUses})`}</span>
-                    <span className="capitalize text-muted-foreground">{inv.status}</span>
+                {commInvites.slice(0, 6).map((inv) => (
+                  <div key={inv._id} className="text-xs p-2 rounded border flex items-center justify-between gap-2">
+                    <span className="truncate">
+                      {inv.targetUser
+                        ? inv.targetUser.full_name
+                        : inv.inviteeEmail
+                        ? inv.inviteeEmail
+                        : `Link (${inv.uses}/${inv.maxUses})`}
+                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="capitalize text-muted-foreground">{inv.status}</span>
+                      {inv.status === 'pending' && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-6 px-2 text-[11px] text-destructive hover:text-destructive"
+                          onClick={async () => {
+                            await revokeInvite(inv._id);
+                            toast.success('Invitation revoked');
+                            fetchCommunityInvites(communityId).then(setCommInvites);
+                          }}
+                        >
+                          Revoke
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -2265,6 +2526,233 @@ export default function CommunityWorkspace() {
           <AlertDialogFooter>
             <AlertDialogCancel>Stay</AlertDialogCancel>
             <AlertDialogAction onClick={handleLeave}>Leave Community</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* EDIT POST DIALOG */}
+      <Dialog open={Boolean(editingPost)} onOpenChange={(o) => !o && setEditingPost(null)}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Edit Post</DialogTitle>
+            <DialogDescription>Update your post headline, body, or topic tags.</DialogDescription>
+          </DialogHeader>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!editingPost || !editPostContent.trim()) return;
+              try {
+                setSavingPostEdit(true);
+                await updateDiscussion(communityId, editingPost._id, {
+                  title: editPostTitle.trim(),
+                  content: editPostContent.trim(),
+                  tags: editPostTags.split(',').map((t) => t.trim()).filter(Boolean),
+                });
+                toast.success('Post updated');
+                setEditingPost(null);
+                await loadDiscussions();
+              } catch (err: any) {
+                toast.error(err?.response?.data?.message || 'Failed to update post');
+              } finally {
+                setSavingPostEdit(false);
+              }
+            }}
+            className="space-y-3"
+          >
+            <div className="space-y-1.5">
+              <Label>Title</Label>
+              <Input value={editPostTitle} onChange={(e) => setEditPostTitle(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Content</Label>
+              <Textarea rows={4} required value={editPostContent} onChange={(e) => setEditPostContent(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Tags (comma-separated)</Label>
+              <Input value={editPostTags} onChange={(e) => setEditPostTags(e.target.value)} />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setEditingPost(null)}>Cancel</Button>
+              <Button type="submit" disabled={savingPostEdit}>{savingPostEdit ? 'Saving...' : 'Save Changes'}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* WARN / BAN MEMBER DIALOG */}
+      <Dialog open={Boolean(sanctionTarget)} onOpenChange={(o) => !o && setSanctionTarget(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {sanctionTarget?.mode === 'ban' ? 'Ban' : 'Warn'} {sanctionTarget?.user?.full_name || sanctionTarget?.user?.username}
+            </DialogTitle>
+            <DialogDescription>
+              {sanctionTarget?.mode === 'ban'
+                ? 'This revokes workspace access and prevents rejoining until unbanned.'
+                : 'Send an official moderation warning recorded in the moderation log.'}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 py-1">
+            <Label>Reason</Label>
+            <Textarea
+              rows={2}
+              placeholder="Explain why this action is being taken..."
+              value={sanctionReason}
+              onChange={(e) => setSanctionReason(e.target.value)}
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSanctionTarget(null)}>Cancel</Button>
+            <Button
+              variant={sanctionTarget?.mode === 'ban' ? 'destructive' : 'default'}
+              onClick={async () => {
+                if (!sanctionTarget) return;
+                if (sanctionTarget.mode === 'warn') {
+                  await performModerationAction(communityId, {
+                    action: 'warn',
+                    targetType: 'member',
+                    targetId: sanctionTarget.user._id,
+                    reason: sanctionReason.trim() || 'Community guideline reminder',
+                  });
+                  toast.success('Warning issued');
+                } else {
+                  await manageCommunityMember(communityId, sanctionTarget.user._id, {
+                    action: 'ban',
+                    reason: sanctionReason.trim() || 'Banned by moderator',
+                  });
+                  toast.success('Member banned');
+                  loadWorkspace();
+                }
+                setSanctionTarget(null);
+                fetchCommunityMembers(communityId).then(setMembersData);
+              }}
+            >
+              Confirm {sanctionTarget?.mode === 'ban' ? 'Ban' : 'Warning'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* LINK EXISTING EVENT / CLASSROOM DIALOG */}
+      <Dialog open={linkSessionOpen} onOpenChange={setLinkSessionOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Link Event or Virtual Classroom</DialogTitle>
+            <DialogDescription>Attach an existing approved event or live classroom to this community.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-1">
+            <div className="space-y-1.5">
+              <Label>Session Type</Label>
+              <Select
+                value={linkSessionType}
+                onValueChange={(v) => {
+                  setLinkSessionType(v as 'event' | 'classroom');
+                  setLinkSessionTargetId('');
+                }}
+              >
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="event">Event</SelectItem>
+                  <SelectItem value="classroom">Virtual Classroom</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Select {linkSessionType === 'event' ? 'Event' : 'Classroom'}</Label>
+              <Select value={linkSessionTargetId} onValueChange={setLinkSessionTargetId}>
+                <SelectTrigger><SelectValue placeholder="Choose a session..." /></SelectTrigger>
+                <SelectContent>
+                  {(linkSessionType === 'event' ? linkOptions.events || [] : linkOptions.classrooms || []).map((item: any) => (
+                    <SelectItem key={item._id} value={item._id}>{item.title}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setLinkSessionOpen(false)}>Cancel</Button>
+            <Button
+              disabled={!linkSessionTargetId}
+              onClick={async () => {
+                await linkCommunitySession(communityId, {
+                  sessionType: linkSessionType,
+                  targetId: linkSessionTargetId,
+                  spaceId: selectedSpaceId,
+                });
+                toast.success('Session linked to community');
+                setLinkSessionOpen(false);
+                setLinkSessionTargetId('');
+                fetchCommunitySessions(communityId).then(setSessionsData);
+                loadWorkspace();
+              }}
+            >
+              Link Session
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* LINK EXISTING STUDY GROUP DIALOG */}
+      <Dialog open={linkGroupOpen} onOpenChange={setLinkGroupOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Link Study Group</DialogTitle>
+            <DialogDescription>Feature a relevant study group inside this community workspace.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-1">
+            <div className="space-y-1.5">
+              <Label>Study Group</Label>
+              <Select value={linkGroupTargetId} onValueChange={setLinkGroupTargetId}>
+                <SelectTrigger><SelectValue placeholder="Select a study group..." /></SelectTrigger>
+                <SelectContent>
+                  {linkOptions.groups.map((g: any) => (
+                    <SelectItem key={g._id} value={g._id}>{g.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setLinkGroupOpen(false)}>Cancel</Button>
+            <Button
+              disabled={!linkGroupTargetId}
+              onClick={async () => {
+                await linkCommunityStudyGroup(communityId, linkGroupTargetId);
+                toast.success('Study group linked to community');
+                setLinkGroupOpen(false);
+                setLinkGroupTargetId('');
+                loadWorkspace();
+              }}
+            >
+              Link Group
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* TRANSFER OWNERSHIP CONFIRMATION */}
+      <AlertDialog open={transferConfirmOpen} onOpenChange={setTransferConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Transfer Community Ownership?</AlertDialogTitle>
+            <AlertDialogDescription>
+              The selected member will become the new Owner of {community.name}, and your role will become Admin.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={async () => {
+                if (!transferTargetId) return;
+                await transferCommunityOwnership(communityId, transferTargetId);
+                toast.success('Ownership transferred');
+                setTransferConfirmOpen(false);
+                setTransferTargetId('');
+                loadWorkspace();
+              }}
+            >
+              Confirm Transfer
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

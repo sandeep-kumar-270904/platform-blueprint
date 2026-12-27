@@ -2206,23 +2206,44 @@ router.post('/:id/moderation/actions', auth, async (req, res) => {
   }
 });
 
-// Helper metadata endpoint for showcase/resource linking
+// Helper metadata endpoint for showcase/resource/session linking
 router.get('/:id/link-options', auth, async (req, res) => {
   try {
-    const [teams, groups, learningResources, notes] = await Promise.all([
+    const [teams, groups, learningResources, notes, events, classrooms] = await Promise.all([
       Team.find({ $or: [{ creator: req.user.id }, { 'members.user': req.user.id }] })
         .select('title category status')
         .limit(12)
         .lean(),
-      StudyGroup.find({ memberships: { $elemMatch: { user: req.user.id, status: 'active' } } })
+      StudyGroup.find({
+        $or: [
+          { owner_id: req.user.id },
+          { memberships: { $elemMatch: { user: req.user.id, status: 'active' } } },
+          { privacy: 'public' }
+        ]
+      })
         .select('name category privacy')
-        .limit(12)
+        .limit(15)
         .lean(),
       LearningResource.find({}).sort({ views: -1 }).select('title technology topic').limit(15).lean(),
-      Note.find({}).sort({ created_at: -1 }).select('title subject').limit(15).lean()
+      Note.find({}).sort({ created_at: -1 }).select('title subject').limit(15).lean(),
+      Event.find({
+        $or: [{ hostedBy: req.user.id }, { createdBy: req.user.id }, { status: 'approved' }]
+      })
+        .sort({ startDate: 1 })
+        .select('title startDate isVirtual venue status')
+        .limit(20)
+        .lean(),
+      VirtualClassroom.find({
+        status: { $ne: 'cancelled' },
+        $or: [{ host_id: req.user.id }, { visibility: 'public' }]
+      })
+        .sort({ scheduled_at: 1 })
+        .select('title scheduled_at subject status visibility')
+        .limit(20)
+        .lean()
     ]);
 
-    res.json({ teams, groups, learningResources, notes });
+    res.json({ teams, groups, learningResources, notes, events, classrooms });
   } catch (error) {
     res.status(500).json({ message: 'Failed to load link options', error: error.message });
   }

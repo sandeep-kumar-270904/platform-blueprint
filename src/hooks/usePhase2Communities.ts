@@ -240,6 +240,11 @@ export async function updateCommunitySpace(communityId: string, spaceId: string,
   return res.data as { space: SpaceItem };
 }
 
+export async function reorderCommunitySpaces(communityId: string, spaceIds: string[]) {
+  const res = await api.put(`/communities/${communityId}/spaces/reorder`, { spaceIds });
+  return res.data;
+}
+
 export async function markSpaceVisited(communityId: string, spaceId: string) {
   await api.post(`/communities/${communityId}/spaces/${spaceId}/visit`);
 }
@@ -353,5 +358,12 @@ export async function performModerationAction(communityId: string, payload: any)
 
 export async function fetchCommunityLinkOptions(communityId: string) {
   const res = await api.get(`/communities/${communityId}/link-options`);
-  return res.data as { teams: any[]; groups: any[]; learningResources: any[]; notes: any[] };
+  return res.data as {
+    teams: any[];
+    groups: any[];
+    learningResources: any[];
+    notes: any[];
+    events?: any[];
+    classrooms?: any[];
+  };
 }

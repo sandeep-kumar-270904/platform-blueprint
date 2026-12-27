@@ -62,6 +62,15 @@ describe("Phase 2 Frontend Communities, Spaces & Collaborative Workspaces", () =
     };
     vi.stubGlobal("localStorage", storageMock);
     Object.defineProperty(window, "localStorage", { value: storageMock, configurable: true });
+    if (typeof window.ResizeObserver === "undefined") {
+      class ResizeObserverStub {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+      vi.stubGlobal("ResizeObserver", ResizeObserverStub);
+      Object.defineProperty(window, "ResizeObserver", { value: ResizeObserverStub, configurable: true });
+    }
   });
 
   it("Communities discovery page renders public communities and allows creating a new community", async () => {
@@ -244,11 +253,21 @@ describe("Phase 2 Frontend Communities, Spaces & Collaborative Workspaces", () =
           },
         });
       }
-      if (url.includes("/members")) return Promise.resolve({ data: { members: [], pendingRequests: [], bannedMembers: [] } });
+      if (url.includes("/members")) {
+        return Promise.resolve({
+          data: {
+            members: [
+              { _id: "m-1", role: "member", user: { _id: "user-bob", full_name: "Bob Nair", username: "bob_react" } },
+            ],
+            pendingRequests: [],
+            bannedMembers: [],
+          },
+        });
+      }
       if (url.includes("/resources")) return Promise.resolve({ data: { resources: [] } });
       if (url.includes("/sessions")) return Promise.resolve({ data: { events: [], classrooms: [] } });
       if (url.includes("/moderation/")) return Promise.resolve({ data: { reports: [], actions: [] } });
-      if (url.includes("/link-options")) return Promise.resolve({ data: { teams: [], studyGroups: [], resources: [], notes: [] } });
+      if (url.includes("/link-options")) return Promise.resolve({ data: { teams: [], groups: [], resources: [], notes: [], events: [], classrooms: [] } });
       return Promise.resolve({ data: {} });
     });
 
@@ -284,6 +303,27 @@ describe("Phase 2 Frontend Communities, Spaces & Collaborative Workspaces", () =
         "/communities/comm-1/discussions/post-1/accept-answer/comment-1"
       );
     });
+
+    // Close thread dialog and verify Edit Post + Settings space reorder + Transfer Ownership UI
+    const closeBtns = screen.getAllByRole("button", { name: /Close/i });
+    fireEvent.click(closeBtns[closeBtns.length - 1]);
+
+    const editPostBtn = await screen.findByTitle("Edit post");
+    fireEvent.click(editPostBtn);
+    const editTitleInput = screen.getByDisplayValue("How does React fiber scheduling work?");
+    fireEvent.change(editTitleInput, { target: { value: "How does React fiber work internally?" } });
+    fireEvent.click(screen.getByRole("button", { name: /Save Changes/i }));
+
+    await waitFor(() => {
+      expect(mockApiPut).toHaveBeenCalledWith(
+        "/communities/comm-1/discussions/post-1",
+        expect.objectContaining({ title: "How does React fiber work internally?" })
+      );
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Settings/i }));
+    expect(await screen.findByText(/Transfer Community Ownership/i)).toBeTruthy();
+    expect(screen.getByText(/Space Management, Order & Archive/i)).toBeTruthy();
   });
 
   it("Search page renders Community, Space, Q&A, Discussion, and safe Resource results without executing unsafe links", async () => {
