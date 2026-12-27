@@ -4,10 +4,11 @@ import { Header } from "@/components/layout/Header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Video, Calendar, Clock, Users, ArrowLeft, Loader2, CheckCircle2 } from "lucide-react";
+import { Video, Calendar, Clock, Users, ArrowLeft, Loader2, CheckCircle2, Globe } from "lucide-react";
 import { formatToTimezone } from "@/utils/calendarUtils";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "@/hooks/use-toast";
+import { SubjectSquircle, SeatCapacityBar, LearnerAvatarStack } from "@/components/virtual-classroom/classroomTheme";
 
 export function ClassPreview() {
   const { id } = useParams<{ id: string }>();
@@ -111,45 +112,67 @@ export function ClassPreview() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-background">
+    <div className="min-h-screen flex flex-col bg-[#F6F8FC] dark:bg-background">
       <Header />
       <main className="flex-1 container max-w-3xl py-12 pt-24 px-4">
-        <Link to="/classrooms" className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground mb-6">
+        <Link to="/classrooms" className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground mb-5">
           <ArrowLeft className="h-4 w-4 mr-2" /> Back to Classrooms
         </Link>
         
-        <Card className="shadow-lg">
-          <CardHeader className="pb-4">
-            <div className="flex justify-between items-start gap-4 mb-2">
-              <Badge variant="default">
-                Free Session
-              </Badge>
+        <Card className="rounded-[24px] border border-slate-200/80 dark:border-border bg-white/95 dark:bg-card shadow-[0_8px_30px_-10px_rgba(15,23,42,0.1)] overflow-hidden">
+          <CardHeader className="pb-5 bg-gradient-to-br from-slate-50/90 via-white to-teal-50/40 dark:from-card dark:to-primary/5 border-b border-slate-100 dark:border-border">
+            <div className="flex justify-between items-start gap-4 mb-3">
+              <div className="flex items-center gap-2 flex-wrap">
+                <Badge variant="default" className="rounded-full">
+                  Free Session
+                </Badge>
+                {classroom.subject && (
+                  <Badge variant="outline" className="rounded-full">
+                    {classroom.subject}
+                  </Badge>
+                )}
+              </div>
               {classroom.series_total > 1 && (
-                <Badge variant="outline">Session {classroom.series_index} of {classroom.series_total}</Badge>
+                <Badge variant="outline" className="rounded-full">Session {classroom.series_index} of {classroom.series_total}</Badge>
               )}
             </div>
-            <CardTitle className="text-3xl">{classroom.title}</CardTitle>
-            <div className="flex items-center text-muted-foreground mt-2 gap-1.5">
-              <span className="font-medium">
-                Hosted by {classroom.host_id?.full_name || `${classroom.host_id?.first_name || ''} ${classroom.host_id?.last_name || ''}`.trim() || classroom.host_id?.name || 'Instructor'}
-              </span>
-              {classroom.host_id?.is_verified_host && <CheckCircle2 className="h-4 w-4 text-blue-500" aria-label="Verified Host" />}
+            <div className="flex items-start gap-4">
+              <SubjectSquircle subject={classroom.subject} size="lg" featured={Boolean(classroom.is_featured)} />
+              <div className="min-w-0">
+                <CardTitle className="text-2xl sm:text-3xl leading-tight">{classroom.title}</CardTitle>
+                <div className="flex items-center text-sm text-muted-foreground mt-2 gap-1.5">
+                  <span className="font-medium text-foreground/85">
+                    Hosted by {classroom.host_id?.full_name || `${classroom.host_id?.first_name || ''} ${classroom.host_id?.last_name || ''}`.trim() || classroom.host_id?.name || 'Instructor'}
+                  </span>
+                  {classroom.host_id?.is_verified_host && <CheckCircle2 className="h-4 w-4 text-blue-500" aria-label="Verified Host" />}
+                </div>
+              </div>
             </div>
           </CardHeader>
           
-          <CardContent className="space-y-6">
-            <div className="flex flex-wrap gap-3 pt-2">
-              <div className="flex items-center gap-2 bg-muted/70 border border-border/60 px-3 py-2 rounded-md">
-                <Calendar className="h-4 w-4 text-primary" />
-                <span className="text-sm font-medium">{formatToTimezone(classroom.scheduled_at, Intl.DateTimeFormat().resolvedOptions().timeZone, 'en')}</span>
+          <CardContent className="space-y-6 pt-6">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="flex items-center gap-2.5 bg-slate-50 dark:bg-muted/40 border border-slate-200/70 dark:border-border px-3.5 py-2.5 rounded-2xl">
+                <Calendar className="h-4 w-4 text-primary shrink-0" />
+                <span className="text-xs sm:text-sm font-medium">{formatToTimezone(classroom.scheduled_at, Intl.DateTimeFormat().resolvedOptions().timeZone, 'en')}</span>
               </div>
-              <div className="flex items-center gap-2 bg-muted/70 border border-border/60 px-3 py-2 rounded-md">
-                <Clock className="h-4 w-4 text-primary" />
-                <span className="text-sm font-medium">{classroom.duration_minutes} min</span>
+              <div className="flex items-center gap-2.5 bg-slate-50 dark:bg-muted/40 border border-slate-200/70 dark:border-border px-3.5 py-2.5 rounded-2xl">
+                <Clock className="h-4 w-4 text-primary shrink-0" />
+                <span className="text-xs sm:text-sm font-medium">{classroom.duration_minutes} min session</span>
               </div>
-              <div className="flex items-center gap-2 bg-muted/70 border border-border/60 px-3 py-2 rounded-md">
-                <Users className="h-4 w-4 text-primary" />
-                <span className="text-sm font-medium">{classroom.participant_count} / {classroom.max_participants} joined</span>
+              <div className="flex items-center gap-2.5 bg-slate-50 dark:bg-muted/40 border border-slate-200/70 dark:border-border px-3.5 py-2.5 rounded-2xl">
+                <Globe className="h-4 w-4 text-primary shrink-0" />
+                <span className="text-xs sm:text-sm font-medium">{classroom.language || 'English'} · {classroom.participant_count}/{classroom.max_participants} joined</span>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-slate-100 dark:border-border bg-slate-50/70 dark:bg-muted/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex-1">
+                <SeatCapacityBar current={classroom.participant_count} max={classroom.max_participants} subject={classroom.subject} />
+              </div>
+              <div className="flex items-center gap-2.5 shrink-0">
+                <Users className="h-4 w-4 text-muted-foreground" />
+                <LearnerAvatarStack count={classroom.participant_count} seedLabel={classroom.title} />
               </div>
             </div>
 

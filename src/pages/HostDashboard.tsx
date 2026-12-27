@@ -10,8 +10,14 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/hooks/use-toast";
-import { Loader2, Plus, Calendar as CalendarIcon, Users, Trash2, Edit2, Video, Star, Clock } from "lucide-react";
+import { Loader2, Plus, Calendar as CalendarIcon, Users, Trash2, Edit2, Video, Star, Clock, Sparkles } from "lucide-react";
 import { useVirtualClassroom } from "@/hooks/useVirtualClassroom";
+import {
+  SubjectSquircle,
+  SeatCapacityBar,
+  LearnerAvatarStack,
+  StatusIndicatorDot,
+} from "@/components/virtual-classroom/classroomTheme";
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 const getStoredToken = () => (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function' ? localStorage.getItem('token') : null);
@@ -347,16 +353,72 @@ export default function HostDashboard() {
   );
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-[#F6F8FC] dark:bg-background">
       <Header />
-      <div className="container mx-auto px-4 pt-24 pb-8">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 pt-24 pb-12 max-w-7xl space-y-6">
         
-        <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
-          <h1 className="text-3xl font-bold">Host Dashboard</h1>
-          {(user?.is_verified_host || user?.role === 'admin') && (
-            <Button onClick={() => setCreateDialog(true)}>
-              <Plus className="h-4 w-4 mr-2" /> Schedule Free Session
-            </Button>
+        <div className="rounded-[24px] border border-slate-200/80 dark:border-border bg-white/95 dark:bg-card p-5 sm:p-6 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)] flex flex-col gap-5">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-start gap-3.5">
+              <div className="h-12 w-12 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white flex items-center justify-center shadow-sm shrink-0">
+                <Sparkles className="h-6 w-6" />
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                  Instructor Studio
+                </p>
+                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Host Dashboard</h1>
+                <p className="text-sm text-muted-foreground mt-0.5">
+                  Manage your free live cohorts, recurring templates, and session analytics.
+                </p>
+              </div>
+            </div>
+            {(user?.is_verified_host || user?.role === 'admin') && (
+              <Button onClick={() => setCreateDialog(true)} className="rounded-xl">
+                <Plus className="h-4 w-4 mr-2" /> Schedule Free Session
+              </Button>
+            )}
+          </div>
+
+          {analytics && (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-4 border-t border-slate-100 dark:border-border">
+              <div className="rounded-2xl bg-indigo-50/70 dark:bg-indigo-500/10 border border-indigo-100 dark:border-indigo-500/20 px-4 py-3 flex items-center gap-3">
+                <div className="h-9 w-9 rounded-xl bg-white dark:bg-card text-indigo-600 flex items-center justify-center shadow-xs shrink-0">
+                  <Video className="h-4 w-4" />
+                </div>
+                <div>
+                  <p className="text-[11px] font-medium text-muted-foreground">Total Sessions</p>
+                  <p className="text-lg font-bold tabular-nums">{analytics.totalSessions || 0}</p>
+                </div>
+              </div>
+              <div className="rounded-2xl bg-emerald-50/70 dark:bg-emerald-500/10 border border-emerald-100 dark:border-emerald-500/20 px-4 py-3 flex items-center gap-3">
+                <div className="h-9 w-9 rounded-xl bg-white dark:bg-card text-emerald-600 flex items-center justify-center shadow-xs shrink-0">
+                  <Users className="h-4 w-4" />
+                </div>
+                <div>
+                  <p className="text-[11px] font-medium text-muted-foreground">Total Attendees</p>
+                  <p className="text-lg font-bold tabular-nums">{analytics.totalAttendees || 0}</p>
+                </div>
+              </div>
+              <div className="rounded-2xl bg-amber-50/70 dark:bg-amber-500/10 border border-amber-100 dark:border-amber-500/20 px-4 py-3 flex items-center gap-3">
+                <div className="h-9 w-9 rounded-xl bg-white dark:bg-card text-amber-600 flex items-center justify-center shadow-xs shrink-0">
+                  <Star className="h-4 w-4" />
+                </div>
+                <div>
+                  <p className="text-[11px] font-medium text-muted-foreground">Avg Rating</p>
+                  <p className="text-lg font-bold tabular-nums">{analytics.avgRating || '—'}</p>
+                </div>
+              </div>
+              <div className="rounded-2xl bg-sky-50/70 dark:bg-sky-500/10 border border-sky-100 dark:border-sky-500/20 px-4 py-3 flex items-center gap-3">
+                <div className="h-9 w-9 rounded-xl bg-white dark:bg-card text-sky-600 flex items-center justify-center shadow-xs shrink-0">
+                  <Clock className="h-4 w-4" />
+                </div>
+                <div>
+                  <p className="text-[11px] font-medium text-muted-foreground">Avg Duration</p>
+                  <p className="text-lg font-bold tabular-nums">{analytics.avgDuration || 0}m</p>
+                </div>
+              </div>
+            </div>
           )}
         </div>
         
@@ -417,7 +479,7 @@ export default function HostDashboard() {
           </TabsList>
 
           <TabsContent value="upcoming">
-            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
               {sessions.map(s => {
                 const start = new Date(s.scheduled_at).getTime();
                 const end = start + s.duration_minutes * 60000;
@@ -427,32 +489,45 @@ export default function HostDashboard() {
                 const sId = s.id || s._id;
 
                 return (
-                  <Card key={sId} className={`flex flex-col ${s.status === 'cancelled' ? 'opacity-50' : ''}`}>
-                    <CardHeader className="pb-2">
-                      <div className="flex justify-between items-start gap-2">
-                        <div>
-                          <h3 className="font-bold">{s.title}</h3>
+                  <Card key={sId} className={`rounded-[20px] border border-slate-200/80 dark:border-border bg-white/95 dark:bg-card shadow-xs hover:shadow-md transition-all flex flex-col ${s.status === 'cancelled' ? 'opacity-55' : ''}`}>
+                    <CardHeader className="pb-3">
+                      <div className="flex items-start gap-3">
+                        <SubjectSquircle subject={s.subject} size="md" />
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <span className="text-[11px] text-muted-foreground tabular-nums">
+                              {s.participant_count}/{s.max_participants} learners
+                            </span>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <StatusIndicatorDot live={isLive} status={s.status} />
+                              {s.status === 'cancelled' ? (
+                                <span className="bg-red-500/10 text-red-700 dark:text-red-400 text-[10px] px-2 py-0.5 rounded-full font-semibold">Cancelled</span>
+                              ) : isLive ? (
+                                <span className="bg-red-500 text-white text-[10px] px-2 py-0.5 rounded-full font-semibold animate-pulse">LIVE</span>
+                              ) : isEnded ? (
+                                <span className="bg-slate-500/10 text-slate-700 dark:text-slate-400 text-[10px] px-2 py-0.5 rounded-full font-semibold">Ended</span>
+                              ) : (
+                                <span className="bg-sky-500/10 text-sky-700 dark:text-sky-400 text-[10px] px-2 py-0.5 rounded-full font-semibold">Upcoming</span>
+                              )}
+                            </div>
+                          </div>
+                          <h3 className="font-bold text-[15px] leading-snug line-clamp-2">{s.title}</h3>
                           {s.visibility === 'invite-only' && s.join_code && (
                             <span className="inline-block text-[11px] font-mono bg-muted px-2 py-0.5 rounded mt-1">
                               Code: {s.join_code}
                             </span>
                           )}
                         </div>
-                        {s.status === 'cancelled' ? (
-                          <span className="bg-red-500/10 text-red-700 dark:text-red-400 text-xs px-2 py-1 rounded font-medium">Cancelled</span>
-                        ) : isLive ? (
-                          <span className="bg-red-500 text-white text-xs px-2 py-1 rounded font-medium animate-pulse">LIVE</span>
-                        ) : isEnded ? (
-                          <span className="bg-gray-500/10 text-gray-700 dark:text-gray-400 text-xs px-2 py-1 rounded font-medium">Ended</span>
-                        ) : (
-                          <span className="bg-blue-500/10 text-blue-700 dark:text-blue-400 text-xs px-2 py-1 rounded font-medium">Upcoming</span>
-                        )}
                       </div>
-                      <div className="text-xs text-muted-foreground flex items-center gap-1 mt-1">
-                        <CalendarIcon className="h-3 w-3" /> {new Date(s.scheduled_at).toLocaleString()}
+                      <div className="text-xs text-muted-foreground flex items-center gap-1.5 mt-2.5">
+                        <CalendarIcon className="h-3.5 w-3.5 text-primary shrink-0" /> {new Date(s.scheduled_at).toLocaleString()}
                       </div>
-                      <div className="text-xs text-muted-foreground flex items-center gap-1 mt-1">
-                        <Users className="h-3 w-3" /> {s.participant_count} / {s.max_participants} Participants
+                      <div className="mt-2.5 rounded-xl bg-slate-50/80 dark:bg-muted/30 border border-slate-100 dark:border-border/60 p-2.5 space-y-2">
+                        <SeatCapacityBar current={s.participant_count} max={s.max_participants} subject={s.subject} compact />
+                        <div className="flex items-center justify-between gap-2">
+                          <LearnerAvatarStack count={s.participant_count} seedLabel={s.title} />
+                          <span className="text-[11px] text-muted-foreground tabular-nums">{s.duration_minutes}m · Free</span>
+                        </div>
                       </div>
                     </CardHeader>
                     <CardContent className="mt-auto">

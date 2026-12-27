@@ -10,7 +10,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Video, Users, Calendar, Clock, Plus, Loader2, ExternalLink, LogOut, CheckCircle2, MessageCircle, AlertTriangle, Trash2, Share2, UserPlus, Send, Search, Bell, BellRing, Star, Edit, PlayCircle } from "lucide-react";
+import { Video, Users, Calendar, Clock, Plus, Loader2, ExternalLink, LogOut, CheckCircle2, MessageCircle, AlertTriangle, Trash2, Share2, UserPlus, Send, Search, Bell, BellRing, Star, Edit, PlayCircle, LayoutGrid, List, Sparkles, Radio } from "lucide-react";
+import { addDays, format, isSameDay } from "date-fns";
 import { useVirtualClassroom } from "@/hooks/useVirtualClassroom";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "@/hooks/use-toast";
@@ -18,6 +19,14 @@ import { SyncStatusIndicator } from "@/components/dashboard/SyncStatusIndicator"
 import { ClassroomChat } from "@/components/classroom/ClassroomChat";
 import { useTranslation } from "react-i18next";
 import { formatToTimezone, generateICS, downloadICS } from "@/utils/calendarUtils";
+import { cn } from "@/lib/utils";
+import {
+  SubjectSquircle,
+  SeatCapacityBar,
+  LearnerAvatarStack,
+  StatusIndicatorDot,
+  getSubjectStyle,
+} from "@/components/virtual-classroom/classroomTheme";
 
 const isSafeUrl = (url?: string | null) => {
   if (!url) return false;
@@ -61,6 +70,8 @@ const VirtualClassroom = () => {
   const [announcementForm, setAnnouncementForm] = useState({ message: '' });
   const [verifyProof, setVerifyProof] = useState('');
   const [verifyingHost, setVerifyingHost] = useState(false);
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [selectedDay, setSelectedDay] = useState<Date | null>(null);
 
   useEffect(() => {
     fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/classrooms/collections`)
@@ -225,45 +236,67 @@ const VirtualClassroom = () => {
       toast({ title: "Failed to follow", variant: "destructive" });
     }
   };
+  const weekStrip = Array.from({ length: 7 }, (_, i) => addDays(new Date(), i));
+  const liveCount = classrooms.filter(isLive).length;
+  const joinedCount = Object.values(joined).filter((p: any) => p && p.status !== 'left').length;
+
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-[#F6F8FC] dark:bg-background">
       <Header />
-      <div className="container mx-auto px-4 pt-24 pb-12">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 pt-24 pb-14 max-w-7xl space-y-6">
         {isOffline && (
-          <div className="bg-yellow-500/20 text-yellow-600 border border-yellow-500/30 p-3 rounded-lg mb-6 flex items-center justify-center gap-2 font-medium">
+          <div className="bg-yellow-500/15 text-yellow-700 dark:text-yellow-300 border border-yellow-500/30 p-3 rounded-2xl flex items-center justify-center gap-2 font-medium text-sm">
             <AlertTriangle className="h-4 w-4" />
             You are offline. Showing cached upcoming sessions.
           </div>
         )}
-        <div className="mb-8 flex items-center justify-between flex-wrap gap-4">
-          <div>
-            <h1 className="text-3xl font-bold flex items-center gap-2"><Video className="h-6 w-6 text-primary" />{t("Virtual Classroom")}</h1>
-            <p className="text-muted-foreground">{t("Live and scheduled learning sessions.")}</p>
-          </div>
-          <div className="flex items-center gap-3 flex-wrap">
-            <SyncStatusIndicator status={status} />
-            {user && (
-              <Button variant="outline" onClick={handleOpenHistory}>
-                My History
-              </Button>
-            )}
-            {user && (
-              <Link to="/host-dashboard">
-                <Button variant="outline">Host Dashboard</Button>
-              </Link>
-            )}
-            {user && (
-              <Dialog open={open} onOpenChange={setOpen}>
-                <DialogTrigger asChild>
-                  {canHostClassrooms ? (
-                    <Button><Plus className="h-4 w-4 mr-1" />Schedule Class</Button>
-                  ) : (
-                    <Button variant="outline">
-                      <Plus className="h-4 w-4 mr-1" />
-                      {user.host_verification_status === 'pending' ? 'Host Verification Pending' : 'Become a Host'}
-                    </Button>
-                  )}
-                </DialogTrigger>
+
+        {/* Product Header Strip (Classes Hub style) */}
+        <div className="rounded-[24px] border border-slate-200/80 dark:border-border bg-white/95 dark:bg-card p-5 sm:p-6 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.06)]">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="flex items-start gap-3.5">
+              <div className="h-12 w-12 rounded-2xl bg-gradient-to-br from-teal-500 to-cyan-600 text-white flex items-center justify-center shadow-sm shrink-0">
+                <Video className="h-6 w-6" />
+              </div>
+              <div>
+                <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-teal-600 dark:text-teal-400">
+                  <Sparkles className="h-3 w-3" /> Free Interactive Learning Rooms
+                </div>
+                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-foreground">
+                  {t("Virtual Classroom")}
+                </h1>
+                <p className="text-sm text-muted-foreground mt-0.5">
+                  {t("Live and scheduled learning sessions.")}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <SyncStatusIndicator status={status} />
+              {user && (
+                <Button variant="outline" size="sm" className="rounded-xl" onClick={handleOpenHistory}>
+                  My History
+                </Button>
+              )}
+              {user && (
+                <Link to="/host-dashboard">
+                  <Button variant="outline" size="sm" className="rounded-xl">Host Dashboard</Button>
+                </Link>
+              )}
+              {user && (
+                <Dialog open={open} onOpenChange={setOpen}>
+                  <DialogTrigger asChild>
+                    {canHostClassrooms ? (
+                      <Button size="sm" className="rounded-xl bg-slate-900 hover:bg-slate-800 text-white dark:bg-primary dark:text-primary-foreground">
+                        <Plus className="h-4 w-4 mr-1" />Schedule Class
+                      </Button>
+                    ) : (
+                      <Button variant="outline" size="sm" className="rounded-xl">
+                        <Plus className="h-4 w-4 mr-1" />
+                        {user.host_verification_status === 'pending' ? 'Host Verification Pending' : 'Become a Host'}
+                      </Button>
+                    )}
+                  </DialogTrigger>
                 <DialogContent className={canHostClassrooms ? "max-w-4xl max-h-[90vh] overflow-y-auto" : "max-w-lg"}>
                   <DialogHeader>
                     <DialogTitle>{canHostClassrooms ? "Schedule a Classroom" : "Host Verification Required"}</DialogTitle>
@@ -385,22 +418,87 @@ const VirtualClassroom = () => {
                   )}
                 </DialogContent>
               </Dialog>
-            )}
+              )}
+            </div>
+          </div>
+
+          {/* Compact KPI Tiles + Weekly Schedule Strip */}
+          <div className="mt-5 pt-5 border-t border-slate-100 dark:border-border grid grid-cols-1 xl:grid-cols-12 gap-4 items-center">
+            <div className="xl:col-span-7 grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {[
+                { label: "Sessions", value: classrooms.length, tint: "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300", icon: Video },
+                { label: "Live Now", value: liveCount, tint: "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300", icon: Radio },
+                { label: "Your RSVPs", value: joinedCount, tint: "bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300", icon: CheckCircle2 },
+                { label: "Access", value: "Free", tint: "bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300", icon: Sparkles },
+              ].map((stat) => {
+                const Icon = stat.icon;
+                return (
+                  <div key={stat.label} className="rounded-2xl border border-slate-100 dark:border-border bg-slate-50/70 dark:bg-muted/30 px-3.5 py-2.5 flex items-center gap-2.5">
+                    <div className={cn("h-9 w-9 rounded-xl flex items-center justify-center shrink-0", stat.tint)}>
+                      <Icon className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-medium text-muted-foreground truncate">{stat.label}</p>
+                      <p className="text-base font-bold text-slate-900 dark:text-foreground tabular-nums">{stat.value}</p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="xl:col-span-5 flex items-center gap-1.5 overflow-x-auto pb-1 hide-scrollbar justify-start xl:justify-end">
+              <button
+                type="button"
+                onClick={() => setSelectedDay(null)}
+                className={cn(
+                  "px-3 py-2 rounded-2xl text-xs font-medium transition-colors shrink-0 border",
+                  !selectedDay
+                    ? "bg-slate-900 text-white border-slate-900 dark:bg-primary dark:border-primary dark:text-primary-foreground"
+                    : "bg-white dark:bg-card border-slate-200 dark:border-border text-muted-foreground hover:bg-slate-50"
+                )}
+              >
+                All Days
+              </button>
+              {weekStrip.map((day) => {
+                const hasClass = classrooms.some((cls) => isSameDay(new Date(cls.scheduled_at), day));
+                const active = selectedDay ? isSameDay(selectedDay, day) : false;
+                return (
+                  <button
+                    key={day.toISOString()}
+                    type="button"
+                    onClick={() => setSelectedDay((prev) => (prev && isSameDay(prev, day) ? null : day))}
+                    className={cn(
+                      "flex flex-col items-center justify-center min-w-[46px] px-2 py-1.5 rounded-2xl border transition-all shrink-0",
+                      active
+                        ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                        : "bg-white dark:bg-card border-slate-200/90 dark:border-border hover:border-primary/40"
+                    )}
+                  >
+                    <span className="text-[10px] opacity-75">{format(day, "EEE")}</span>
+                    <span className="text-xs font-bold tabular-nums">{format(day, "d")}</span>
+                    <span className={cn("h-1 w-1 rounded-full mt-0.5", hasClass ? (active ? "bg-white" : "bg-teal-500") : "opacity-0")} />
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
         
         {/* Curated Collections */}
         {collections.length > 0 && (
-          <div className="mb-8">
-            <h2 className="text-xl font-semibold mb-4 text-primary">Curated Collections</h2>
-            <div className="flex gap-4 overflow-x-auto pb-4 hide-scrollbar">
+          <div>
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground mb-3">Curated Collections</h2>
+            <div className="flex gap-4 overflow-x-auto pb-2 hide-scrollbar">
               {collections.map(col => (
-                <Card key={col.id} className="min-w-[280px] bg-primary/5 border-primary/20 shrink-0">
+                <Card key={col.id} className="min-w-[270px] rounded-[20px] bg-white/95 dark:bg-card border-slate-200/80 dark:border-border shadow-xs shrink-0 hover:shadow-md transition-shadow">
                   <CardHeader className="pb-2">
-                    <h3 className="font-bold">{col.title}</h3>
-                    <p className="text-sm text-muted-foreground line-clamp-2">{col.description}</p>
+                    <div className="flex items-center gap-2.5">
+                      <SubjectSquircle subject={col.title} size="sm" featured />
+                      <h3 className="font-bold text-sm line-clamp-1">{col.title}</h3>
+                    </div>
+                    <p className="text-xs text-muted-foreground line-clamp-2 mt-1">{col.description}</p>
                   </CardHeader>
-                  <CardContent className="text-xs font-medium">
+                  <CardContent className="text-xs font-medium text-teal-600 dark:text-teal-400">
                     {col.virtual_classroom_collection_items?.length || 0} Sessions included
                   </CardContent>
                 </Card>
@@ -409,13 +507,14 @@ const VirtualClassroom = () => {
           </div>
         )}
 
-        {/* Subject Hubs and Search */}
-        <div className="flex flex-col md:flex-row gap-4 mb-6 items-center">
-          <div className="flex overflow-x-auto pb-2 gap-2 hide-scrollbar flex-1">
+        {/* Subject Hubs, Language, View Toggle and Search */}
+        <div className="flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
+          <div className="flex overflow-x-auto pb-1 gap-2 hide-scrollbar flex-1">
             {["All", "Technology", "Design", "Business", "Math", "Science"].map(subject => (
               <Button
                 key={subject}
                 variant={subjectFilter === subject ? "default" : "outline"}
+                size="sm"
                 className="rounded-full shrink-0"
                 onClick={() => {
                   setSubjectFilter(subject);
@@ -427,8 +526,30 @@ const VirtualClassroom = () => {
             ))}
           </div>
           <div className="flex items-center gap-2 shrink-0 md:w-auto">
+            <div className="flex items-center rounded-full border border-slate-200 dark:border-border bg-white dark:bg-card p-0.5">
+              <Button
+                type="button"
+                size="icon"
+                variant={viewMode === 'grid' ? 'secondary' : 'ghost'}
+                className="h-8 w-8 rounded-full"
+                aria-label="Grid view"
+                onClick={() => setViewMode('grid')}
+              >
+                <LayoutGrid className="h-4 w-4" />
+              </Button>
+              <Button
+                type="button"
+                size="icon"
+                variant={viewMode === 'list' ? 'secondary' : 'ghost'}
+                className="h-8 w-8 rounded-full"
+                aria-label="List view"
+                onClick={() => setViewMode('list')}
+              >
+                <List className="h-4 w-4" />
+              </Button>
+            </div>
             <Select value={languageFilter} onValueChange={setLanguageFilter}>
-              <SelectTrigger className="w-[155px] rounded-full">
+              <SelectTrigger className="w-[145px] rounded-full bg-white dark:bg-card">
                 <SelectValue placeholder="Language" />
               </SelectTrigger>
               <SelectContent>
@@ -441,11 +562,11 @@ const VirtualClassroom = () => {
               </SelectContent>
             </Select>
             <div className="relative shrink-0 md:w-64 flex items-center gap-1">
-              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+              <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input 
                 type="text" 
                 placeholder="Search classes..." 
-                className="pl-9 rounded-full bg-background" 
+                className="pl-9 rounded-full bg-white dark:bg-card" 
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && refetch(false, searchQuery, subjectFilter)}
@@ -460,12 +581,13 @@ const VirtualClassroom = () => {
         {(() => {
           const filteredClassrooms = classrooms.filter(c => 
             (subjectFilter === "All" || c.subject === subjectFilter) &&
-            (languageFilter === "All" || c.language === languageFilter)
+            (languageFilter === "All" || c.language === languageFilter) &&
+            (!selectedDay || isSameDay(new Date(c.scheduled_at), selectedDay))
           );
 
           if (error) {
             return (
-              <div className="text-center py-16 border rounded-lg bg-destructive/10 border-destructive/20 text-destructive mb-8">
+              <div className="text-center py-16 border rounded-[22px] bg-destructive/10 border-destructive/20 text-destructive mb-8">
                 <AlertTriangle className="h-8 w-8 mx-auto mb-3" />
                 <p className="font-medium">{error}</p>
                 <Button variant="outline" className="mt-4" onClick={() => window.location.reload()}>Retry</Button>
@@ -479,133 +601,261 @@ const VirtualClassroom = () => {
 
           if (filteredClassrooms.length === 0) {
             return (
-              <div className="text-center py-16">
-                <Video className="h-8 w-8 text-muted-foreground mx-auto mb-3" />
-                <p className="text-muted-foreground">No classrooms scheduled for {subjectFilter === "All" ? "now" : subjectFilter}.</p>
+              <div className="text-center py-16 rounded-[24px] border border-dashed border-slate-200 dark:border-border bg-white/70 dark:bg-card/50">
+                <Video className="h-9 w-9 text-muted-foreground mx-auto mb-3" />
+                <p className="text-muted-foreground font-medium">
+                  No classrooms scheduled for {subjectFilter === "All" ? (selectedDay ? format(selectedDay, "MMM d") : "now") : subjectFilter}.
+                </p>
+                {selectedDay && (
+                  <Button variant="outline" size="sm" className="mt-3 rounded-full" onClick={() => setSelectedDay(null)}>
+                    Show all days
+                  </Button>
+                )}
               </div>
             );
           }
 
-          return (
-            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {filteredClassrooms.map(c => {
-                const live = isLive(c);
-                const participation = joined[c.id];
-                const isJoined = !!participation && participation.status !== 'left';
-                const full = c.participant_count >= c.max_participants;
-                const hostObj = typeof c.host_id === 'object' ? c.host_id : null;
-                const hostIdStr = typeof c.host_id === 'string' ? c.host_id : hostObj?._id || '';
-                const isOwner = Boolean(user && hostIdStr === user.id);
+          const spotlightClasses = filteredClassrooms.filter((c) => isLive(c) || c.is_featured).slice(0, 2);
 
-                return (
-                <Card key={c.id} className="hover-scale flex flex-col">
-                  <CardHeader>
-                    <div className="flex items-center justify-between mb-2">
-                      <div className="flex items-center gap-2">
-                        <Badge variant={c.status === 'draft' ? "outline" : (live ? "destructive" : "secondary")} role="status" aria-live="polite">
-                          {live && <span className="mr-1 inline-block h-2 w-2 rounded-full bg-current" aria-hidden="true" />}
-                          {live ? "LIVE" : c.status.toUpperCase()}
-                        </Badge>
-                        {c.language && <Badge variant="outline" className="text-xs bg-muted/50">{c.language}</Badge>}
-                      </div>
-                      <div className={`flex items-center gap-1 text-sm ${full ? 'text-destructive font-bold' : 'text-muted-foreground'}`} aria-label={`${c.participant_count} out of ${c.max_participants} participants`} role="status" aria-live="polite">
-                        <Users className="h-4 w-4" aria-hidden="true" />{c.participant_count}/{c.max_participants} {full && "(Full)"}
-                      </div>
-                    </div>
-                      <div className="flex justify-between items-start gap-2">
-                        <div>
-                          <h3 className="font-bold line-clamp-2">{c.title}</h3>
+          return (
+            <div className="space-y-8">
+              {/* Featured / Live Spotlight Wide Cards (Reference: Classes top cards) */}
+              {spotlightClasses.length > 0 && (
+                <div>
+                  <div className="flex items-center justify-between mb-3">
+                    <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                      <Sparkles className="h-3.5 w-3.5 text-teal-500" /> Featured &amp; Live Now
+                    </h2>
+                  </div>
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                    {spotlightClasses.map((c) => {
+                      const live = isLive(c);
+                      const hostObj = typeof c.host_id === 'object' ? c.host_id : null;
+                      const hostName = hostObj?.full_name || `${hostObj?.first_name || ''} ${hostObj?.last_name || ''}`.trim() || 'Instructor';
+                      const participation = joined[c.id];
+                      const isJoined = !!participation && participation.status !== 'left';
+                      return (
+                        <Card
+                          key={`spot-${c.id}`}
+                          className="rounded-[22px] border border-slate-200/80 dark:border-border bg-white/95 dark:bg-card shadow-[0_6px_24px_-8px_rgba(15,23,42,0.08)] overflow-hidden transition-all hover:-translate-y-0.5 hover:shadow-md"
+                        >
+                          <CardContent className="p-5 sm:p-6 space-y-4">
+                            <div className="flex items-start gap-4">
+                              <SubjectSquircle subject={c.subject} size="lg" featured={c.is_featured} />
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-xs font-medium text-muted-foreground">
+                                    {c.participant_count}/{c.max_participants} Learners · {c.duration_minutes} min
+                                  </span>
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    <StatusIndicatorDot live={live} status={c.status} />
+                                    <Badge variant={live ? "destructive" : "secondary"} className="text-[11px]">
+                                      {live ? "LIVE" : "Featured"}
+                                    </Badge>
+                                    <Badge variant="outline" className="text-[11px]">Free</Badge>
+                                  </div>
+                                </div>
+                                <h3 className="text-lg font-bold text-slate-900 dark:text-foreground mt-1 line-clamp-1">
+                                  {c.title}
+                                </h3>
+                                {c.description && (
+                                  <p className="text-xs text-muted-foreground line-clamp-2 mt-1 leading-relaxed">
+                                    {c.description}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-slate-100 dark:border-border items-center">
+                              <SeatCapacityBar current={c.participant_count} max={c.max_participants} subject={c.subject} />
+                              <div>
+                                <p className="text-[11px] font-medium text-muted-foreground mb-1">Participants</p>
+                                <LearnerAvatarStack count={c.participant_count} seedLabel={c.title} />
+                              </div>
+                              <div className="flex items-center justify-between sm:justify-end gap-2">
+                                <div className="min-w-0 text-right hidden sm:block">
+                                  <p className="text-[10px] text-muted-foreground">Instructor</p>
+                                  <p className="text-xs font-semibold truncate">{hostName}</p>
+                                </div>
+                                {isJoined ? (
+                                  <Link to={`/classroom/${c.id}`}>
+                                    <Button size="sm" variant={live ? "destructive" : "default"} className="rounded-xl">
+                                      Enter Room
+                                    </Button>
+                                  </Link>
+                                ) : (
+                                  <Button size="sm" className="rounded-xl" onClick={() => handleJoinAttempt(c, false)}>
+                                    {live ? "Join Live Free" : "Reserve Free"}
+                                  </Button>
+                                )}
+                              </div>
+                            </div>
+                          </CardContent>
+                        </Card>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <h2 className="text-base font-bold text-slate-900 dark:text-foreground">
+                    All Classes ({filteredClassrooms.length})
+                  </h2>
+                </div>
+                <div className={cn(
+                  viewMode === 'grid'
+                    ? "grid md:grid-cols-2 lg:grid-cols-3 gap-5"
+                    : "flex flex-col gap-3.5"
+                )}>
+                  {filteredClassrooms.map(c => {
+                    const live = isLive(c);
+                    const participation = joined[c.id];
+                    const isJoined = !!participation && participation.status !== 'left';
+                    const full = c.participant_count >= c.max_participants;
+                    const hostObj = typeof c.host_id === 'object' ? c.host_id : null;
+                    const hostIdStr = typeof c.host_id === 'string' ? c.host_id : hostObj?._id || '';
+                    const isOwner = Boolean(user && hostIdStr === user.id);
+                    const subjStyle = getSubjectStyle(c.subject);
+
+                    return (
+                    <Card
+                      key={c.id}
+                      className={cn(
+                        "rounded-[20px] border border-slate-200/80 dark:border-border bg-white/95 dark:bg-card shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)] hover:-translate-y-0.5 hover:shadow-md transition-all flex",
+                        viewMode === 'list' ? "flex-col lg:flex-row lg:items-center lg:justify-between p-1" : "flex-col"
+                      )}
+                    >
+                      <CardHeader className={cn("pb-3", viewMode === 'list' && "lg:flex-1")}>
+                        <div className="flex items-start gap-3">
+                          <SubjectSquircle subject={c.subject} size="md" featured={Boolean(c.is_featured)} />
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center justify-between gap-2 mb-1">
+                              <span className="text-[11px] font-medium text-muted-foreground tabular-nums">
+                                {c.participant_count}/{c.max_participants} learners · {c.duration_minutes}m
+                              </span>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <StatusIndicatorDot live={live} status={c.status} />
+                                <Badge variant={c.status === 'draft' ? "outline" : (live ? "destructive" : "secondary")} className="text-[10px]" role="status" aria-live="polite">
+                                  {live ? "LIVE" : c.status.toUpperCase()}
+                                </Badge>
+                              </div>
+                            </div>
+                            <h3 className="font-bold text-[15px] leading-snug text-slate-900 dark:text-foreground line-clamp-2">
+                              {c.title}
+                            </h3>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
+                          <Badge variant="secondary" className="whitespace-nowrap text-[11px]">Free</Badge>
+                          {c.subject && (
+                            <Badge variant="outline" className={cn("w-fit text-[11px] border-0", subjStyle.pastelBg, subjStyle.accentText)}>
+                              {c.subject}
+                            </Badge>
+                          )}
+                          {c.language && <Badge variant="outline" className="text-[11px] bg-muted/40">{c.language}</Badge>}
+                          {c.is_featured && <Badge className="bg-amber-400 text-slate-950 hover:bg-amber-300 text-[11px]">★ Featured</Badge>}
+                          {c.visibility === 'invite-only' && <Badge variant="outline" className="text-[11px]">Private</Badge>}
                           {(c.series_total ?? 1) > 1 && (
-                            <Badge variant="outline" className="mt-1 text-xs text-muted-foreground border-primary/20">
+                            <Badge variant="outline" className="text-[11px] text-muted-foreground border-primary/20">
                               Series ({c.series_index}/{c.series_total})
                             </Badge>
                           )}
+                          {participation?.status === "waitlisted" && <Badge variant="outline" className="text-orange-500 border-orange-500 text-[11px]">Waitlisted</Badge>}
+                          {(c.rating_count ?? 0) > 0 && (
+                            <span className="ml-auto inline-flex items-center text-xs font-semibold text-amber-500">
+                              <Star className="h-3.5 w-3.5 fill-amber-500 mr-1" />
+                              {c.rating_avg?.toFixed(1)} ({c.rating_count})
+                            </span>
+                          )}
                         </div>
-                        <div className="flex flex-col gap-2 items-end shrink-0">
-                          {c.is_featured && <Badge className="bg-yellow-500 text-black border-yellow-500 hover:bg-yellow-400">★ Featured</Badge>}
-                          <Badge variant="secondary" className="whitespace-nowrap">Free</Badge>
-                          {c.visibility === 'invite-only' && <Badge variant="outline" className="text-xs">Private</Badge>}
-                          {participation?.status === "waitlisted" && <Badge variant="outline" className="text-orange-500 border-orange-500">Waitlisted</Badge>}
+                      </CardHeader>
+
+                      <CardContent className={cn("space-y-3 text-sm flex-1", viewMode === 'list' && "lg:py-4")}>
+                        {c.description && <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">{c.description}</p>}
+
+                        <div className="flex items-center justify-between text-xs text-muted-foreground gap-2">
+                          <span className="flex items-center gap-1.5 truncate">
+                            <Calendar className="h-3.5 w-3.5 text-primary shrink-0" />
+                            {formatToTimezone(c.scheduled_at, undefined, 'en')}
+                          </span>
+                          <span className="flex items-center gap-1 shrink-0" aria-label={`${c.participant_count} out of ${c.max_participants} participants`} role="status" aria-live="polite">
+                            <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                            {full ? "Full" : `${Math.max(c.max_participants - c.participant_count, 0)} left`}
+                          </span>
                         </div>
-                      </div>
-                      <div className="flex justify-between items-center mt-1">
-                        {c.subject && <Badge variant="outline" className="w-fit">{c.subject}</Badge>}
-                        {(c.rating_count ?? 0) > 0 && (
-                          <div className="flex items-center text-sm font-medium text-amber-500">
-                            <Star className="h-4 w-4 fill-amber-500 mr-1" />
-                            {c.rating_avg?.toFixed(1)} ({c.rating_count})
+
+                        <div className="rounded-xl bg-slate-50/80 dark:bg-muted/30 border border-slate-100 dark:border-border/60 p-2.5 space-y-2">
+                          <SeatCapacityBar current={c.participant_count} max={c.max_participants} subject={c.subject} />
+                          <div className="flex items-center justify-between gap-2 pt-0.5">
+                            <LearnerAvatarStack count={c.participant_count} seedLabel={c.title} />
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              {hostObj?.avatar ? (
+                                <img src={hostObj.avatar} alt="host" className="w-5 h-5 rounded-full" />
+                              ) : (
+                                <div className="w-5 h-5 rounded-full bg-primary/15 text-primary flex items-center justify-center text-[10px] font-bold shrink-0">
+                                  {(hostObj?.first_name?.[0] || hostObj?.full_name?.[0] || 'H')}
+                                </div>
+                              )}
+                              <span className="text-[11px] text-muted-foreground flex items-center gap-1 truncate">
+                                {hostObj?.full_name || `${hostObj?.first_name || ''} ${hostObj?.last_name || ''}`.trim() || 'Instructor'}
+                                {hostObj?.is_verified_host && <CheckCircle2 className="h-3 w-3 text-blue-500 shrink-0" aria-label="Verified Host" />}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {c.tags && c.tags.length > 0 && (
+                          <div className="flex flex-wrap gap-1">
+                            {c.tags.slice(0, 3).map((tag: string) => (
+                              <Badge key={tag} variant="secondary" className="text-[10px] py-0">{tag}</Badge>
+                            ))}
+                            {c.tags.length > 3 && <Badge variant="secondary" className="text-[10px] py-0">+{c.tags.length - 3}</Badge>}
                           </div>
                         )}
-                      </div>
-                      
-                      <div className="flex items-center gap-2 mt-3 pt-3 border-t">
-                        {hostObj?.avatar ? (
-                          <img src={hostObj.avatar} alt="host" className="w-5 h-5 rounded-full" />
-                        ) : (
-                          <div className="w-5 h-5 rounded-full bg-primary/20 flex items-center justify-center text-[10px] font-bold">
-                            {(hostObj?.first_name?.[0] || hostObj?.full_name?.[0] || 'H')}
-                          </div>
-                        )}
-                        <span className="text-xs text-muted-foreground flex items-center gap-1">
-                          Hosted by {hostObj?.full_name || `${hostObj?.first_name || ''} ${hostObj?.last_name || ''}`.trim() || 'Instructor'}
-                          {hostObj?.is_verified_host && <CheckCircle2 className="h-3 w-3 text-blue-500" aria-label="Verified Host" />}
-                        </span>
-                      </div>
-                  </CardHeader>
-                  <CardContent className="space-y-2 text-sm flex-1">
-                    <div className="flex items-center gap-2"><Calendar className="h-4 w-4 text-primary" />{formatToTimezone(c.scheduled_at, undefined, 'en')}</div>
-                    <div className="flex items-center gap-2 text-muted-foreground"><Clock className="h-4 w-4" />{c.duration_minutes} min</div>
-                    {c.description && <p className="text-muted-foreground line-clamp-2">{c.description}</p>}
-                    
-                    {c.tags && c.tags.length > 0 && (
-                      <div className="flex flex-wrap gap-1 mt-2">
-                        {c.tags.slice(0, 3).map((tag: string) => (
-                          <Badge key={tag} variant="secondary" className="text-[10px] py-0">{tag}</Badge>
-                        ))}
-                        {c.tags.length > 3 && <Badge variant="secondary" className="text-[10px] py-0">+{c.tags.length - 3}</Badge>}
-                      </div>
-                    )}
-                    
-                    {/* Social Proof & Invites */}
-                    <div className="pt-2 flex flex-wrap gap-2">
-                      {c.visibility !== 'invite-only' && (
-                        <Link to={`/class-preview/${c.id}`}>
-                          <Button variant="outline" size="sm" className="h-6 text-xs">
-                            Preview
-                          </Button>
-                        </Link>
-                      )}
-                      {c.visibility !== 'invite-only' && (
-                        <Button variant="outline" size="sm" className="h-6 text-xs" onClick={() => handleShare(c)}>
-                          <Share2 className="h-3 w-3 mr-1" /> Share
-                        </Button>
-                      )}
-                      {isOwner && c.visibility === 'invite-only' && c.join_code && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="h-6 text-xs font-mono"
-                          onClick={() => {
-                            navigator.clipboard?.writeText(c.join_code!);
-                            toast({ title: "Invite code copied", description: c.join_code });
-                          }}
-                        >
-                          Code: {c.join_code}
-                        </Button>
-                      )}
-                      {!isOwner && hostIdStr && (
-                        <Button variant="outline" size="sm" className="h-6 text-xs" onClick={() => handleFollow(hostIdStr)}>
-                          <UserPlus className="h-3 w-3 mr-1" /> Follow Host
-                        </Button>
-                      )}
-                    </div>
-                  </CardContent>
-                  <CardFooter className="gap-2 flex-wrap pt-4">
+
+                        <div className="pt-1 flex flex-wrap gap-1.5">
+                          {c.visibility !== 'invite-only' && (
+                            <Link to={`/class-preview/${c.id}`}>
+                              <Button variant="outline" size="sm" className="h-7 rounded-lg text-xs">
+                                Preview
+                              </Button>
+                            </Link>
+                          )}
+                          {c.visibility !== 'invite-only' && (
+                            <Button variant="outline" size="sm" className="h-7 rounded-lg text-xs" onClick={() => handleShare(c)}>
+                              <Share2 className="h-3 w-3 mr-1" /> Share
+                            </Button>
+                          )}
+                          {isOwner && c.visibility === 'invite-only' && c.join_code && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-7 rounded-lg text-xs font-mono"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(c.join_code!);
+                                toast({ title: "Invite code copied", description: c.join_code });
+                              }}
+                            >
+                              Code: {c.join_code}
+                            </Button>
+                          )}
+                          {!isOwner && hostIdStr && (
+                            <Button variant="outline" size="sm" className="h-7 rounded-lg text-xs" onClick={() => handleFollow(hostIdStr)}>
+                              <UserPlus className="h-3 w-3 mr-1" /> Follow Host
+                            </Button>
+                          )}
+                        </div>
+                      </CardContent>
+
+                      <CardFooter className={cn("gap-2 flex-wrap pt-3 border-t border-slate-100 dark:border-border/60", viewMode === 'list' && "lg:w-64 lg:border-t-0 lg:border-l lg:pt-6")}>
                     {isOwner ? (
                       // Host tools
                       <>
                         <Link to={`/classroom/${c.id}`} className="flex-1">
-                          <Button variant={live ? "destructive" : "default"} size="sm" className="w-full">
+                          <Button variant={live ? "destructive" : "default"} size="sm" className="w-full rounded-xl">
                             <ExternalLink className="h-4 w-4 mr-1" />
                             {live ? "Enter Classroom" : "Enter Room"}
                           </Button>
@@ -643,14 +893,14 @@ const VirtualClassroom = () => {
                         {participation?.status !== "waitlisted" && (
                           isSafeUrl(c.external_video_url) ? (
                             <a href={c.external_video_url!} target="_blank" rel="noopener noreferrer" className="flex-1" onClick={() => markExternalAttendance(c.id)}>
-                              <Button variant={live ? "destructive" : "default"} size="sm" className="w-full">
+                              <Button variant={live ? "destructive" : "default"} size="sm" className="w-full rounded-xl">
                                 <ExternalLink className="h-4 w-4 mr-1" />
                                 {live ? "Join External Live" : "Open Link"}
                               </Button>
                             </a>
                           ) : (
                             <Link to={`/classroom/${c.id}`} className="flex-1">
-                              <Button variant={live ? "destructive" : "default"} size="sm" className="w-full">
+                              <Button variant={live ? "destructive" : "default"} size="sm" className="w-full rounded-xl">
                                 <ExternalLink className="h-4 w-4 mr-1" />
                                 {live ? "Enter Classroom" : "Enter Room"}
                               </Button>
@@ -658,7 +908,7 @@ const VirtualClassroom = () => {
                           )
                         )}
                         {participation?.status === "waitlisted" && (
-                          <Button variant="secondary" size="sm" className="flex-1" disabled>
+                          <Button variant="secondary" size="sm" className="flex-1 rounded-xl" disabled>
                             On Waitlist
                           </Button>
                         )}
@@ -693,7 +943,7 @@ const VirtualClassroom = () => {
                         <Button 
                           size="sm" 
                           variant={c.participant_count >= c.max_participants ? "secondary" : "default"}
-                          className="w-full"
+                          className="w-full rounded-xl"
                           disabled={isOffline}
                           onClick={() => handleJoinAttempt(c, false)}
                         >
@@ -703,7 +953,7 @@ const VirtualClassroom = () => {
                           <Button 
                             size="sm" 
                             variant="outline"
-                            className="w-full border-primary text-primary hover:bg-primary hover:text-white"
+                            className="w-full rounded-xl border-primary text-primary hover:bg-primary hover:text-white"
                             disabled={isOffline}
                             onClick={() => handleJoinAttempt(c, true)}
                           >
@@ -715,15 +965,17 @@ const VirtualClassroom = () => {
                     
                     {/* Add to Calendar button in a separate row if not live and not completed */}
                     {isJoined && !live && c.status !== "completed" && !isOwner && (
-                      <Button variant="outline" size="sm" className="w-full mt-2" onClick={() => downloadICS(c.title, generateICS(c.title, c.description, c.scheduled_at, c.duration_minutes, `${window.location.origin}/classroom/${c.id}`))}>
+                      <Button variant="outline" size="sm" className="w-full mt-1 rounded-xl" onClick={() => downloadICS(c.title, generateICS(c.title, c.description, c.scheduled_at, c.duration_minutes, `${window.location.origin}/classroom/${c.id}`))}>
                         <Calendar className="h-4 w-4 mr-1" /> Add to Calendar
                       </Button>
                     )}
-                  </CardFooter>
-                </Card>
-              );
-            })}
-          </div>
+                      </CardFooter>
+                    </Card>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
           );
         })()}
         

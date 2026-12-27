@@ -3,12 +3,13 @@ import { useParams, useNavigate } from "react-router-dom";
 import { JitsiMeeting } from "@jitsi/react-sdk";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
-import { Loader2, AlertTriangle } from "lucide-react";
+import { Loader2, AlertTriangle, Video, Clock, Users, ShieldCheck } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { MeetingSidebar } from "@/components/virtual-classroom/MeetingSidebar";
 import { io, Socket } from "socket.io-client";
 import { API_ORIGIN } from "@/lib/api";
 import { safeHref } from "@/lib/safeUrl";
+import { SubjectSquircle } from "@/components/virtual-classroom/classroomTheme";
 
 const API_URL = API_ORIGIN;
 const JITSI_DOMAIN = import.meta.env.VITE_JITSI_DOMAIN || 'meet.jit.si';
@@ -169,21 +170,50 @@ const MeetingRoom = () => {
       )}
 
       {!consentGiven && !duplicateConnection && (
-        <div className="absolute inset-0 bg-background/95 z-[150] flex flex-col items-center justify-center p-6 text-center backdrop-blur-sm">
-          <h2 className="text-2xl font-bold mb-4">Join Free Session: {classroom.title}</h2>
-          <p className="text-muted-foreground max-w-md mb-6">
-            This session may be recorded by the host. By joining, you consent to session guidelines.
-            You can keep your camera off or mute at any time.
-          </p>
-          <div className="flex items-center gap-4 mb-6">
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input type="checkbox" checked={startWithVideo} onChange={(e) => setStartWithVideo(e.target.checked)} className="w-4 h-4" />
-              <span>Join with camera enabled</span>
+        <div className="absolute inset-0 bg-slate-950/80 z-[150] flex items-center justify-center p-4 sm:p-6 backdrop-blur-md">
+          <div className="w-full max-w-lg rounded-[28px] border border-white/15 bg-card text-foreground shadow-2xl p-6 sm:p-8 space-y-6">
+            <div className="flex items-start gap-4">
+              <SubjectSquircle subject={classroom.subject} size="lg" featured={Boolean(classroom.is_featured)} />
+              <div className="min-w-0 flex-1">
+                <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 px-2.5 py-0.5 text-[11px] font-semibold mb-1.5">
+                  <ShieldCheck className="h-3.5 w-3.5" /> Free {isWebinar ? "Webinar" : "Interactive"} Room
+                </div>
+                <h2 className="text-xl sm:text-2xl font-bold leading-snug">Join Free Session: {classroom.title}</h2>
+                <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground mt-2">
+                  <span className="inline-flex items-center gap-1"><Clock className="h-3.5 w-3.5" /> {classroom.duration_minutes || 60} min</span>
+                  <span className="inline-flex items-center gap-1"><Users className="h-3.5 w-3.5" /> Up to {classroom.max_participants || 50} participants</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-2xl bg-muted/50 border border-border/80 p-4 text-xs sm:text-sm text-muted-foreground leading-relaxed">
+              This session may be recorded by the host. By joining, you consent to StudentHub session guidelines. You can mute your microphone or toggle your camera at any time inside the room.
+            </div>
+
+            <label className="flex items-center justify-between gap-3 rounded-2xl border border-border px-4 py-3 cursor-pointer hover:bg-muted/40 transition-colors">
+              <div className="flex items-center gap-2.5">
+                <Video className="h-4 w-4 text-primary" />
+                <div>
+                  <p className="text-sm font-medium">Join with camera enabled</p>
+                  <p className="text-[11px] text-muted-foreground">Leave off for audio-only or low-bandwidth mode</p>
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={startWithVideo}
+                onChange={(e) => setStartWithVideo(e.target.checked)}
+                className="h-4 w-4 accent-primary"
+              />
             </label>
-          </div>
-          <div className="flex gap-3">
-            <Button variant="outline" onClick={() => navigate("/classrooms")}>Back to Classrooms</Button>
-            <Button onClick={() => setConsentGiven(true)} size="lg">I Understand, Join Session</Button>
+
+            <div className="flex flex-col sm:flex-row gap-3 pt-1">
+              <Button variant="outline" className="sm:flex-1 rounded-xl" onClick={() => navigate("/classrooms")}>
+                Back to Classrooms
+              </Button>
+              <Button onClick={() => setConsentGiven(true)} size="lg" className="sm:flex-1 rounded-xl">
+                I Understand, Join Session
+              </Button>
+            </div>
           </div>
         </div>
       )}
@@ -275,10 +305,10 @@ const MeetingRoom = () => {
         />
         )}
         
-        <div className="absolute bottom-4 left-4 z-50 flex flex-wrap gap-2">
+        <div className="absolute bottom-4 left-4 z-50 flex flex-wrap items-center gap-1.5 rounded-2xl bg-slate-950/75 backdrop-blur-md border border-white/15 p-1.5 shadow-lg">
           <button 
             onClick={() => setFocusMode(!focusMode)}
-            className="bg-black/60 hover:bg-black/85 text-white px-3 py-1.5 rounded text-xs sm:text-sm backdrop-blur transition border border-white/10"
+            className="hover:bg-white/10 text-white px-3 py-1.5 rounded-xl text-xs sm:text-sm transition"
           >
             {focusMode ? "Show Sidebar" : "Focus Mode"}
           </button>
@@ -287,7 +317,7 @@ const MeetingRoom = () => {
               setManualLowBandwidth(!manualLowBandwidth);
               toast({ title: manualLowBandwidth ? "Standard Quality Resumed" : "Low Bandwidth Mode Enabled", description: manualLowBandwidth ? "" : "Video is disabled and quality reduced." });
             }}
-            className={`px-3 py-1.5 rounded text-xs sm:text-sm backdrop-blur transition border border-white/10 ${manualLowBandwidth ? 'bg-orange-500/80 text-white' : 'bg-black/60 text-white hover:bg-black/85'}`}
+            className={`px-3 py-1.5 rounded-xl text-xs sm:text-sm transition ${manualLowBandwidth ? 'bg-orange-500 text-white' : 'text-white hover:bg-white/10'}`}
           >
             {manualLowBandwidth ? "Disable Low-Bandwidth" : "Enable Low-Bandwidth"}
           </button>
@@ -296,7 +326,7 @@ const MeetingRoom = () => {
               href={safeHref(classroom.external_video_url && /^https?:\/\//i.test(classroom.external_video_url) ? classroom.external_video_url : `https://${JITSI_DOMAIN}/${jitsiRoomName}`, { allowRelative: false })}
               target="_blank"
               rel="noopener noreferrer"
-              className="bg-black/60 hover:bg-black/85 text-white px-3 py-1.5 rounded text-xs sm:text-sm backdrop-blur transition border border-white/10"
+              className="hover:bg-white/10 text-white px-3 py-1.5 rounded-xl text-xs sm:text-sm transition"
             >
               Open Room Externally ↗
             </a>

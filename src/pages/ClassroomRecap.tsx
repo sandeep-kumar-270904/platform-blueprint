@@ -9,6 +9,7 @@ import { Loader2, ArrowLeft, BarChart2, Star, Sparkles, Brain, Clock, Users, Che
 import { toast } from "sonner";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
+import { SubjectSquircle } from "@/components/virtual-classroom/classroomTheme";
 
 const ClassroomRecap = () => {
   const { id } = useParams();
@@ -163,17 +164,22 @@ const ClassroomRecap = () => {
   const isHost = Boolean(hostId && user?.id && hostId === user.id);
 
   return (
-    <div className="min-h-screen bg-background pb-20">
+    <div className="min-h-screen bg-[#F6F8FC] dark:bg-background pb-20">
       <Header />
-      <div className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 pt-24 pb-8">
-        <div className="mb-8">
-          <Link to="/classrooms" className="text-muted-foreground hover:text-foreground inline-flex items-center gap-2 mb-4">
-            <ArrowLeft className="h-4 w-4" /> Back to Classrooms
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 pt-24 pb-8 max-w-6xl space-y-6">
+        <div className="rounded-[24px] border border-slate-200/80 dark:border-border bg-white/95 dark:bg-card p-5 sm:p-6 shadow-xs">
+          <Link to="/classrooms" className="text-xs font-medium text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 mb-3">
+            <ArrowLeft className="h-3.5 w-3.5" /> Back to Classrooms
           </Link>
-          <div className="flex justify-between items-start">
-            <div>
-              <h1 className="text-3xl font-bold mb-2">Session Recap: {classroom.title}</h1>
-              <p className="text-muted-foreground">
+          <div className="flex items-start gap-4">
+            <SubjectSquircle subject={classroom.subject} size="lg" />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 flex-wrap mb-1">
+                <Badge variant="secondary" className="rounded-full text-[11px]">Post-Session Recap</Badge>
+                {classroom.subject && <Badge variant="outline" className="rounded-full text-[11px]">{classroom.subject}</Badge>}
+              </div>
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Session Recap: {classroom.title}</h1>
+              <p className="text-sm text-muted-foreground mt-1">
                 Session date: {new Date(classroom.scheduled_at || classroom.updatedAt || Date.now()).toLocaleDateString()}
               </p>
             </div>
@@ -183,32 +189,32 @@ const ClassroomRecap = () => {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div className="md:col-span-2 space-y-6">
             
-                        {/* Phase 17: Host Session Summary */}
+            {/* Host Session Summary */}
             {isHost && analytics && (
-              <Card className="border-primary bg-primary/5">
+              <Card className="rounded-[20px] border-primary/30 bg-white/95 dark:bg-card shadow-xs">
                 <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
+                  <CardTitle className="flex items-center gap-2 text-lg">
                     <BarChart2 className="h-5 w-5 text-primary" /> Host Session Summary
                   </CardTitle>
                   <CardDescription>Post-session real-time analytics</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                    <div className="bg-background p-3 rounded shadow-sm border">
-                      <p className="text-xs text-muted-foreground uppercase tracking-wider">Unique Attendees</p>
-                      <p className="text-2xl font-bold">{analytics.uniqueAttendees || 0}</p>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                    <div className="bg-indigo-50/70 dark:bg-indigo-500/10 border border-indigo-100 dark:border-indigo-500/20 p-3.5 rounded-2xl">
+                      <p className="text-[11px] text-muted-foreground font-medium">Unique Attendees</p>
+                      <p className="text-2xl font-bold tabular-nums mt-0.5">{analytics.uniqueAttendees || 0}</p>
                     </div>
-                    <div className="bg-background p-3 rounded shadow-sm border">
-                      <p className="text-xs text-muted-foreground uppercase tracking-wider">Peak Concurrent</p>
-                      <p className="text-2xl font-bold">{analytics.peakConcurrent || 0}</p>
+                    <div className="bg-emerald-50/70 dark:bg-emerald-500/10 border border-emerald-100 dark:border-emerald-500/20 p-3.5 rounded-2xl">
+                      <p className="text-[11px] text-muted-foreground font-medium">Peak Concurrent</p>
+                      <p className="text-2xl font-bold tabular-nums mt-0.5">{analytics.peakConcurrent || 0}</p>
                     </div>
-                    <div className="bg-background p-3 rounded shadow-sm border">
-                      <p className="text-xs text-muted-foreground uppercase tracking-wider">Avg Session Time</p>
-                      <p className="text-2xl font-bold">{analytics.avgSessionTime || 0}m</p>
+                    <div className="bg-sky-50/70 dark:bg-sky-500/10 border border-sky-100 dark:border-sky-500/20 p-3.5 rounded-2xl">
+                      <p className="text-[11px] text-muted-foreground font-medium">Avg Session Time</p>
+                      <p className="text-2xl font-bold tabular-nums mt-0.5">{analytics.avgSessionTime || 0}m</p>
                     </div>
-                    <div className="bg-background p-3 rounded shadow-sm border">
-                      <p className="text-xs text-muted-foreground uppercase tracking-wider">Chat Messages</p>
-                      <p className="text-2xl font-bold">{analytics.totalChatMessages || 0}</p>
+                    <div className="bg-amber-50/70 dark:bg-amber-500/10 border border-amber-100 dark:border-amber-500/20 p-3.5 rounded-2xl">
+                      <p className="text-[11px] text-muted-foreground font-medium">Chat Messages</p>
+                      <p className="text-2xl font-bold tabular-nums mt-0.5">{analytics.totalChatMessages || 0}</p>
                     </div>
                   </div>
                 </CardContent>
@@ -216,7 +222,7 @@ const ClassroomRecap = () => {
             )}
 
             {/* AI Summary Section */}
-            <Card className="border-primary/20 overflow-hidden relative">
+            <Card className="rounded-[20px] border-slate-200/80 dark:border-border bg-white/95 dark:bg-card overflow-hidden relative shadow-xs">
               <div className="absolute top-0 left-0 w-1 h-full bg-primary" />
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
