@@ -6,23 +6,28 @@ const LOCAL_ALLOWED_ORIGINS = [
   'http://127.0.0.1:5173'
 ];
 
-function getConfiguredFrontendOrigin() {
-  const raw = process.env.FRONTEND_URL;
-  return raw ? raw.trim().replace(/\/$/, '') : null;
+function getConfiguredAllowedOrigins() {
+  const rawList = [process.env.FRONTEND_URL, process.env.CORS_ALLOWED_ORIGINS]
+    .filter(Boolean)
+    .join(',');
+  return rawList
+    .split(',')
+    .map((entry) => entry.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
 }
 
 function isOriginAllowed(origin) {
   // Allow same-origin / non-browser requests when no Origin header is sent
   if (!origin) return true;
 
-  const cleanOrigin = origin.replace(/\/$/, '');
-  const configuredOrigin = getConfiguredFrontendOrigin();
+  const cleanOrigin = origin.replace(/\/+$/, '');
+  const configuredOrigins = getConfiguredAllowedOrigins();
 
-  if (configuredOrigin && cleanOrigin === configuredOrigin) {
+  if (configuredOrigins.includes(cleanOrigin)) {
     return true;
   }
 
-  if (process.env.NODE_ENV !== 'production') {
+  if (process.env.NODE_ENV !== 'production' && process.env.NODE_ENV !== 'staging') {
     if (LOCAL_ALLOWED_ORIGINS.includes(cleanOrigin)) {
       return true;
     }
@@ -43,5 +48,6 @@ const corsOriginValidator = (origin, callback) => {
 
 module.exports = {
   isOriginAllowed,
-  corsOriginValidator
+  corsOriginValidator,
+  getConfiguredAllowedOrigins
 };

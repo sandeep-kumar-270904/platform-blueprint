@@ -54,6 +54,7 @@ const { Server } = require('socket.io');
 
 const app = express();
 app.disable('x-powered-by');
+app.set('trust proxy', 1);
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
@@ -576,7 +577,7 @@ app.use((req, res, next) => {
 // Define Routes
 app.get('/', (req, res) => res.send('Student Hub backend is running'));
 
-// Health Check Endpoint
+// Liveness Health Check Endpoint
 app.get('/api/health', async (req, res) => {
   try {
     const dbState = mongoose.connection.readyState;
@@ -590,6 +591,26 @@ app.get('/api/health', async (req, res) => {
   } catch (error) {
     res.status(500).json({ status: 'error', message: 'Health check failed' });
   }
+});
+
+// Readiness Probe Endpoint (503 when MongoDB connection is unavailable)
+app.get('/api/ready', (req, res) => {
+  const dbReady = mongoose.connection.readyState === 1;
+  const memMb = Math.round(process.memoryUsage().rss / (1024 * 1024));
+  if (!dbReady) {
+    return res.status(503).json({
+      status: 'not_ready',
+      database: 'disconnected',
+      timestamp: new Date()
+    });
+  }
+  return res.json({
+    status: 'ready',
+    database: 'connected',
+    uptimeSeconds: Math.round(process.uptime()),
+    memoryRssMb: memMb,
+    timestamp: new Date()
+  });
 });
 
 const gdRoutes = require('./routes/gd');
@@ -1257,11 +1278,23 @@ const serverInstance = server.listen(PORT, () => {
   startCron();
 });
 
+// Align HTTP keep-alive timeouts above common reverse proxy defaults (Render/ALB = 60s)
+serverInstance.keepAliveTimeout = 65000;
+serverInstance.headersTimeout = 66000;
+
 // Graceful Shutdown Logic
-const shutdown = () => {
-  logger.info('Received shutdown signal, shutting down gracefully...');
+let isShuttingDown = false;
+const shutdown = (signal) => {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
+  logger.info(`Received ${signal || 'shutdown'} signal, draining HTTP and Socket.IO connections...`);
+  try {
+    io.close();
+  } catch (ioErr) {
+    logger.warn('Socket.IO close warning during shutdown', { error: ioErr.message });
+  }
   serverInstance.close(async () => {
-    logger.info('Closed out remaining connections.');
+    logger.info('Closed out remaining HTTP connections.');
     try {
       await mongoose.connection.close();
       logger.info('MongoDB connection closed.');
@@ -1272,7 +1305,7 @@ const shutdown = () => {
     }
   });
 
-  // Force close if it takes too long
+  // Force close if graceful drain exceeds 10s
   setTimeout(() => {
     logger.error('Could not close connections in time, forcefully shutting down');
     process.exit(1);

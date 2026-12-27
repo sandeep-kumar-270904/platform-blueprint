@@ -57,11 +57,16 @@ function getSessionSecret() {
   return getOrValidateSecret('SESSION_SECRET');
 }
 
+function getEncryptionKey() {
+  return getOrValidateSecret('ENCRYPTION_KEY');
+}
+
 function validateDeploymentSecrets() {
   if (isDeployedEnv()) {
     getJwtSecret();
     getJwtRefreshSecret();
     getSessionSecret();
+    getEncryptionKey();
   }
 }
 
@@ -70,5 +75,6 @@ module.exports = {
   getJwtSecret,
   getJwtRefreshSecret,
   getSessionSecret,
+  getEncryptionKey,
   validateDeploymentSecrets
 };

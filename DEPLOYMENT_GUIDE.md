@@ -1,40 +1,66 @@
-# Deployment Guide
+# StudentHub — Production Deployment Guide
 
-This project consists of a React (Vite) frontend and a Node.js (Express) backend that uses WebSockets (`socket.io`) and internal Cron Jobs. Because Vercel's serverless functions **do not support WebSockets** or long-running processes, the standard production architecture is to decouple the frontend and backend hosting.
+StudentHub consists of a React 18 + Vite PWA frontend (`src/`) and a stateful Express 5 + Socket.IO + MongoDB backend (`backend/`) with scheduled background jobs. Because Vercel Serverless Functions do not maintain long-lived WebSocket connections or cron timers, the frontend deploys to **Vercel** (static CDN + SPA rewrites) and the backend deploys to a persistent container host such as **Render Web Services**.
 
-We have added a `vercel.json` to the root directory to properly configure the frontend for Vercel's SPA routing. 
+> Operational and SLA runbooks live under `docs/audit/` (see `PRODUCTION_OPERATIONS_GUIDE.md`, `DISASTER_RECOVERY_PLAN.md`, and `ROLLBACK_AND_RECOVERY_GUIDE.md`).
 
-## 1. Deploying the Frontend (Vercel)
+---
 
-Vercel is perfect for the Vite frontend. 
+## 1. Prerequisites
+- Node.js `20.x` LTS (CI baseline) or newer LTS with `npm`
+- MongoDB Atlas (M10+ recommended for production automated snapshots, or managed MongoDB 7+ with least-privilege application user)
+- Persistent volume mounted at `backend/uploads` & `backend/private_uploads` (or future object-storage migration) if hosting user uploads across restarts
+- External service accounts/keys for any enabled features (Stripe, Gemini, SMTP/OAuth, Daily.co, VAPID Web Push)
 
-1. **Push to GitHub**: Make sure your latest code (including the new `vercel.json`) is pushed to your GitHub repository.
-2. **Import on Vercel**: Go to your Vercel dashboard and click "Add New... > Project", then import your GitHub repository.
-3. **Configure the Build Settings**:
-   - **Framework Preset**: Vite (Vercel should auto-detect this)
-   - **Build Command**: `npm run build`
-   - **Output Directory**: `dist`
-4. **Environment Variables**:
-   - Add a new environment variable `VITE_API_URL` pointing to where you will host your backend (e.g., `https://studenthub-api.onrender.com/api`).
-5. **Deploy!**
+---
 
-## 2. Deploying the Backend (Render, Railway, or Heroku)
+## 2. Frontend Deployment (Vercel)
+1. Push verified release commit from `main` to GitHub.
+2. Import the repository root in Vercel (`vercel.json` is already configured for SPA fallback rewrites and zero-cache headers on `index.html`, `sw.js`, and `manifest.webmanifest`).
+3. Build settings:
+   - **Framework Preset:** Vite
+   - **Build Command:** `npm run build`
+   - **Output Directory:** `dist`
+4. Set Vercel Environment Variables (no trailing `/api` or `/`):
+   - `VITE_API_URL=https://api.yourdomain.com`
+   - `VITE_VAPID_PUBLIC_KEY=...` (if Web Push enabled)
+   - `VITE_TURNSTILE_SITE_KEY=...` (if Cloudflare Turnstile enabled)
+   - `VITE_JITSI_DOMAIN=meet.jit.si` (or private Jitsi host)
 
-Because the backend relies heavily on `socket.io` for live chats, collaborative whiteboards, and real-time notifications, it must be deployed on a platform that supports persistent server environments.
+---
 
-**Recommended Platform: Render.com (Web Service)**
-1. Connect your GitHub repository to Render and create a new **Web Service**.
-2. **Root Directory**: `backend` (Important! Tell Render to look inside the backend folder).
-3. **Build Command**: `npm install`
-4. **Start Command**: `npm start`
-5. **Environment Variables**: You will need to add all the secrets from your local `.env` file to the Render dashboard. Most importantly:
-   - `MONGO_URI` (Your MongoDB Atlas connection string)
-   - `JWT_SECRET`
-   - `FRONTEND_URL` (Set this to your newly generated Vercel URL so CORS works: `https://your-vercel-app.vercel.app`)
-   - All your AI and Auth provider keys (Gemini, Google OAuth, etc.)
+## 3. Backend Deployment (Render Web Service)
+1. Create a Web Service targeting this repository with **Root Directory:** `backend`.
+2. Build & Start Commands:
+   - **Build Command:** `npm ci`
+   - **Start Command:** `npm start`
+   - **Health Check Path:** `/api/health` (liveness) and `/api/ready` (DB readiness)
+3. Configure ALL required environment variables using high-entropy secrets (see `backend/.env.example`):
+   - `NODE_ENV=production`
+   - `MONGO_URI=<least-privilege MongoDB connection string>`
+   - `ALLOW_LOCAL_DEV_DB=false`
+   - `JWT_SECRET`, `JWT_REFRESH_SECRET`, `SESSION_SECRET`, `ENCRYPTION_KEY` (validated strictly at startup by `config/secrets.js`)
+   - `FRONTEND_URL=https://app.yourdomain.com`
+   - `CORS_ALLOWED_ORIGINS=https://app.yourdomain.com`
+   - `BACKEND_URL=https://api.yourdomain.com`
+   - Enabled third-party credentials (`EMAIL_*`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PLUS`, `STRIPE_PRICE_PRO`, `GEMINI_API_KEY`, OAuth client secrets)
+4. Attach a **Persistent Disk** mounted to `/opt/render/project/src/uploads` (and `private_uploads`) so uploaded resumes, avatars, and private verification IDs survive deploys.
+5. Configure external webhooks to point at HTTPS backend endpoints:
+   - Stripe: `https://api.yourdomain.com/api/webhooks/stripe`
+   - Daily.co: `https://api.yourdomain.com/api/webhooks/daily`
+   - AssemblyAI: `https://api.yourdomain.com/api/webhooks/assemblyai`
 
-## Post-Deployment Checklist
+---
 
-- [ ] Ensure `VITE_API_URL` on Vercel perfectly matches your Render backend URL.
-- [ ] Ensure `FRONTEND_URL` on Render perfectly matches your Vercel frontend URL.
-- [ ] Verify that MongoDB Atlas Network Access (IP Whitelist) allows connections from anywhere (`0.0.0.0/0`), so Render can connect to your database.
+## 4. Network Security & Database Controls (`SH-012` Remediated)
+- **NEVER open MongoDB Atlas IP Access List to `0.0.0.0/0` in production.**
+- Instead:
+  1. Enable **Render Static Outbound IP Addresses** and add ONLY those exact CIDR IPs to MongoDB Atlas IP Access List, OR use **MongoDB Atlas AWS PrivateLink / VPC Peering**.
+  2. Restrict database user permissions cleanly to `readWrite` on the StudentHub production database (avoid `atlasAdmin` / `dbAdminAnyDatabase`).
+
+---
+
+## 5. Post-Deployment Verification & Rollback
+- Verify `GET https://api.yourdomain.com/api/health` returns `200` and `GET https://api.yourdomain.com/api/ready` returns `200 {"status":"ready","database":"connected"}`.
+- Verify CORS preflight, HTTPS session login, `/settings/notifications`, and `/admin` role protection.
+- On deployment failure, trigger **Render Manual Rollback** to the previous passing deploy and **Vercel Instant Rollback** in parallel (`docs/audit/ROLLBACK_AND_RECOVERY_GUIDE.md`).

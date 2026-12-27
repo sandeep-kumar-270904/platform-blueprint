@@ -2,8 +2,12 @@ const VirtualClassroom = require('../models/VirtualClassroom');
 const ClassroomParticipant = require('../models/ClassroomParticipant');
 const Notification = require('../models/Notification');
 
-// Mock cron that runs every 60 seconds
+let cronStarted = false;
+
+// Cron job checking upcoming classes every 60 seconds
 const startCron = () => {
+  if (cronStarted) return;
+  cronStarted = true;
   console.log('Classroom reminder cron started.');
   setInterval(async () => {
     try {

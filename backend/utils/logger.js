@@ -1,6 +1,15 @@
+const fs = require('fs');
+const path = require('path');
 const winston = require('winston');
 
 const { combine, timestamp, printf, errors, json } = winston.format;
+
+const logsDir = path.join(__dirname, '..', 'logs');
+try {
+  fs.mkdirSync(logsDir, { recursive: true });
+} catch {
+  // Read-only filesystems fall back to Console stdout/stderr transport cleanly
+}
 
 // Standard console format for dev
 const consoleFormat = combine(
@@ -27,13 +36,18 @@ const logger = winston.createLogger({
   ),
   defaultMeta: { service: 'student-hub-backend' },
   transports: [
-    new winston.transports.File({ filename: 'logs/error.log', level: 'error' }),
-    new winston.transports.File({ filename: 'logs/combined.log' })
+    new winston.transports.File({ filename: path.join(logsDir, 'error.log'), level: 'error' }),
+    new winston.transports.File({ filename: path.join(logsDir, 'combined.log') })
   ]
 });
 
-// If not in production, log to console as well with simpler format
-if (process.env.NODE_ENV !== 'production') {
+// Emit structured JSON logs to stdout in production for PaaS log drains (Render/Railway),
+// and readable formatted logs in non-production environments.
+if (process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'staging') {
+  logger.add(new winston.transports.Console({
+    format: combine(timestamp(), errors({ stack: true }), json())
+  }));
+} else {
   logger.add(new winston.transports.Console({
     format: consoleFormat
   }));

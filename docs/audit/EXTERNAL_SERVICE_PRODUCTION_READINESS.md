@@ -1,0 +1,11 @@
+# StudentHub — External Service Production Readiness (Phase 8)
+
+| Integration | Production Endpoint & Auth | Retry / Timeout | Secret Isolation | Live Readiness Status |
+|---|---|---|---|---|
+| **Stripe Billing & Webhooks** | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_{PLUS,PRO}` | Webhook atomic `StripeEvent` lock; signature check before `express.json()` | Backend env only; live keys (`sk_live_`) vs test (`sk_test_`) strictly separated per environment | Code Verified; Live Prod **BLOCKED** pending Stripe live account & webhook registration |
+| **Google Gemini (`geminiService.js`)** | `GEMINI_API_KEY` (`gemini-2.5-flash`) | `20s` Promise timeout + max 2 exponential backoff retries (`429`/`5xx`); `50/day` user cap | Backend env only (`503` if unset) | Code Verified; Live Prod **BLOCKED** pending API key & billing quota |
+| **Anthropic Claude (`claudeService.js`)** | `CLAUDE_API_KEY` (`api.anthropic.com`) | `12s` Axios timeout; fail-closed `503` (`null` on news) | Backend env only | Code Verified; Live Prod **BLOCKED** pending API key |
+| **AssemblyAI / Daily.co** | `ASSEMBLYAI_API_KEY`, `DAILY_API_KEY` + webhook secrets | `10s` Axios timeout + HMAC / timingSafe webhook verification | Backend env only | Code Verified; Live Prod **BLOCKED** pending keys |
+| **Email (`emailService.js`)** | Gmail OAuth2 or SMTP App Password | `10s`/`15s` SMTP timeouts + 3-attempt worker retry (`cronService`) | Redacted logs (`SH-005`); requires SPF/DKIM/DMARC DNS in prod | Code Verified; Live Prod **BLOCKED** pending sender domain & SMTP creds |
+| **OAuth & Calendar** | Google / GitHub / LinkedIn client credentials + `ENCRYPTION_KEY` | Fail-closed `503`; AES-256-CBC encrypted calendar tokens; `purpose` JWT state | `validateDeploymentSecrets()` fails startup if `ENCRYPTION_KEY` missing in prod | Code Verified; Live Prod **BLOCKED** pending registered OAuth apps |
+| **Web Push & External Feeds** | `VAPID_{PUBLIC,PRIVATE}_KEY`, `NEWS_API_KEY`, `YOUTUBE_API_KEY` | `410`/`404` auto-pruning; SSRF `validatePublicHttpUrl()` + `8s–10s` HTTP timeouts | Backend env only (`GET /api/push/vapid-public-key` exposes public key cleanly) | Code Verified; Browser Push **BLOCKED** pending VAPID pair |

@@ -1,0 +1,10 @@
+# StudentHub — Disaster Recovery Plan (Phase 8)
+
+| Scenario | Detection | Recovery Procedure | Validation |
+|---|---|---|---|
+| **Database Corruption / Accidental Mass Delete** | Alert on missing records, `5xx` spike, or operator report | Freeze writes (`scale backend = 0` or maintenance mode), trigger Atlas PITR / latest snapshot restore into new target cluster or isolated recovery DB, verify counts & foreign keys (`User`, `MentorBooking`, `PayoutTracking`), switch `MONGO_URI` and restart API. | `GET /api/ready` `200`, spot-check logins/bookings/payouts. |
+| **Failed Schema / Data Migration** | Error spike or failed post-deploy smoke test | Roll back backend release on Render; if additive fields only (`PRODUCTION_MIGRATION_PLAN.md`), old code runs safely. Otherwise restore pre-migration Atlas snapshot taken immediately prior to deploy. | Full auth/events/resume smoke check passes. |
+| **Exposed Secret / Compromised Credential** | Git scan, provider anomaly, or `AuthEvent` alert | Immediately revoke & rotate compromised secret (`JWT_SECRET`, `JWT_REFRESH_SECRET`, `STRIPE_SECRET_KEY`, `MONGO_URI`, `ENCRYPTION_KEY`), update Render env vars (restarting API invalidates active JWTs cleanly), audit recent admin/payout actions. *(Required for historical `.env` `IR-03` before launch.)* | Old tokens return `401`; fresh sign-ins work. |
+| **Render Backend Container Outage** | `/api/ready` alert failure | Inspect Render deploy logs -> rollback to previous healthy container image or redeploy cleanly; verify MongoDB connection pool recovers (`connectDB()`). | `/api/ready` `200`, Socket.IO reconnects. |
+| **Vercel Frontend Outage / Bad Build** | Frontend `4xx`/`5xx` monitor | Use Vercel **Instant Rollback** to previous verified production deployment. | Site loads cleanly on desktop & mobile. |
+| **Uploaded File Loss / Disk Issue** | `404` spikes on `/uploads/*` or `/private/:id` | Restore latest Render Persistent Disk snapshot and verify file permissions / checksums against DB references. | Uploaded resumes/avatars load HTTP `200`. |
