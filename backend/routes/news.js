@@ -485,7 +485,7 @@ router.post('/:id/report', authMiddleware, async (req, res) => {
     // Check threshold for auto-hiding
     const pendingCount = await NewsReport.countDocuments({ articleId: req.params.id, status: 'pending' });
     if (pendingCount >= 5) {
-      const article = await NewsArticle.findByIdAndUpdate(req.params.id, { status: 'flagged' }, { new: true });
+      const article = await NewsArticle.findByIdAndUpdate(req.params.id, { status: 'flagged' }, { returnDocument: 'after' });
       if (article && article.submissionType === 'user_submitted' && article.submittedBy) {
          await notificationService.createNotification({
             userId: article.submittedBy,
@@ -514,7 +514,7 @@ router.put('/preferences', authMiddleware, async (req, res) => {
         'newsPreferences.followedCategories': followedCategories || [],
         'newsPreferences.followedTags': followedTags || []
       }
-    }, { new: true });
+    }, { returnDocument: 'after' });
     res.json(user.newsPreferences);
   } catch (err) {
     res.status(500).json({ message: 'Error updating preferences', error: err.message });
@@ -625,7 +625,7 @@ router.get('/admin/reports', authMiddleware, checkRole, async (req, res) => {
 router.put('/admin/reports/:id/status', authMiddleware, checkRole, async (req, res) => {
   try {
     const { status, adminNote } = req.body;
-    const report = await NewsReport.findByIdAndUpdate(req.params.id, { status, adminNote }, { new: true });
+    const report = await NewsReport.findByIdAndUpdate(req.params.id, { status, adminNote }, { returnDocument: 'after' });
     res.json(report);
   } catch (err) {
     res.status(400).json({ message: 'Error updating report', error: err.message });
@@ -790,7 +790,7 @@ router.put('/:id/status', authMiddleware, checkRole, async (req, res) => {
 router.put('/:id/feature', authMiddleware, checkRole, async (req, res) => {
   try {
     const { isFeatured } = req.body;
-    const article = await NewsArticle.findByIdAndUpdate(req.params.id, { isFeatured }, { new: true });
+    const article = await NewsArticle.findByIdAndUpdate(req.params.id, { isFeatured }, { returnDocument: 'after' });
     if (!article) return res.status(404).json({ message: 'Article not found' });
     res.json(updatedArticle);
   } catch (err) {

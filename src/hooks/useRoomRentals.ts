@@ -19,6 +19,11 @@ export interface RoomRental {
     roommateProfileId?: string;
   };
   verificationStatus: 'None' | 'Pending' | 'Verified' | 'Rejected';
+  verificationProof?: string;
+  coordinates?: {
+    lat?: number;
+    lng?: number;
+  };
   status: 'Available' | 'Rented';
   reports: { user: string; reason: string; createdAt: string }[];
   createdAt: string;
@@ -68,6 +73,7 @@ export interface RoomRentalQuery {
   roomType?: string;
   minBeds?: string;
   maxDate?: string;
+  maxMoveInDate?: string;
   includeRented?: boolean;
   includeExpired?: boolean;
   lat?: string;

@@ -98,7 +98,7 @@ router.patch('/:id/reject', authMiddleware, async (req, res) => {
   try {
     if (req.user.role !== 'admin') return res.status(403).json({ message: 'Admin only' });
     const { reason } = req.body;
-    const template = await ResumeTemplate.findByIdAndUpdate(req.params.id, { isApproved: false, rejectionReason: reason }, { new: true });
+    const template = await ResumeTemplate.findByIdAndUpdate(req.params.id, { isApproved: false, rejectionReason: reason }, { returnDocument: 'after' });
     await AdminActionLog.create({
       adminId: req.user.id,
       actionType: 'reject_template',
@@ -114,7 +114,7 @@ router.patch('/:id/reject', authMiddleware, async (req, res) => {
 // POST /api/templates/:id/track-usage
 router.post('/:id/track-usage', authMiddleware, async (req, res) => {
   try {
-    const template = await ResumeTemplate.findByIdAndUpdate(req.params.id, { $inc: { usageCount: 1 } }, { new: true });
+    const template = await ResumeTemplate.findByIdAndUpdate(req.params.id, { $inc: { usageCount: 1 } }, { returnDocument: 'after' });
     res.json(template);
   } catch (error) {
     res.status(500).json({ message: 'Server error' });

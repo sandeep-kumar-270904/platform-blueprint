@@ -115,12 +115,12 @@ export const OnboardingFlow = () => {
     animate: {
       x: 0,
       opacity: 1,
-      transition: { duration: 0.6, ease: [0.16, 1, 0.3, 1] }
+      transition: { duration: 0.6, ease: [0.16, 1, 0.3, 1] as const }
     },
     exit: (direction: number) => ({
       x: shouldReduceMotion ? 0 : direction < 0 ? 1000 : -1000,
       opacity: 0,
-      transition: { duration: 0.4, ease: [0.16, 1, 0.3, 1] }
+      transition: { duration: 0.4, ease: [0.16, 1, 0.3, 1] as const }
     })
   };
 

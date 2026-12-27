@@ -80,7 +80,7 @@ export function UnifiedSearchBar() {
 
   // Compute matches
   const searchLower = query.toLowerCase().trim();
-  let results = [];
+  let results: typeof MOCK_SEARCH_DATA = [];
   if (searchLower) {
     results = MOCK_SEARCH_DATA.filter(item => 
       item.title.toLowerCase().includes(searchLower) || 

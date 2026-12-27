@@ -235,7 +235,7 @@ async function handleVote(req, res, Model, targetType) {
     // Apply new vote if not removing
     if (vote !== 0) {
       const fieldToIncrement = vote === 1 ? 'upvotes' : 'downvotes';
-      const updatedTarget = await Model.findByIdAndUpdate(targetId, { $inc: { [fieldToIncrement]: 1 } }, { new: true });
+      const updatedTarget = await Model.findByIdAndUpdate(targetId, { $inc: { [fieldToIncrement]: 1 } }, { returnDocument: 'after' });
       await QAVote.create({ user_id: userId, targetType, targetId, vote });
 
       // Gamification trigger (Answers only, threshold = 5 upvotes)

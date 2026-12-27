@@ -3,10 +3,11 @@ import { useParams, useNavigate } from "react-router-dom";
 import { Header } from "@/components/layout/Header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { getQuiz, createLiveSession, inviteToLiveSession, type Quiz } from "@/hooks/useQuizHub";
 import { io, Socket } from "socket.io-client";
-import { Loader2, Users, Play, SkipForward, CheckCircle2, Copy, Send } from "lucide-react";
+import { Loader2, Users, Play, SkipForward, CheckCircle2, Copy, Send, Trophy } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 

@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Loader2, Check, X, Send } from "lucide-react";
 import { useAuth } from '@/hooks/useAuth';
+import { API_ORIGIN } from '@/lib/api';
 
 export const TestimonialManager: React.FC<{ resumeId: string }> = ({ resumeId }) => {
   const [clientEmail, setClientEmail] = useState('');
@@ -14,7 +15,7 @@ export const TestimonialManager: React.FC<{ resumeId: string }> = ({ resumeId })
 
   const fetchTestimonials = async () => {
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/testimonials/my`, {
+      const res = await fetch(`${API_ORIGIN}/api/testimonials/my`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (res.ok) setTestimonials(await res.json());
@@ -31,7 +32,7 @@ export const TestimonialManager: React.FC<{ resumeId: string }> = ({ resumeId })
     if (!clientEmail) return;
     setLoading(true);
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/testimonials/request`, {
+      const res = await fetch(`${API_ORIGIN}/api/testimonials/request`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
         body: JSON.stringify({ resumeId, clientEmail, projectContext })
@@ -50,7 +51,7 @@ export const TestimonialManager: React.FC<{ resumeId: string }> = ({ resumeId })
 
   const handleReview = async (id: string, action: 'approve' | 'reject') => {
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/testimonials/${id}/review`, {
+      const res = await fetch(`${API_ORIGIN}/api/testimonials/${id}/review`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
         body: JSON.stringify({ action })

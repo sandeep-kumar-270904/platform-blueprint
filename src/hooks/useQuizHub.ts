@@ -9,7 +9,10 @@ export interface Quiz {
   description?: string;
   category: string;
   createdBy: string;
-  mode: 'solo' | 'live';
+  mode: 'solo' | 'live' | 'adaptive_practice' | 'sectioned_exam';
+  examMode?: string;
+  sections?: { title?: string; name?: string; durationMinutes?: number; timeLimitSeconds?: number; questions?: QuizQuestion[]; questionCount?: number }[];
+  isAIGenerated?: boolean;
   difficulty: 'easy' | 'medium' | 'hard';
   durationMinutes: number;
   status: 'draft' | 'published' | 'under_review' | 'closed';
@@ -26,6 +29,8 @@ export interface QuizQuestion {
   points: number;
   correctOptionIndex?: number;
   explanation?: string;
+  calibratedDifficulty?: string;
+  authorDifficulty?: string;
 }
 
 export interface QuizAttempt {
@@ -37,6 +42,12 @@ export interface QuizAttempt {
     selectedOptionIndex: number;
     isCorrect: boolean;
     timeTakenSeconds: number;
+    questionSnapshot?: {
+      questionText?: string;
+      options?: string[];
+      correctOptionIndex?: number;
+      explanation?: string;
+    };
   }[];
   score: number;
   totalPossibleScore: number;

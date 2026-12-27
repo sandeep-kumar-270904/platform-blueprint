@@ -55,7 +55,8 @@ export default defineConfig(({ mode }) => ({
         manualChunks: {
           'vendor-react': ['react', 'react-dom', 'react-router-dom'],
           'vendor-ui': ['@radix-ui/react-dialog', '@radix-ui/react-select', '@radix-ui/react-toast', 'lucide-react', 'class-variance-authority', 'clsx', 'tailwind-merge'],
-          'vendor-charts': ['recharts']
+          'vendor-charts': ['recharts'],
+          'vendor-pdf': ['@react-pdf/renderer', 'pdfjs-dist']
         }
       }
     }

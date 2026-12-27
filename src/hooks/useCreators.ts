@@ -37,7 +37,7 @@ export interface CreatorContentItem {
   body: string;
   thumbnail: string;
   mediaUrl?: string;
-  status: 'draft' | 'published';
+  status: 'draft' | 'published' | 'in_review';
   views: number;
   likes: number;
   commentsCount: number;
@@ -51,7 +51,6 @@ export interface CreatorContentItem {
   totalComments?: number;
   commentsPage?: number;
   tags?: string[];
-  status?: string;
   relatedModule?: string;
   relatedItemId?: string;
   relatedItemLabel?: string;

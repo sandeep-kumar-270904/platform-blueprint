@@ -105,7 +105,7 @@ beforeAll(async () => {
   adminUser = await User.findByIdAndUpdate(
     rAdmin.body.user.id,
     { role: 'admin', adminRole: 'super' },
-    { new: true }
+    { returnDocument: 'after' }
   );
   const adminLogin = await request(app).post('/api/auth/login').send({
     email: 'ph3admin@test.edu',

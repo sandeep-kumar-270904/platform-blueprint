@@ -303,7 +303,7 @@ router.post('/:id/bookmark', authMiddleware, async (req, res) => {
     await EventBookmark.findOneAndUpdate(
       { eventId: req.params.id, userId: req.user.id },
       { eventId: req.params.id, userId: req.user.id },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     );
     
     res.json({ message: 'Event bookmarked' });
@@ -358,7 +358,7 @@ router.post('/:id/register', authMiddleware, async (req, res) => {
       const updatedEvent = await Event.findOneAndUpdate(
         { _id: event._id, registrationCount: { $lt: event.capacity } },
         { $inc: { registrationCount: 1 } },
-        { new: true }
+        { returnDocument: 'after' }
       );
       if (!updatedEvent) {
         status = 'waitlisted'; // Capacity full, user is waitlisted
@@ -408,7 +408,7 @@ router.delete('/:id/register', authMiddleware, async (req, res) => {
       const nextWaitlisted = await EventRegistration.findOneAndUpdate(
         { eventId: req.params.id, status: 'waitlisted' },
         { status: 'registered' },
-        { sort: { registeredAt: 1 }, new: true }
+        { sort: { registeredAt: 1 }, returnDocument: 'after' }
       );
       
       if (nextWaitlisted) {

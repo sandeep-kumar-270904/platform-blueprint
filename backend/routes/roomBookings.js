@@ -88,7 +88,7 @@ router.put('/:id/respond', auth, async (req, res) => {
     const booking = await RoomBooking.findOneAndUpdate(
       { _id: req.params.id, owner: (req.user.id || req.user.userId), status: 'Pending' },
       { $set: { status } },
-      { new: true }
+      { returnDocument: 'after' }
     ).populate('room', 'title');
 
     if (!booking) return res.status(404).json({ message: 'Booking not found or already processed.' });
@@ -132,7 +132,7 @@ router.put('/:id/cancel', auth, async (req, res) => {
     const booking = await RoomBooking.findOneAndUpdate(
       { _id: req.params.id, renter: (req.user.id || req.user.userId), status: { $in: ['Pending', 'Accepted'] } },
       { $set: { status: 'Cancelled' } },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!booking) return res.status(404).json({ message: 'Booking not found or cannot be cancelled.' });
     res.json(booking);
@@ -147,7 +147,7 @@ router.put('/:id/pay', auth, async (req, res) => {
     const booking = await RoomBooking.findOneAndUpdate(
       { _id: req.params.id, renter: (req.user.id || req.user.userId), status: 'Accepted' },
       { $set: { paymentStatus: 'Paid' } },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!booking) return res.status(404).json({ message: 'Booking not eligible for payment.' });
     res.json(booking);

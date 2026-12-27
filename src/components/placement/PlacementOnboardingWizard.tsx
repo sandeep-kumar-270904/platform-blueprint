@@ -93,7 +93,7 @@ export const PlacementOnboardingWizard = ({ open, onComplete, onSkip }: { open: 
 
   return (
     <Dialog open={open}>
-      <DialogContent className="sm:max-w-[600px]" hideClose>
+      <DialogContent className="sm:max-w-[600px] [&>button]:hidden">
         <DialogHeader>
           <DialogTitle>Customize Your Placement Journey</DialogTitle>
           <DialogDescription>

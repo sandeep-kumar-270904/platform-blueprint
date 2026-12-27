@@ -695,6 +695,8 @@ app.use('/api/search', require('./routes/search'));
 app.use('/api/community', require('./routes/community'));
 app.use('/api/mentors', mentorsRoutes);
 app.use('/api/resumes', require('./routes/resumes'));
+app.use('/api/testimonials', require('./routes/testimonials'));
+app.use('/api/syllabus', require('./routes/syllabus'));
 app.use('/api/templates', require('./routes/templates'));
 app.use('/api/workshops', require('./routes/workshops'));
 app.use('/api/dev', require('./routes/developerApi'));

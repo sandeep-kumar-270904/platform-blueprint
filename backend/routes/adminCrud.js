@@ -98,7 +98,7 @@ router.put('/:modelName/:id', async (req, res) => {
     }
 
     // We use findOneAndUpdate to apply updates
-    const after = await Model.findOneAndUpdate({ _id: req.params.id }, updateData, { new: true, runValidators: true }).lean();
+    const after = await Model.findOneAndUpdate({ _id: req.params.id }, updateData, { returnDocument: 'after', runValidators: true }).lean();
 
     // Log the action
     await AdminActionLog.create({

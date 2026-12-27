@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/select";
 
 import { Input } from "@/components/ui/input";
-import { Search, SlidersHorizontal, X, Layers, Heart, Send } from "lucide-react";
+import { Search, SlidersHorizontal, X, Layers, Heart, Send, Sparkles } from "lucide-react";
 import { RepairFiltersSheet, RepairFilters } from "@/components/repair/RepairFiltersSheet";
 import { CompareDrawer } from "@/components/repair/CompareDrawer";
 import { ServiceCard } from "@/components/repair/ServiceCard";
@@ -25,7 +25,8 @@ import { EmptyState } from "@/components/repair/EmptyState";
 import { ProviderDetailsSheet } from "@/components/repair/ProviderDetailsSheet";
 import { ListServiceModal } from "@/components/repair/ListServiceModal";
 import { RequestQuoteModal } from "@/components/repair/RequestQuoteModal";
-import { SortOption, RepairCategory } from "@/lib/mockRepairData";
+import { SortOption } from "@/lib/mockRepairData";
+import { RepairCategory } from "@/types/repair";
 import { ServiceListing } from "@/types/repair";
 
 const Repair = () => {

@@ -515,7 +515,7 @@ router.post('/content/:id/view', async (req, res) => {
     const item = await CreatorContent.findByIdAndUpdate(
       req.params.id,
       { $inc: { views: 1 } },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!item) return res.status(404).json({ message: 'Content not found' });
     res.json({ views: item.views });

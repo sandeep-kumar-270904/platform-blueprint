@@ -92,10 +92,11 @@ export default function NotificationSettings() {
           }
           const p3 = ['liveSessionReminders', 'liveSessionResults', 'quizModeration', 'leaderboardActivity', 'mentorUpdates', 'subscriptions', 'communityForums', 'cohorts', 'learningPaths'];
           p3.forEach(field => {
-            if (data.preferences?.[field]) {
+            const fieldPref = (data.preferences as Record<string, any>)?.[field];
+            if (fieldPref && typeof fieldPref === 'object') {
               setPreferences(prev => ({
                 ...prev,
-                [field]: { ...prev[field as keyof typeof prev], ...data.preferences[field] }
+                [field]: { ...(prev[field as keyof typeof prev] as Record<string, any>), ...fieldPref }
               }));
             }
           });

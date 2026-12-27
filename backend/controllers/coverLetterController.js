@@ -41,7 +41,7 @@ exports.updateCoverLetter = async (req, res) => {
     const letter = await CoverLetter.findOneAndUpdate(
       { _id: req.params.id, user_id: req.user.id },
       { $set: req.body },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!letter) return res.status(404).json({ message: 'Not found' });
     res.json(letter);

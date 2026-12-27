@@ -64,7 +64,7 @@ interface Props {
 export const ResumePDF = ({ resume }: Props) => {
   const { personalInfo, sectionOrder, template } = resume;
   
-  let styles = modernStyles;
+  let styles: any = modernStyles;
   if (template === 'classic') styles = classicStyles;
   if (template === 'minimalist') styles = minimalistStyles;
 

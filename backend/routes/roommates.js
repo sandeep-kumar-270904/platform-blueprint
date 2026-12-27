@@ -477,7 +477,7 @@ router.put('/connections/:id', auth, isNotBanned, sanitize, async (req, res) => 
     const connection = await RoommateConnection.findOneAndUpdate(
       { _id: req.params.id, recipient: req.user.id, status: 'Pending' },
       { status },
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     if (!connection) {

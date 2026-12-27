@@ -14,8 +14,15 @@ import { SalarySubmissionForm } from "./SalarySubmissionForm";
 
 export const AlumniOptInForm = () => {
   const { user } = useAuth();
-  const { colleges } = useColleges();
+  const { getColleges } = useColleges();
+  const [colleges, setColleges] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    getColleges(1, 100)
+      .then((res) => setColleges(Array.isArray(res) ? res : (res?.colleges || res?.data || [])))
+      .catch(() => {});
+  }, []);
   const [fetching, setFetching] = useState(true);
   
   const [formData, setFormData] = useState({

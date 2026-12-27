@@ -32,18 +32,27 @@ export interface MentorProfile {
 
 export interface BookingSlot {
   _id: string;
+  id?: string;
   mentorId: string;
-  startTime: Date;
-  endTime: Date;
+  startTime: Date | string;
+  endTime: Date | string;
+  starts_at?: string;
   isBooked: boolean;
+  is_booked?: boolean;
 }
 
 export interface MockBooking {
   _id: string;
   mentor: MentorProfile;
+  mentor_profile?: {
+    full_name?: string;
+    username?: string;
+    avatar_url?: string;
+  };
   mentee: any;
-  scheduledAt: Date;
-  status: 'scheduled' | 'completed' | 'cancelled';
+  scheduledAt: string | Date;
+  durationMinutes?: number;
+  status: 'scheduled' | 'completed' | 'cancelled' | 'requested' | 'confirmed';
   meetingLink?: string;
   menteeNotes?: string;
   feedback?: {

@@ -79,10 +79,11 @@ const FollowedCompanies: React.FC = () => {
         </div>
       ) : followed.length === 0 ? (
         <EmptyState
-          icon={<Building2 className="h-12 w-12 text-gray-300" />}
+          icon={Building2}
           title="No followed companies"
           description="Follow companies on their job postings to get notified about their future opportunities."
-          action={{ label: 'Explore Jobs', onClick: () => navigate('/jobs') }}
+          actionLabel="Explore Jobs"
+          onAction={() => navigate('/jobs')}
         />
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">

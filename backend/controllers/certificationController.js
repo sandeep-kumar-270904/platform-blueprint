@@ -40,7 +40,7 @@ exports.updateCertification = async (req, res) => {
     const cert = await CertificationRecord.findOneAndUpdate(
       { _id: req.params.id, userId: req.user.id },
       req.body,
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!cert) return res.status(404).json({ message: 'Not found' });
     res.json(cert);

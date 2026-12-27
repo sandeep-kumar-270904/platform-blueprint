@@ -23,6 +23,11 @@ import { RoommateConnectionsView } from "@/components/roommates/RoommateConnecti
 import { RoommateProfileForm } from "@/components/roommates/RoommateProfileForm";
 import { RoommateProfileCompleteness } from "@/components/roommates/RoommateProfileCompleteness";
 
+export interface RoommateMatch {
+  _id: string;
+  [key: string]: any;
+}
+
 const RoommateFind = () => {
   const [matches, setMatches] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -206,7 +211,7 @@ const RoommateFind = () => {
 
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
               <div className="flex items-center gap-2">
-                <RoommateFilters filters={filters} onFilterChange={setFilters} isLoading={loading} />
+                <RoommateFilters onApply={setFilters} />
                 <div className="flex bg-muted p-1 rounded-md shrink-0">
                   <Button variant={viewMode === 'list' ? 'default' : 'ghost'} size="sm" onClick={() => setViewMode('list')} className="h-8 px-3">
                     <List className="w-4 h-4 mr-2" /> List
@@ -249,9 +254,11 @@ const RoommateFind = () => {
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                   {groups.map(group => (
                     <RoommateGroupCard 
-                      key={group._id} group={group} onView={() => setSelectedGroup(group)} onJoin={() => handleJoinGroup(group._id)}
-                      myProfileId={myProfile?.user._id} isMember={group.members.some((m:any) => m._id === myProfile?.user._id)}
-                      isPending={group.pendingRequests.some((m:any) => m._id === myProfile?.user._id)} loading={requestLoading === group._id}
+                      key={group._id}
+                      group={group}
+                      onJoinRequest={() => handleJoinGroup(group._id)}
+                      onRequestLoading={requestLoading === group._id}
+                      myUserId={myProfile?.user?._id}
                     />
                   ))}
                 </div>
@@ -297,7 +304,7 @@ const RoommateFind = () => {
               </div>
               
               {myProfile ? (
-                <RoommateProfileCompleteness profile={myProfile} onEdit={(field) => setShowProfileModal(true)} />
+                <RoommateProfileCompleteness profile={myProfile} onNudgeClick={() => setShowProfileModal(true)} />
               ) : (
                 <Card>
                   <CardContent className="py-10 text-center">
@@ -311,7 +318,7 @@ const RoommateFind = () => {
         </Tabs>
       </div>
 
-      <RoommateGroupCreateModal isOpen={showGroupModal} onClose={() => setShowGroupModal(false)} onGroupCreated={fetchProfileAndMatches} />
+      <RoommateGroupCreateModal open={showGroupModal} onOpenChange={setShowGroupModal} onSuccess={fetchProfileAndMatches} />
       
       <RoommateProfileForm 
         open={showProfileModal} 

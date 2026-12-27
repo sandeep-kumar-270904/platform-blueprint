@@ -337,7 +337,7 @@ const Dashboard = () => {
     }
 
     return (
-      <Suspense fallback={<SkeletonList count={4} />}>
+      <Suspense fallback={<SkeletonList rows={4} />}>
         {(() => {
           switch (currentSection) {
             case "ideas":

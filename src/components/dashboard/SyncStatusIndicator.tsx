@@ -3,7 +3,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import type { SyncStatus } from "@/hooks/useRealtimeSync";
 
 interface Props {
-  status: SyncStatus;
+  status: SyncStatus | string;
   className?: string;
 }
 
@@ -35,6 +35,27 @@ const meta: Record<string, { label: string; tip: string; icon: typeof Wifi; colo
     icon: WifiOff,
     color: "text-muted-foreground",
     dot: "bg-muted-foreground",
+  },
+  connected: {
+    label: "Connected",
+    tip: "Real-time sync active.",
+    icon: Wifi,
+    color: "text-green-600",
+    dot: "bg-green-500 animate-pulse",
+  },
+  syncing: {
+    label: "Syncing",
+    tip: "Syncing latest changes…",
+    icon: RefreshCw,
+    color: "text-amber-600",
+    dot: "bg-amber-500",
+  },
+  synced: {
+    label: "Synced",
+    tip: "Up to date.",
+    icon: Wifi,
+    color: "text-green-600",
+    dot: "bg-green-500",
   },
   error: {
     label: "Offline",

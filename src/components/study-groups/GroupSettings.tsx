@@ -159,7 +159,7 @@ export default function GroupSettings({ group, onUpdate }: GroupSettingsProps) {
 
           <div className="space-y-2">
             <Label>Privacy</Label>
-            <RadioGroup value={privacy} onValueChange={setPrivacy} className="flex gap-4">
+            <RadioGroup value={privacy} onValueChange={(v) => setPrivacy(v as "public" | "private")} className="flex gap-4">
               <div className="flex items-center space-x-2">
                 <RadioGroupItem value="public" id="public" />
                 <Label htmlFor="public" className="font-normal">Public (Anyone can join)</Label>

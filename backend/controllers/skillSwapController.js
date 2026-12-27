@@ -83,7 +83,7 @@ exports.updateOffer = async (req, res) => {
       return res.status(403).json({ success: false, message: 'Not authorized to update this offer' });
     }
 
-    offer = await SkillOffer.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
+    offer = await SkillOffer.findByIdAndUpdate(req.params.id, req.body, { returnDocument: 'after', runValidators: true });
     res.status(200).json({ success: true, data: offer });
   } catch (error) {
     res.status(400).json({ success: false, message: error.message });
@@ -697,7 +697,7 @@ exports.createEndorsement = async (req, res) => {
     const endorsement = await SkillEndorsement.findOneAndUpdate(
       { endorser: endorserId, endorsee: endorseeId, skillName },
       { basedOn, session: sessionId || null },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
     );
 
     res.status(201).json({ success: true, data: endorsement });

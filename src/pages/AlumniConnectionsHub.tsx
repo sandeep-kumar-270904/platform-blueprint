@@ -206,7 +206,7 @@ export const AlumniConnectionsHub: React.FC = () => {
                         <input id="swal-token-input" class="swal2-input border-2 border-primary/20 rounded-xl focus:border-primary text-sm w-[90%] mx-auto block" placeholder="e.g. CLAIM-1234-ABCD">
                       </div>
                     `,
-                    icon: 'key',
+                    icon: 'info',
                     iconColor: '#3b82f6',
                     showCancelButton: true,
                     confirmButtonText: 'Verify Token',

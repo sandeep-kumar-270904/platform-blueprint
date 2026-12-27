@@ -351,7 +351,7 @@ const BookingFlow = ({ mentor, onClose }: { mentor: MentorProfile; onClose: () =
 const BookingCard = ({ booking }: { booking: MockBooking }) => {
   const cancelMutation = useCancelMockBooking();
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
-  const date = parseISO(booking.scheduledAt);
+  const date = typeof booking.scheduledAt === 'string' ? parseISO(booking.scheduledAt) : new Date(booking.scheduledAt);
   const isUpcoming = ['requested', 'confirmed'].includes(booking.status);
 
   const statusTone =

@@ -230,7 +230,7 @@ router.post('/:id/respond', auth, async (req, res) => {
     const group = await RoommateGroup.findOneAndUpdate(
       { _id: req.params.id, admin: req.user.id, pendingRequests: userId },
       { $pull: { pendingRequests: userId } },
-      { new: true }
+      { returnDocument: 'after' }
     );
     
     if (!group) {

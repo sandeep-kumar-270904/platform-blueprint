@@ -120,7 +120,7 @@ export function MyGrowth() {
                         {goal.progress} / {goal.target} {goal.status === 'completed' && <Badge className="ml-2 bg-green-500">Completed!</Badge>}
                       </div>
                     </div>
-                    <Progress value={percentage} className="h-2" indicatorClassName={goal.status === 'completed' ? "bg-green-500" : "bg-primary"} />
+                    <Progress value={percentage} className={`h-2 ${goal.status === 'completed' ? "[&>div]:bg-green-500" : "[&>div]:bg-primary"}`} />
                     <p className="text-xs text-muted-foreground mt-2 flex items-center gap-1">
                       <Clock className="w-3 h-3" /> Ends this {goal.period}
                     </p>

@@ -61,7 +61,7 @@ router.post('/:id/flag', async (req, res) => {
     const group = await StudyGroup.findByIdAndUpdate(
       req.params.id, 
       { isFlagged }, 
-      { new: true }
+      { returnDocument: 'after' }
     );
     
     if (!group) return res.status(404).json({ message: 'Group not found.' });

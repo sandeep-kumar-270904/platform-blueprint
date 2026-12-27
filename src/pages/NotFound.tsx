@@ -200,7 +200,7 @@ const NotFound = () => {
     }
   };
 
-  const masterEasing = [0.16, 1, 0.3, 1];
+  const masterEasing = [0.16, 1, 0.3, 1] as const;
 
   const containerVariants = {
     hidden: { opacity: 0 },

@@ -4,21 +4,22 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Loader2, Send, Sparkles, Check, X, Mic } from "lucide-react";
 import { useAuth } from '@/hooks/useAuth';
-import { useResume } from '@/context/ResumeContext';
+import { useResumeEditor } from '@/hooks/useResume';
+import { API_ORIGIN } from '@/lib/api';
 
 export const AiEditingAssistant: React.FC<{ resumeId: string }> = ({ resumeId }) => {
   const [instruction, setInstruction] = useState('');
   const [loading, setLoading] = useState(false);
   const [proposedDiff, setProposedDiff] = useState<any>(null);
   const { token } = useAuth();
-  const { resume, updateResume } = useResume();
+  const { updateResume } = useResumeEditor(resumeId);
   const [isListening, setIsListening] = useState(false);
 
   const handleEditRequest = async () => {
     if (!instruction) return;
     setLoading(true);
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/resumes/${resumeId}/edit-propose`, {
+      const res = await fetch(`${API_ORIGIN}/api/resumes/${resumeId}/edit-propose`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
         body: JSON.stringify({ instruction })
@@ -51,7 +52,7 @@ export const AiEditingAssistant: React.FC<{ resumeId: string }> = ({ resumeId })
       alert("Your browser does not support Speech Recognition.");
       return;
     }
-    const SpeechRecognition = window.webkitSpeechRecognition;
+    const SpeechRecognition = (window as any).webkitSpeechRecognition;
     const recognition = new SpeechRecognition();
     recognition.continuous = false;
     recognition.interimResults = false;

@@ -25,7 +25,7 @@ router.post('/', auth, async (req, res) => {
     const app = await ApplicationStatus.findOneAndUpdate(
       { userId: req.user.id, collegeId },
       { status, appliedDate, decisionDate, notes },
-      { new: true, upsert: true, setDefaultsOnInsert: true }
+      { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true }
     ).populate('collegeId', 'name logoOrIcon location type');
     
     res.json(app);

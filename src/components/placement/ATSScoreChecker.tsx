@@ -170,7 +170,7 @@ export default function ATSScoreChecker({ resumes, onResumesChange }) {
                         <div key={key} className="bg-slate-50 p-3 rounded-lg border">
                           <div className="text-xs text-slate-500 uppercase font-medium mb-1">{key.replace(/_/g, ' ')}</div>
                           <div className={`font-semibold ${value === 'Excellent' ? 'text-green-600' : value === 'Good' ? 'text-amber-500' : 'text-red-500'}`}>
-                            {value}
+                            {String(value ?? '')}
                           </div>
                         </div>
                       ))}

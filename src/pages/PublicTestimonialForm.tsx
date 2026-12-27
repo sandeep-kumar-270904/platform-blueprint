@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Loader2, CheckCircle2 } from "lucide-react";
+import { API_ORIGIN } from "@/lib/api";
 
 export const PublicTestimonialForm: React.FC = () => {
   const { token } = useParams<{ token: string }>();
@@ -20,7 +21,7 @@ export const PublicTestimonialForm: React.FC = () => {
   useEffect(() => {
     const checkToken = async () => {
       try {
-        const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/testimonials/public/${token}`);
+        const res = await fetch(`${API_ORIGIN}/api/testimonials/public/${token}`);
         if (res.ok) {
           const data = await res.json();
           setContext(data.projectContext);
@@ -40,7 +41,7 @@ export const PublicTestimonialForm: React.FC = () => {
     if (!clientName || !quote) return;
     setSubmitting(true);
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/testimonials/public/${token}`, {
+      const res = await fetch(`${API_ORIGIN}/api/testimonials/public/${token}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ clientName, quote })

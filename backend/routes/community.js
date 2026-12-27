@@ -1006,7 +1006,7 @@ router.post('/posts/:id/view', optionalAuth, async (req, res) => {
     const post = await CommunityPost.findByIdAndUpdate(
       req.params.id,
       { $inc: { view_count: 1 } },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!post) return res.status(404).json({ message: 'Post not found' });
     res.json({ view_count: post.view_count });

@@ -73,7 +73,7 @@ router.get('/ideas/:id', async (req, res) => {
 // POST /api/innovation/ideas/:id/upvote
 router.post('/ideas/:id/upvote', authMiddleware, async (req, res) => {
   try {
-    const idea = await Idea.findByIdAndUpdate(req.params.id, { $inc: { upvotes: 1 } }, { new: true });
+    const idea = await Idea.findByIdAndUpdate(req.params.id, { $inc: { upvotes: 1 } }, { returnDocument: 'after' });
     if (!idea) return res.status(404).json({ message: 'Idea not found' });
     
     if (req.io) {
@@ -225,7 +225,7 @@ router.post('/teams/:id/tasks', authMiddleware, async (req, res) => {
 // PUT /api/innovation/tasks/:taskId
 router.put('/tasks/:taskId', authMiddleware, async (req, res) => {
   try {
-    const task = await Task.findByIdAndUpdate(req.params.taskId, { status: req.body.status }, { new: true });
+    const task = await Task.findByIdAndUpdate(req.params.taskId, { status: req.body.status }, { returnDocument: 'after' });
     if (!task) return res.status(404).json({ message: 'Task not found' });
     res.json(task);
   } catch (error) {

@@ -183,7 +183,7 @@ export function ProviderReviews({ providerId, averageRating, totalReviews }: Pro
                     <ThumbsUp className="w-3 h-3" />
                     <span>Helpful ({review.helpfulCount || 0})</span>
                   </button>
-                  {user._id === currentUserId || user.id === currentUserId || user === currentUserId ? (
+                  {typeof user === 'string' ? user === currentUserId : (user._id === currentUserId || user.id === currentUserId) ? (
                     <button 
                       onClick={() => deleteReview(review.id || (review as any)._id)}
                       className="flex items-center space-x-1 hover:text-red-400 transition-colors"

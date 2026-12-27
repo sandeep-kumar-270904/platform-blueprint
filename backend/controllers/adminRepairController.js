@@ -61,7 +61,7 @@ exports.createProvider = async (req, res) => {
 exports.updateProvider = async (req, res) => {
   try {
     const provider = await RepairProvider.findByIdAndUpdate(req.params.id, req.body, {
-      new: true,
+      returnDocument: 'after',
       runValidators: true
     });
     if (!provider) return res.status(404).json({ success: false, error: 'Provider not found' });

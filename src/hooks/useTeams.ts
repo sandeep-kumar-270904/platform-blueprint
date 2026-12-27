@@ -63,7 +63,7 @@ export interface Application {
   appliedAt: string;
 }
 
-export const useTeams = (params: { search?: string, category?: string, status?: string, role?: string, skill?: string, page?: number, limit?: number }) => {
+export const useTeams = (params: { search?: string, category?: string, status?: string, role?: string, skill?: string, sort?: string, eventId?: string, page?: number, limit?: number }) => {
   return useQuery({
     queryKey: ['teams', params],
     queryFn: async () => {

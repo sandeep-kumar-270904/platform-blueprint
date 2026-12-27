@@ -67,7 +67,7 @@ const DashboardTab = () => {
           </CardHeader>
           <CardContent>
             <div className="text-3xl font-bold">
-              {Object.values(data.requestsByStatus || {}).reduce((a: any, b: any) => a + b, 0)}
+              {Object.values(data.requestsByStatus || {}).reduce<number>((a, b) => a + (Number(b) || 0), 0)}
             </div>
           </CardContent>
         </Card>

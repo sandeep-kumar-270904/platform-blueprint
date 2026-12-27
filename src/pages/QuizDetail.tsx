@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { getQuiz, getLeaderboard, startAttempt, reportQuiz, subscribeToQuiz, unsubscribeFromQuiz, type Quiz } from "@/hooks/useQuizHub";
 import { useAuth } from "@/hooks/useAuth";
-import { Trophy, Clock, Target, Play, ArrowLeft, Loader2, Info, Flag, Users, Bell, BellRing, Swords } from "lucide-react";
+import { Trophy, Clock, Target, Play, ArrowLeft, Loader2, Info, Flag, Users, Bell, BellRing, Swords, Sparkles } from "lucide-react";
 import api from "@/lib/api";
 import { toast } from "sonner";
 import { formatDistanceToNow } from "date-fns";

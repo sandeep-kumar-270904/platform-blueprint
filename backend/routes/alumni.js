@@ -78,7 +78,7 @@ router.post('/register', auth, async (req, res) => {
         updateData.verificationStatus = verificationStatus;
         updateData.verificationMethod = verificationMethod;
       }
-      profile = await AlumniProfile.findByIdAndUpdate(profile._id, updateData, { new: true });
+      profile = await AlumniProfile.findByIdAndUpdate(profile._id, updateData, { returnDocument: 'after' });
     } else {
       // Create new
       updateData.userId = req.user.id;

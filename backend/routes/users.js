@@ -62,7 +62,7 @@ router.put('/me', authMiddleware, async (req, res) => {
     const updatedUser = await User.findByIdAndUpdate(
       req.user.id,
       { $set: updateFields },
-      { new: true, runValidators: true }
+      { returnDocument: 'after', runValidators: true }
     ).select('-password -refreshToken');
 
     res.json({ message: 'Profile updated successfully', user: updatedUser });
@@ -78,7 +78,7 @@ router.put('/me/onboarding', authMiddleware, async (req, res) => {
     const user = await User.findByIdAndUpdate(
       req.user.id,
       { $set: { hasCompletedOnboarding, onboardingPreferences } },
-      { new: true }
+      { returnDocument: 'after' }
     ).select('-password');
     res.json({ message: 'Onboarding completed', user });
   } catch (error) {
@@ -115,7 +115,7 @@ router.delete('/me/video-intro', authMiddleware, async (req, res) => {
     const user = await User.findByIdAndUpdate(
       req.user.id,
       { $unset: { videoIntroUrl: "", videoIntroUploadedAt: "" } },
-      { new: true }
+      { returnDocument: 'after' }
     ).select('-password');
     
     res.json({ message: 'Video intro removed', user });
@@ -295,7 +295,9 @@ router.get('/me/export', authMiddleware, async (req, res) => {
     const RoomBooking = require('../models/RoomBooking');
     const RoomRentalAgreement = require('../models/RoomRentalAgreement');
     
-    const user = await User.findById(userId).lean();
+    const user = await User.findById(userId)
+      .select('-password -refreshToken -resetPasswordToken -resetPasswordExpires -emailVerificationToken -emailChangeToken -twoFactorSecret -otp -otpExpires')
+      .lean();
     const mentorProfile = await MentorProfile.findOne({ user_id: userId }).lean();
     const myBookingsAsMentee = await MentorBooking.find({ menteeId: userId }).lean();
     const myReviewsAsMentee = await MentorReview.find({ menteeId: userId }).lean();
@@ -363,7 +365,7 @@ router.put('/me/applications/:collegeId', authMiddleware, async (req, res) => {
     const applicationStatus = await ApplicationStatus.findOneAndUpdate(
       { userId: req.user.id, collegeId: req.params.collegeId },
       { $set: { status, notes, updatedAt: Date.now() } },
-      { new: true, upsert: true }
+      { returnDocument: 'after', upsert: true }
     );
     
     res.json(applicationStatus);

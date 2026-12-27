@@ -32,6 +32,14 @@ export interface CompanyPrep {
   };
   technicalQuestions: TechQuestion[];
   hrTips: HrTip[];
+  aptitudePattern?: {
+    hasAptitude?: boolean;
+    quantQuestions?: number;
+    logicalQuestions?: number;
+    verbalQuestions?: number;
+    durationMinutes?: number;
+    notes?: string;
+  };
 }
 
 export interface InterviewExperience {

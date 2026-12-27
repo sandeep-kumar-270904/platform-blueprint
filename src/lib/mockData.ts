@@ -14,6 +14,7 @@ export interface Note {
   views: number;
   downloads: number;
   createdAt: string;
+  description?: string;
 }
 
 export interface Event {

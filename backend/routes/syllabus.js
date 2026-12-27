@@ -3,19 +3,25 @@ const router = express.Router();
 const Syllabus = require('../models/Syllabus');
 const SyllabusProgress = require('../models/SyllabusProgress');
 const auth = require('../middleware/auth');
+const { requireRole } = require('../middleware/roleAuth');
 
 router.get('/', async (req, res) => {
   try {
-    const syllabuses = await Syllabus.find();
+    const syllabuses = await Syllabus.find().lean();
     res.json(syllabuses);
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
 });
 
-router.post('/', async (req, res) => {
+router.post('/', auth, requireRole(['admin']), async (req, res) => {
   try {
-    const syllabus = new Syllabus(req.body);
+    const name = String(req.body?.name || '').trim();
+    const topics = Array.isArray(req.body?.topics) ? req.body.topics : [];
+    if (!name) {
+      return res.status(400).json({ message: 'Syllabus name is required' });
+    }
+    const syllabus = new Syllabus({ name, topics });
     await syllabus.save();
     res.status(201).json(syllabus);
   } catch (e) {

@@ -4,7 +4,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { useAdminNews, updateNewsStatus, useNewsReports, updateReportStatus, useIngestionLogs } from "@/hooks/useNews";
+import { useAdminNews, updateNewsStatus, useNewsReports, updateReportStatus, useIngestionLogs, useSourceHealth } from "@/hooks/useNews";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { CheckCircle, XCircle, Check, AlertTriangle, ExternalLink } from "lucide-react";

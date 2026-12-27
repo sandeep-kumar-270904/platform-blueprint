@@ -213,7 +213,7 @@ export const AuthGenesisLab = ({ isMobile }: { isMobile: boolean }) => {
       opacity: 1, 
       y: 0, 
       filter: 'blur(0px)',
-      transition: { duration: 1.2, ease: [0.16, 1, 0.3, 1] }
+      transition: { duration: 1.2, ease: [0.16, 1, 0.3, 1] as const }
     }
   };
 
@@ -222,7 +222,7 @@ export const AuthGenesisLab = ({ isMobile }: { isMobile: boolean }) => {
     visible: { 
       scaleX: 1, 
       opacity: 0.8,
-      transition: { duration: 1.5, ease: [0.16, 1, 0.3, 1], delay: 0.4 } 
+      transition: { duration: 1.5, ease: [0.16, 1, 0.3, 1] as const, delay: 0.4 } 
     }
   };
 

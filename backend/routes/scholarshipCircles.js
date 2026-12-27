@@ -154,7 +154,7 @@ router.delete('/:id/leave', isNotBanned, auth, async (req, res) => {
     const circle = await ScholarshipCircle.findOneAndUpdate(
       { _id: req.params.id, memberIds: req.user.userId },
       { $pull: { memberIds: req.user.userId } },
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     if (!circle) return res.status(404).json({ message: 'Circle not found or not a member' });

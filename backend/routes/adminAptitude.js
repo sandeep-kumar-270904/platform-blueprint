@@ -69,7 +69,7 @@ router.put('/definitions/:id', async (req, res) => {
 
     const definition = await AptitudeTestDefinition.findByIdAndUpdate(req.params.id, {
       name, description, company, rules, timeLimitMinutes, allowBackwardNavigation
-    }, { new: true });
+    }, { returnDocument: 'after' });
     
     if (!definition) return res.status(404).json({ message: 'Definition not found' });
     res.json(definition);
@@ -117,7 +117,7 @@ router.put('/questions/:id', async (req, res) => {
     // Note: Since past attempts store snapshotCorrectAnswer, editing this won't break past scores!
     const question = await AptitudeQuestion.findByIdAndUpdate(req.params.id, {
       category, topic, difficulty, questionText, options, correctAnswer, explanation
-    }, { new: true });
+    }, { returnDocument: 'after' });
     
     if (!question) return res.status(404).json({ message: 'Question not found' });
     res.json(question);

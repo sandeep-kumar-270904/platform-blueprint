@@ -7,7 +7,7 @@ const eventSyncLogSchema = new mongoose.Schema({
   eventsUpdated: { type: Number, default: 0 },
   errors: [{ type: String }],
   timestamp: { type: Date, default: Date.now }
-}, { timestamps: true });
+}, { timestamps: true, suppressReservedKeysWarning: true });
 
 eventSyncLogSchema.index({ provider: 1, timestamp: -1 });
 

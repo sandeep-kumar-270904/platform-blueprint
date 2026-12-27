@@ -223,15 +223,21 @@ export async function toggleBookmark(id: string) {
   return res.json();
 }
 
-export async function updateNewsPreferences(followedCategories: string[], followedTags: string[]) {
+export async function updateNewsPreferences(
+  followedCategoriesOrPrefs: string[] | Record<string, any>,
+  followedTags?: string[]
+) {
   const token = localStorage.getItem('token');
+  const body = Array.isArray(followedCategoriesOrPrefs)
+    ? { followedCategories: followedCategoriesOrPrefs, followedTags: followedTags || [] }
+    : followedCategoriesOrPrefs;
   const res = await fetch(`${API_URL}/api/news/preferences`, {
     method: 'PUT',
     headers: { 
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}` 
     },
-    body: JSON.stringify({ followedCategories, followedTags })
+    body: JSON.stringify(body)
   });
   if (!res.ok) throw new Error('Failed to update preferences');
   return res.json();
@@ -268,15 +274,21 @@ export function useAdminNews(status: string = 'all', page: number = 1) {
   return { articles, loading, refetch: fetchAdminNews };
 }
 
-export async function submitNewsArticle(data: Partial<NewsArticle>) {
+export async function submitNewsArticle(data: Partial<NewsArticle> | (Omit<Partial<NewsArticle>, 'tags'> & { tags?: string | string[] })) {
   const token = localStorage.getItem('token');
+  const normalizedData = {
+    ...data,
+    tags: typeof data.tags === 'string'
+      ? data.tags.split(',').map((t) => t.trim()).filter(Boolean)
+      : data.tags
+  };
   const res = await fetch(`${API_URL}/api/news`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       ...(token && { Authorization: `Bearer ${token}` })
     },
-    body: JSON.stringify(data)
+    body: JSON.stringify(normalizedData)
   });
 
   if (!res.ok) {

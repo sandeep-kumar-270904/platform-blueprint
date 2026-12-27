@@ -149,6 +149,8 @@ router.post('/request-data-export', auth, async (req, res) => {
       }
     };
     
+    res.setHeader('Deprecation', 'true');
+    res.setHeader('Link', '</api/users/me/export>; rel="successor-version"');
     res.setHeader('Content-disposition', 'attachment; filename=my-activity.json');
     res.setHeader('Content-type', 'application/json');
     return res.status(200).send(JSON.stringify(exportData, null, 2));

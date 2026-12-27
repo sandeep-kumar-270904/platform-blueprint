@@ -34,7 +34,7 @@ router.put('/:id', protect, async (req, res) => {
     const essay = await EssayResponse.findOneAndUpdate(
       { _id: req.params.id, userId: req.user.id },
       req.body,
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!essay) return res.status(404).json({ message: 'Essay not found' });
     res.json(essay);

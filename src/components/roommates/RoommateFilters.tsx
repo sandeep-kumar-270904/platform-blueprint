@@ -308,10 +308,11 @@ export const RoommateFilters: React.FC<RoommateFiltersProps> = ({ onApply }) => 
             </div>
 
             <div className="sm:col-span-2 md:col-span-3 lg:col-span-6 flex justify-end gap-2 pt-2">
-              <Button variant="outline" className="w-full mt-4 min-h-[44px]" onClick={() => onFilterChange({
-                minBudget: "", maxBudget: "", moveInDate: "", cleanliness: "", sleepSchedule: "", smoking: "", pets: "",
-                guestPolicy: "", cookingHabits: "", sharedSpaceExpectations: "", noiseTolerance: "", sortBy: "compatibility", search: localSearch
-              })}>
+              <Button variant="outline" className="w-full mt-4 min-h-[44px]" onClick={() => {
+                const resetState = { ...defaultFilters, sortBy: "compatibility", search: localSearch };
+                setFilters(resetState);
+                onApply(resetState);
+              }}>
                 Reset Filters
               </Button>
             </div>

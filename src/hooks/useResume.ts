@@ -64,14 +64,17 @@ export const useResumes = () => {
     fetchResumes();
   }, [fetchResumes]);
 
-  const createResume = async (title?: string) => {
+  const createResume = async (titleOrPayload?: string | (Partial<Omit<ResumeData, 'personalInfo'>> & { personalInfo?: Partial<ResumeData['personalInfo']>; targetRole?: string })) => {
     const token = localStorage.getItem('token');
     if (!token) return;
+    const payload = typeof titleOrPayload === 'string'
+      ? { title: titleOrPayload }
+      : (titleOrPayload || {});
     try {
       const res = await fetch(`${API_URL}/api/resumes`, {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title })
+        body: JSON.stringify(payload)
       });
       if (res.ok) {
         const newResume = await res.json();

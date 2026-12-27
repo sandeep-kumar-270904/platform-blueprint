@@ -390,7 +390,7 @@ router.post('/', auth, async (req, res) => {
 // PUT /api/colleges/:id - Admin edit college
 router.put('/:id', auth, isAdmin, async (req, res) => {
   try {
-    const college = await College.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
+    const college = await College.findByIdAndUpdate(req.params.id, req.body, { returnDocument: 'after', runValidators: true });
     if (!college) return res.status(404).json({ message: 'College not found' });
     res.json(college);
   } catch (error) {
@@ -799,7 +799,7 @@ router.put('/:id/fees', auth, isAdmin, async (req, res) => {
     const college = await College.findByIdAndUpdate(
       req.params.id,
       { feeStructure },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!college) return res.status(404).json({ message: 'College not found' });
     res.json(college.feeStructure);

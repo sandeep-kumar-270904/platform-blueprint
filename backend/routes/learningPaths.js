@@ -62,7 +62,7 @@ router.put('/:id', [authMiddleware, adminMiddleware], async (req, res) => {
     const updatedPath = await LearningPath.findByIdAndUpdate(
       req.params.id,
       { $set: req.body },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!updatedPath) {
       return res.status(404).json({ message: 'Learning path not found' });

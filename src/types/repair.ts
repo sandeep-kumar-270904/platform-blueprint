@@ -13,7 +13,8 @@ export interface RepairReview {
   id: string;
   providerId: string;
   userId: {
-    _id: string;
+    _id?: string;
+    id?: string;
     username: string;
     full_name: string;
     profile_picture?: string;
@@ -65,8 +66,11 @@ export interface ServiceListing {
   reputationStats?: {
     responseRate?: number;
     responseTimeHours?: number;
+    urgentResponseTimeHours?: number;
   };
   handlesEmergencies?: boolean;
+  isRegularCustomer?: boolean;
+  isFallbackLocale?: boolean;
   gallery?: GalleryItem[];
   completedJobsCount?: number | null;
   isSaved?: boolean;

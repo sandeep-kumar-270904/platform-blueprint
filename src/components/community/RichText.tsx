@@ -10,11 +10,10 @@ export const RichText = ({ content }: { content: string }) => {
   const processedContent = content.replace(/(^|\s)@([a-zA-Z0-9_]+)/g, '$1[@$2](/profile/$2)');
 
   return (
-    <div className="rich-text-content">
+    <div className="rich-text-content prose prose-sm max-w-none dark:prose-invert prose-p:leading-relaxed prose-pre:bg-muted prose-pre:p-2 prose-pre:rounded-md break-words">
       <ReactMarkdown 
         remarkPlugins={[remarkGfm]}
         rehypePlugins={[rehypeRaw, rehypeSanitize]}
-        className="prose prose-sm max-w-none dark:prose-invert prose-p:leading-relaxed prose-pre:bg-muted prose-pre:p-2 prose-pre:rounded-md break-words"
         components={{
           a: ({ node, ...props }) => {
             if (props.href?.startsWith('/profile/')) {

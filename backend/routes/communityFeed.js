@@ -150,7 +150,7 @@ router.post('/post/:id/like', authMiddleware, async (req, res) => {
   try {
     // Basic implementation (not tracking individual likes in a separate collection for simplicity of v1 feed, just incrementing)
     // For robust implementation, we would use CommunityLike model.
-    const post = await CommunityPost.findByIdAndUpdate(req.params.id, { $inc: { like_count: 1 } }, { new: true });
+    const post = await CommunityPost.findByIdAndUpdate(req.params.id, { $inc: { like_count: 1 } }, { returnDocument: 'after' });
     res.json({ like_count: post.like_count });
   } catch (err) {
     res.status(500).json({ message: 'Server error', error: err.message });

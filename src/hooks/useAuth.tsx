@@ -17,6 +17,21 @@ export interface User {
   university?: string;
   degree?: string;
   graduation_year?: string;
+  bio?: string;
+  location?: string;
+  institutionId?: string | { _id?: string; name?: string } | any;
+  recruiterProfile?: {
+    verificationStatus?: string;
+    companyName?: string;
+    [key: string]: any;
+  };
+  newsPreferences?: {
+    categories?: string[];
+    sources?: string[];
+    keywords?: string[];
+    frequency?: string;
+    [key: string]: any;
+  };
   is_verified_host?: boolean;
   host_verification_status?: string;
   gamification_badges?: any[];
@@ -25,6 +40,7 @@ export interface User {
   careerGoal?: any;
   password?: string;
   authProvider?: string;
+  created_at?: string;
   user_metadata?: Record<string, any>;
 }
 

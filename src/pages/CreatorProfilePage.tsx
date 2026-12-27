@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useCreatorProfile, useFollowCreator, useMuteCreator } from '../hooks/useCreators';
+import { useCreatorProfile, useFollowCreator, useMuteCreator, useLikeCreatorContent, useCommentCreatorContent, useReplyCreatorComment } from '../hooks/useCreators';
+import { useAuth } from '../hooks/useAuth';
 import { Button } from '../components/ui/button';
 import { Card, CardContent } from '../components/ui/card';
 import { Skeleton } from '../components/ui/skeleton';
@@ -14,9 +15,13 @@ export default function CreatorProfilePage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   
+  const { user } = useAuth();
   const { data, isLoading, error } = useCreatorProfile(id || null);
   const followMutation = useFollowCreator();
   const muteMutation = useMuteCreator();
+  const likeMutation = useLikeCreatorContent();
+  const commentMutation = useCommentCreatorContent();
+  const replyMutation = useReplyCreatorComment();
 
   const [selectedItem, setSelectedItem] = React.useState<any>(null);
 
@@ -179,8 +184,16 @@ export default function CreatorProfilePage() {
             {content.map((item) => (
               <CreatorCard 
                 key={item._id} 
-                item={item} 
-                onClick={() => setSelectedItem(item)}
+                item={item}
+                user={user}
+                isMyContentView={false}
+                onCardClick={() => setSelectedItem(item)}
+                onCreatorClick={(_authorId, e) => e.stopPropagation()}
+                onLike={(it, e) => {
+                  e.stopPropagation();
+                  if (it._id) likeMutation.mutate(it._id);
+                }}
+                onTagClick={(_tag, e) => e.stopPropagation()}
               />
             ))}
           </div>
@@ -189,8 +202,22 @@ export default function CreatorProfilePage() {
 
       {selectedItem && (
         <CreatorDetailModal 
-          item={selectedItem} 
-          onClose={() => setSelectedItem(null)} 
+          item={selectedItem}
+          user={user}
+          onClose={() => setSelectedItem(null)}
+          onCreatorClick={(_authorId, e) => e.stopPropagation()}
+          onLike={(it) => { if (it._id) likeMutation.mutate(it._id); }}
+          onCommentSubmit={async (text) => {
+            if (!selectedItem?._id) return;
+            const updated = await commentMutation.mutateAsync({ id: selectedItem._id, text });
+            setSelectedItem(updated);
+          }}
+          onReplySubmit={async (commentId, text) => {
+            if (!selectedItem?._id) return;
+            const updated = await replyMutation.mutateAsync({ id: selectedItem._id, commentId, text });
+            setSelectedItem(updated);
+          }}
+          onReport={() => navigate(`/creators?id=${selectedItem._id}`)}
         />
       )}
     </div>

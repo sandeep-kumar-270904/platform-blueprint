@@ -53,8 +53,6 @@ export const RecommendedColleges = () => {
               college={{...college, id: college._id}} 
               isSaved={false} 
               onToggleCompare={() => {}} 
-              compareMode={false} 
-              isSelected={false}
             />
           </ScrollReveal>
         ))}

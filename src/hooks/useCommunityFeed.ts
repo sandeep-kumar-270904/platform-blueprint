@@ -20,6 +20,7 @@ export interface FeedPost {
   parentPostId?: string;
   category?: string;
   isAnonymous?: boolean;
+  isOfficial?: boolean;
   pollOptions?: { text: string; voteCount: number }[];
   pollVoters?: { userId: string; optionIndex: number }[];
   like_count: number;

@@ -30,6 +30,11 @@ export interface EventRow {
   rulesDocument?: string | null;
   tags: string[];
   createdAt: string;
+  isExternalContent?: boolean;
+  lifecycleStatus?: string;
+  source?: { provider?: string; externalUrl?: string; [key: string]: any };
+  externalRegistrationLink?: string;
+  timezone?: string;
 }
 
 export const useEvents = (typeFilter: string = "all", timeFilter: string = "upcoming", searchQuery: string = "", month: string = "", page: number = 1, modeFilter: string = "all", sortOrder: string = "upcoming") => {

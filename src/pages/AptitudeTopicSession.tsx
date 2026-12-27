@@ -124,7 +124,7 @@ export default function AptitudeTopicSession() {
           <CardContent className="p-6">
             <div className="space-y-3">
               {currentQuestion.options.map((option: string, idx: number) => {
-                let btnVariant = "outline" as const;
+                let btnVariant: "outline" | "default" | "destructive" = "outline";
                 let btnClass = "w-full justify-start text-left h-auto py-4 px-6 text-base font-normal whitespace-normal";
                 let Icon = null;
 

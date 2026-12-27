@@ -58,7 +58,7 @@ const CreatorsZone: React.FC = () => {
 
   // Modal States
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [modalMode, setModalMode] = useState<"upload" | "edit">("upload");
+  const [modalMode, setModalMode] = useState<"edit" | "preview">("edit");
   const [editingItem, setEditingItem] = useState<CreatorContentItem | null>(null);
   const [viewingItem, setViewingItem] = useState<CreatorContentItem | null>(null);
 
@@ -73,7 +73,7 @@ const CreatorsZone: React.FC = () => {
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
 
   // Form States
-  const [formType, setFormType] = useState<string>("article");
+  const [formType, setFormType] = useState<'article' | 'video' | 'project' | 'resource'>("article");
   const [formTitle, setFormTitle] = useState("");
   const [formDescription, setFormDescription] = useState("");
   const [formBody, setFormBody] = useState("");
@@ -149,7 +149,7 @@ const CreatorsZone: React.FC = () => {
         relatedItemId: formRelatedItemId,
         relatedItemLabel: formRelatedItemLabel,
         reviewers: formReviewers,
-        status: "draft"
+        status: "draft" as const
       };
 
       setIsAutoSaving(true);
@@ -225,13 +225,13 @@ const CreatorsZone: React.FC = () => {
     if (item._id) likeMutation.mutate(item._id);
   };
 
-  const handleCreatorClick = (item: CreatorContentItem, e: React.MouseEvent) => {
+  const handleCreatorClick = (authorId: string | undefined, e: React.MouseEvent) => {
     e.stopPropagation();
-    // Implementation for navigation to creator profile would go here
+    if (authorId) updateParam("creator", authorId);
   };
 
   const openCreateModal = () => {
-    setModalMode("upload");
+    setModalMode("edit");
     setEditingItem(null);
     setFormType("article");
     setFormTitle("");
@@ -312,7 +312,7 @@ const CreatorsZone: React.FC = () => {
       relatedItemId: formRelatedItemId,
       relatedItemLabel: formRelatedItemLabel,
       reviewers: formReviewers,
-      status: formReviewers.length > 0 ? "in_review" : "published"
+      status: (formReviewers.length > 0 ? "in_review" : "published") as 'in_review' | 'published'
     };
 
     if (modalMode === "edit" && editingItem?._id) {
@@ -326,19 +326,15 @@ const CreatorsZone: React.FC = () => {
     }
   };
 
-  const handleReportSubmit = () => {
+  const handleReportSubmit = async () => {
     if (reportTargetId && reportReason.trim()) {
-      reportMutation.mutate(
-        { id: reportTargetId, reason: reportReason, commentId: reportCommentId },
-        {
-          onSuccess: () => {
-            setReportModalOpen(false);
-            setReportTargetId(null);
-            setReportCommentId(undefined);
-            setReportReason("");
-          }
-        }
+      await reportMutation.mutateAsync(
+        { id: reportTargetId, reason: reportReason, commentId: reportCommentId }
       );
+      setReportModalOpen(false);
+      setReportTargetId(null);
+      setReportCommentId(undefined);
+      setReportReason("");
     }
   };
 
@@ -637,7 +633,7 @@ const CreatorsZone: React.FC = () => {
         user={user}
         onClose={closeDetailView}
         onCreatorClick={handleCreatorClick}
-        onLike={handleLike}
+        onLike={(it) => handleLike(it, { stopPropagation: () => {} } as React.MouseEvent)}
         onCommentSubmit={async (text: string) => {
           if (!viewingItem) return;
           const updated = await commentMutation.mutateAsync({ id: viewingItem._id, text });

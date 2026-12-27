@@ -477,7 +477,7 @@ exports.updateApplicationStatus = async (req, res) => {
       const updatedTeam = await Team.findOneAndUpdate(
         { _id: team._id, 'teamSize.current': { $lt: team.teamSize.max } },
         { $inc: { 'teamSize.current': 1 } },
-        { new: true }
+        { returnDocument: 'after' }
       );
 
       if (!updatedTeam) {

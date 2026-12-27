@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
-import { Users, Settings, BarChart3, Download, Trash2, ArrowLeft, ExternalLink, CalendarDays, MapPin, Clock } from "lucide-react";
+import { Users, Settings, BarChart3, Download, Trash2, ArrowLeft, ExternalLink, CalendarDays, MapPin, Clock, Star } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { format } from "date-fns";
 

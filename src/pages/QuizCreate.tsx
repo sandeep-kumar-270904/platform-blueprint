@@ -480,7 +480,10 @@ const QuizCreate = () => {
               <Dialog open={bankOpen} onOpenChange={(open) => {
                 setBankOpen(open);
                 if (open) fetchBank();
-                else setSelectedBankIds(new Set());
+                else {
+                  setSelectedBankId(null);
+                  setSelectedQuestionIds(new Set());
+                }
               }}>
                 <DialogTrigger asChild>
                   <Button variant="outline" className="flex-1 py-8 border-dashed border-2 bg-muted/50 text-indigo-700 hover:text-indigo-800 border-indigo-200">

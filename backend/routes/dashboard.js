@@ -363,7 +363,7 @@ router.get('/join-requests', authMiddleware, async (req, res) => {
 // POST /api/dashboard/join-requests/:id/accept
 router.post('/join-requests/:id/accept', authMiddleware, async (req, res) => {
   try {
-    const request = await JoinRequest.findByIdAndUpdate(req.params.id, { status: 'accepted' }, { new: true });
+    const request = await JoinRequest.findByIdAndUpdate(req.params.id, { status: 'accepted' }, { returnDocument: 'after' });
     if (!request) return res.status(404).json({ message: 'Request not found' });
     
     // In a real app we would add the user to the team here
@@ -379,7 +379,7 @@ router.post('/join-requests/:id/accept', authMiddleware, async (req, res) => {
 // POST /api/dashboard/join-requests/:id/reject
 router.post('/join-requests/:id/reject', authMiddleware, async (req, res) => {
   try {
-    const request = await JoinRequest.findByIdAndUpdate(req.params.id, { status: 'rejected' }, { new: true });
+    const request = await JoinRequest.findByIdAndUpdate(req.params.id, { status: 'rejected' }, { returnDocument: 'after' });
     if (!request) return res.status(404).json({ message: 'Request not found' });
     res.json({ message: 'Rejected successfully' });
   } catch (error) {

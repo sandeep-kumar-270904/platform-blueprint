@@ -75,7 +75,7 @@ router.post('/dsa', async (req, res) => {
 
 router.put('/dsa/:id', async (req, res) => {
   try {
-    const problem = await DSAProblem.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const problem = await DSAProblem.findByIdAndUpdate(req.params.id, req.body, { returnDocument: 'after' });
     if (problem) await logAdminAction(req.user._id, 'UPDATE_DSA', problem._id, 'Updated DSA problem');
     res.json(problem);
   } catch (err) {
@@ -86,7 +86,7 @@ router.put('/dsa/:id', async (req, res) => {
 router.delete('/dsa/:id', async (req, res) => {
   try {
     // Soft delete to preserve historical accuracy for students who solved it
-    const problem = await DSAProblem.findByIdAndUpdate(req.params.id, { isActive: false }, { new: true });
+    const problem = await DSAProblem.findByIdAndUpdate(req.params.id, { isActive: false }, { returnDocument: 'after' });
     if (problem) await logAdminAction(req.user._id, 'DELETE_DSA_SOFT', problem._id, 'Soft deleted DSA problem to preserve history');
     res.json({ success: true });
   } catch (err) {
@@ -116,7 +116,7 @@ router.post('/company-prep', async (req, res) => {
 
 router.put('/company-prep/:id', async (req, res) => {
   try {
-    const company = await CompanyPrep.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const company = await CompanyPrep.findByIdAndUpdate(req.params.id, req.body, { returnDocument: 'after' });
     if (company) await logAdminAction(req.user._id, 'UPDATE_COMPANY', company._id, 'Updated Company Prep record');
     res.json(company);
   } catch (err) {
@@ -160,7 +160,7 @@ router.post('/oa-patterns', async (req, res) => {
 
 router.put('/oa-patterns/:id', async (req, res) => {
   try {
-    const pattern = await OADefinition.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const pattern = await OADefinition.findByIdAndUpdate(req.params.id, req.body, { returnDocument: 'after' });
     if (pattern) await logAdminAction(req.user._id, 'UPDATE_OA_PATTERN', pattern._id, 'Updated OA Pattern');
     res.json(pattern);
   } catch (err) {
@@ -200,7 +200,7 @@ router.post('/gd-topics', async (req, res) => {
 
 router.put('/gd-topics/:id', async (req, res) => {
   try {
-    const topic = await GDTopic.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const topic = await GDTopic.findByIdAndUpdate(req.params.id, req.body, { returnDocument: 'after' });
     if (topic) await logAdminAction(req.user._id, 'UPDATE_GD_TOPIC', topic._id, 'Updated GD Topic');
     res.json(topic);
   } catch (err) {
@@ -263,7 +263,7 @@ router.put('/moderation/interview-experience/:id', async (req, res) => {
     const exp = await InterviewExperience.findOneAndUpdate(
       { _id: req.params.id, status: 'pending' }, 
       { status }, 
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     if (!exp) {
@@ -285,7 +285,7 @@ router.put('/moderation/report/:id', async (req, res) => {
     const report = await Report.findOneAndUpdate(
       { _id: req.params.id, status: 'pending' },
       { status: 'reviewed', admin_note: action },
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     if (!report) {
@@ -326,7 +326,7 @@ router.get('/referrers', async (req, res) => {
 router.put('/referrer/:id/status', async (req, res) => {
   try {
     const { verificationStatus } = req.body; // 'Verified', 'Unverified', 'Failed'
-    const profile = await ReferrerProfile.findByIdAndUpdate(req.params.id, { verificationStatus }, { new: true });
+    const profile = await ReferrerProfile.findByIdAndUpdate(req.params.id, { verificationStatus }, { returnDocument: 'after' });
     
     if (profile) await logAdminAction(req.user._id, 'OVERRIDE_REFERRER_STATUS', profile._id, `Overrode referrer status to ${verificationStatus}`);
     res.json(profile);

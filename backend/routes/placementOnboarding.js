@@ -320,7 +320,7 @@ router.put('/task/:taskId', authMiddleware, async (req, res) => {
     const onboarding = await PlacementOnboarding.findOneAndUpdate(
       { user: req.user.id, "plans.phases.tasks._id": req.params.taskId },
       { $set: { "plans.$[].phases.$[].tasks.$[task].is_completed": is_completed } },
-      { arrayFilters: [{ "task._id": req.params.taskId }], new: true }
+      { arrayFilters: [{ "task._id": req.params.taskId }], returnDocument: 'after' }
     );
     
     res.json(onboarding);

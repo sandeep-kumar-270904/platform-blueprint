@@ -241,8 +241,8 @@ export function ArticleCard({ article, isAdminMode, savedIds, toggleLocalSavedId
           
           <div className="flex flex-wrap items-center justify-between mt-auto pt-4 border-t border-border gap-y-2">
             <div className="flex items-center gap-3 text-sm font-medium text-foreground/50">
-              <span className="text-foreground/80 font-bold flex items-center">
-                {article.sourceCredibility && <ShieldCheck className="h-4 w-4 mr-1 text-green-600" title={article.sourceCredibility} />}
+              <span className="text-foreground/80 font-bold flex items-center" title={article.sourceCredibility}>
+                {article.sourceCredibility && <ShieldCheck className="h-4 w-4 mr-1 text-green-600" />}
                 {article.sourceName}
               </span>
               <span>•</span>

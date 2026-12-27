@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 
 
-export type SyncStatus = "connecting" | "live" | "polling" | "error";
+export type SyncStatus = "connecting" | "live" | "polling" | "error" | "offline" | "connected" | "syncing" | "synced";
 
 export interface RealtimeFilter {
   /** Postgres table name in the public schema */
@@ -16,9 +16,9 @@ interface Options {
   /** Unique channel name (defaults to a random one). */
   channelName?: string;
   /** Subscriptions to register. */
-  filters: RealtimeFilter[];
+  filters?: RealtimeFilter[];
   /** Refetch / handler invoked on any matching change AND on poll tick. */
-  onChange: () => void | Promise<void>;
+  onChange?: () => void | Promise<void>;
   /** Polling fallback interval in ms (default 30s). */
   pollIntervalMs?: number;
   /** Disable entirely (e.g. when no user). */
@@ -33,8 +33,8 @@ interface Options {
  */
 export function useRealtimeSync({
   channelName,
-  filters,
-  onChange,
+  filters = [],
+  onChange = () => {},
   pollIntervalMs = 5000,
   enabled = true,
 }: Options): SyncStatus {

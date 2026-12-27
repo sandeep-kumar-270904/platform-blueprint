@@ -32,7 +32,7 @@ router.post('/attempts/:id/clear', authMiddleware, isAdmin, async (req, res) => 
     const attempt = await QuizAttempt.findByIdAndUpdate(req.params.id, {
       moderationStatus: 'cleared',
       isSuspicious: false
-    }, { new: true });
+    }, { returnDocument: 'after' });
     res.json(attempt);
   } catch (error) {
     res.status(500).json({ error: error.message });

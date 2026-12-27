@@ -17,7 +17,7 @@ const Search = () => {
   
   useEffect(() => {
     if (!query) {
-      setResults({ colleges: [], events: [] });
+      setResults({ colleges: [], events: [], courses: [] });
       setLoading(false);
       return;
     }
@@ -154,11 +154,15 @@ const Search = () => {
                 </div>
                 <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
                   {results.colleges.map(college => (
-                    <CollegeCard 
-                      key={college._id} 
-                      college={{...college, id: college._id}} 
-                      onClick={() => navigate(`/college-insights/${college._id}`)} 
-                    />
+                    <div
+                      key={college._id}
+                      onClick={() => navigate(`/college-insights/${college._id}`)}
+                      className="cursor-pointer"
+                    >
+                      <CollegeCard 
+                        college={{...college, id: college._id}} 
+                      />
+                    </div>
                   ))}
                 </div>
               </div>

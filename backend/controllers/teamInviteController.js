@@ -131,7 +131,7 @@ exports.respondToInvite = async (req, res) => {
       const updatedTeam = await Team.findOneAndUpdate(
         { _id: team._id, 'teamSize.current': { $lt: team.teamSize.max } },
         { $inc: { 'teamSize.current': 1 } },
-        { new: true }
+        { returnDocument: 'after' }
       );
 
       if (!updatedTeam) {
@@ -145,7 +145,7 @@ exports.respondToInvite = async (req, res) => {
       await TeamApplication.findOneAndUpdate(
         { team: team._id, applicant: req.user.id },
         { status: 'accepted', message: 'Joined via invite' },
-        { upsert: true, new: true, setDefaultsOnInsert: true }
+        { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
       );
 
       if (updatedTeam.teamSize.current >= updatedTeam.teamSize.max) {

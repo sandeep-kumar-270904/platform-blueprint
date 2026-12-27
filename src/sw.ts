@@ -4,7 +4,28 @@ import { BackgroundSyncPlugin } from 'workbox-background-sync';
 import { registerRoute } from 'workbox-routing';
 import { NetworkOnly } from 'workbox-strategies';
 
-declare let self: ServiceWorkerGlobalScope;
+interface SwPushPayload {
+  title: string;
+  body: string;
+  url: string;
+  icon?: string;
+  data?: { url?: string };
+}
+
+interface SwGlobalScope {
+  __WB_MANIFEST?: any[];
+  skipWaiting(): Promise<void>;
+  addEventListener(type: string, listener: (event: any) => void): void;
+  registration: {
+    showNotification(title: string, options?: Record<string, any>): Promise<void>;
+  };
+  clients: {
+    matchAll(options?: Record<string, any>): Promise<any[]>;
+    openWindow?(url: string): Promise<any>;
+  };
+}
+
+declare let self: ServiceWorkerGlobalScope & SwGlobalScope;
 
 // Ensure newly deployed Service Workers activate immediately so Vercel updates take effect right away
 self.skipWaiting();
@@ -164,7 +185,7 @@ async function purgeUserCachesAndQueues() {
   }
 }
 
-self.addEventListener('message', (event: ExtendableMessageEvent) => {
+self.addEventListener('message', (event: any) => {
   if (event.data && event.data.type === 'CLEAR_AUTH_CACHES') {
     event.waitUntil(purgeUserCachesAndQueues());
   }
@@ -187,7 +208,7 @@ registerRoute(/\/api\/(auth|uploads\/private)\//, new NetworkOnly(), 'GET');
 
 // Push Notifications
 self.addEventListener('push', (event) => {
-  let data = { title: 'New Notification', body: '', url: '/' };
+  let data: SwPushPayload = { title: 'New Notification', body: '', url: '/' };
   
   if (event.data) {
     try {

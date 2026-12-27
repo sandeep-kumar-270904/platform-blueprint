@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import api from '../lib/api';
 import { toast } from 'sonner';
 import { useAuth } from './useAuth';
+import type { SyncStatus } from './useRealtimeSync';
 
 export interface StudyGroup {
   _id: string;
@@ -78,7 +79,7 @@ export const useStudyGroups = () => {
 
   const [loadingMyGroups, setLoadingMyGroups] = useState(true);
   const [loadingDiscover, setLoadingDiscover] = useState(true);
-  const [status, setStatus] = useState<'connected' | 'syncing' | 'offline'>('syncing');
+  const [status, setStatus] = useState<SyncStatus>('syncing');
 
   // Debounce logic for search
   useEffect(() => {
