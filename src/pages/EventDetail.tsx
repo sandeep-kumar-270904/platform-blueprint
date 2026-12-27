@@ -1,15 +1,17 @@
 import { useState, useEffect } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, Link } from "react-router-dom";
 import { Header } from "@/components/layout/Header";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { safeOpenExternal } from "@/lib/safeUrl";
+import { safeOpenExternal, safeHref } from "@/lib/safeUrl";
+import { resolveMediaUrl } from "@/lib/api";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Calendar, MapPin, Users, Trophy, Clock, ArrowLeft, Loader2, CheckCircle2, Star, MessageSquare, ExternalLink, Globe, User } from "lucide-react";
+import { Calendar, MapPin, Users, Trophy, Clock, ArrowLeft, Loader2, CheckCircle2, Star, MessageSquare, ExternalLink, Globe, User, QrCode, Megaphone, Video, UserPlus, Copy } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "@/hooks/use-toast";
-import { EventRow } from "@/hooks/useEvents";
+import { EventRow, fetchEventTicketQr, inviteUserToEvent } from "@/hooks/useEvents";
+import { exportCalendarIcs } from "@/hooks/useCalendarAndReminders";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -57,24 +59,31 @@ const EventDetail = () => {
 
   // Team Formation states
 
-  // QR Check-in states
+  // QR Check-in & Ticket states
   const [scanModalOpen, setScanModalOpen] = useState(false);
+  const [ticketQr, setTicketQr] = useState<string | null>(null);
+  const [shareUrl, setShareUrl] = useState<string | null>(null);
 
   const [countdown, setCountdown] = useState<string>("");
 
   useEffect(() => {
     const fetchEvent = async () => {
       try {
-        const res = await fetch(`${API_URL}/api/events/${id}`);
+        const token = localStorage.getItem('token') || localStorage.getItem('accessToken');
+        const res = await fetch(`${API_URL}/api/events/${id}`, {
+          headers: token ? { 'Authorization': `Bearer ${token}` } : {},
+          credentials: 'include'
+        });
         if (!res.ok) throw new Error("Event not found");
         const data = await res.json();
         setEvent({ ...data, id: data._id });
-        
-        // Also fetch user's registration status
-        const token = localStorage.getItem('token');
-        if (token && user) {
+        if (data.myRegistration) {
+          setMyStatus(data.myRegistration.status);
+          setMyRegDetails(data.myRegistration);
+        } else if (token && user) {
           fetch(`${API_URL}/api/events/${id}/registrations/me`, {
-            headers: { 'Authorization': `Bearer ${token}` }
+            headers: { 'Authorization': `Bearer ${token}` },
+            credentials: 'include'
           })
           .then(r => r.ok ? r.json() : null)
           .then(reg => {
@@ -162,11 +171,31 @@ const EventDetail = () => {
 
   useEffect(() => {
     if (event && user) {
-      if (event.hostedBy._id === user.id || event.hostedBy === user.id) {
+      if (event.hostedBy?._id === user.id || event.hostedBy === user.id) {
         loadAttendees();
+      }
+      if (['registered', 'approved', 'attended'].includes(myStatus || '') && event.attendanceEnabled !== false) {
+        fetchEventTicketQr(event._id || event.id)
+          .then((t) => setTicketQr(t.qrToken || null))
+          .catch(() => {});
+      } else {
+        setTicketQr(null);
       }
     }
   }, [event, user, myStatus]);
+
+  const handleShareInvite = async () => {
+    if (!event) return;
+    try {
+      const res = await inviteUserToEvent(event._id || event.id, {});
+      const fullUrl = `${window.location.origin}${res.inviteUrl}`;
+      setShareUrl(fullUrl);
+      navigator.clipboard?.writeText(fullUrl).catch(() => {});
+      toast({ title: "Invite Link Ready", description: "Shareable event invitation copied to clipboard." });
+    } catch (err: any) {
+      toast({ title: "Unable to create invite", description: err.message, variant: "destructive" });
+    }
+  };
 
   const handleRegister = async () => {
     if (!user) {
@@ -204,15 +233,17 @@ const EventDetail = () => {
   };
 
 
-  const handleCheckIn = async (registrationId: string) => {
+  const handleCheckIn = async (payload: string) => {
     try {
-      const token = localStorage.getItem('token');
+      const token = localStorage.getItem('token') || localStorage.getItem('accessToken');
+      const body = payload.startsWith('sh_evt.') ? { qrToken: payload } : { registrationId: payload };
       const res = await fetch(`${API_URL}/api/events/${id}/checkin`, {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ registrationId })
+        body: JSON.stringify(body)
       });
-      if (!res.ok) throw new Error("Failed to check in");
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.message || "Failed to check in");
       toast({ title: "Attendee Checked In!" });
       loadAttendees();
     } catch (err: any) {
@@ -445,9 +476,11 @@ const EventDetail = () => {
       return (
         <div className="space-y-3 w-full">
           <Button size="lg" variant="success" className="w-full font-bold text-md bg-success/10 text-success hover:bg-success/20 cursor-default border border-success/20">
-            <CheckCircle2 className="mr-2 h-5 w-5" /> {myStatus === 'waitlisted' ? 'On Waitlist' : 'Registered'}
+            <CheckCircle2 className="mr-2 h-5 w-5" /> {myStatus === 'waitlisted' ? 'On Waitlist' : myStatus === 'pending' ? 'Pending Host Approval' : myStatus === 'attended' ? 'Checked In / Attended' : 'Registered'}
           </Button>
-          {!isMobile && <Button variant="ghost" className="w-full text-muted-foreground hover:text-destructive" onClick={handleCancel}>Cancel Registration</Button>}
+          {!isMobile && myStatus !== 'attended' && myStatus !== 'rejected' && (
+            <Button variant="ghost" className="w-full text-muted-foreground hover:text-destructive" onClick={handleCancel}>Cancel Registration</Button>
+          )}
         </div>
       );
     }
@@ -530,12 +563,81 @@ const EventDetail = () => {
           <div className="lg:col-span-2 space-y-12">
             
             {/* ABOUT */}
-            <section className="bg-card p-6 md:p-8 rounded-2xl border shadow-sm">
-              <h2 className="text-2xl font-bold mb-4">About this event</h2>
+            <section className="bg-card p-6 md:p-8 rounded-2xl border shadow-sm space-y-4">
+              {event.lifecycleStatus === 'cancelled' && event.cancelledReason && (
+                <div className="p-4 rounded-xl bg-destructive/10 border border-destructive/30 text-sm text-destructive">
+                  <strong>Event Cancelled:</strong> {event.cancelledReason}
+                </div>
+              )}
+              <h2 className="text-2xl font-bold">About this event</h2>
               <p className="text-muted-foreground text-[17px] whitespace-pre-wrap leading-relaxed">
                 {event.description || "No description provided for this event."}
               </p>
             </section>
+
+            {/* ANNOUNCEMENTS */}
+            {Array.isArray(event.announcements) && event.announcements.length > 0 && (
+              <section className="bg-card p-6 md:p-8 rounded-2xl border shadow-sm space-y-4">
+                <h2 className="text-xl font-bold flex items-center gap-2">
+                  <Megaphone className="h-5 w-5 text-primary" /> Organizer Announcements
+                </h2>
+                <div className="space-y-3">
+                  {[...event.announcements].reverse().map((ann: any, i: number) => (
+                    <div key={ann._id || i} className="p-4 rounded-xl border bg-muted/20 space-y-1">
+                      <div className="flex items-center justify-between text-xs text-muted-foreground">
+                        <span className="font-semibold text-foreground">{ann.authorName || "Organizer"}</span>
+                        <span>{ann.createdAt ? new Date(ann.createdAt).toLocaleString() : ""}</span>
+                      </div>
+                      <p className="text-sm">{ann.message}</p>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* AGENDA & SPEAKERS */}
+            {((Array.isArray(event.agenda) && event.agenda.length > 0) || (Array.isArray(event.speakers) && event.speakers.length > 0)) && (
+              <section className="bg-card p-6 md:p-8 rounded-2xl border shadow-sm space-y-6">
+                {Array.isArray(event.agenda) && event.agenda.length > 0 && (
+                  <div>
+                    <h2 className="text-xl font-bold mb-4 flex items-center gap-2">
+                      <Clock className="h-5 w-5 text-primary" /> Schedule &amp; Agenda
+                    </h2>
+                    <div className="space-y-3">
+                      {event.agenda.map((item: any, idx: number) => (
+                        <div key={idx} className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 p-3.5 rounded-xl border bg-muted/15">
+                          <Badge variant="outline" className="w-fit font-mono text-xs">{item.time || "TBA"}</Badge>
+                          <div className="flex-1">
+                            <p className="font-semibold text-sm">{item.title}</p>
+                            {item.description && <p className="text-xs text-muted-foreground mt-0.5">{item.description}</p>}
+                          </div>
+                          {item.speakerName && (
+                            <span className="text-xs text-muted-foreground font-medium">{item.speakerName}</span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {Array.isArray(event.speakers) && event.speakers.length > 0 && (
+                  <div>
+                    <h2 className="text-xl font-bold mb-4 flex items-center gap-2">
+                      <Users className="h-5 w-5 text-primary" /> Speakers
+                    </h2>
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      {event.speakers.map((sp: any, idx: number) => (
+                        <div key={idx} className="p-4 rounded-xl border bg-muted/15 space-y-1">
+                          <p className="font-semibold text-sm">{sp.name}</p>
+                          {sp.role && <p className="text-xs text-primary font-medium">{sp.role}</p>}
+                          {sp.bio && <p className="text-xs text-muted-foreground">{sp.bio}</p>}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </section>
+            )}
 
             {/* PARTICIPATION & PRIZES */}
             {((event.prizes && event.prizes.length > 0) || event.capacity) && (
@@ -669,8 +771,33 @@ const EventDetail = () => {
                     <MapPin className="h-5 w-5" />
                   </div>
                   <div>
-                    <div className="font-semibold text-foreground">{event.isVirtual ? "Virtual Event" : event.venue ? event.venue : "Location TBA"}</div>
-                    {event.isVirtual && event.venue && <div className="text-sm text-muted-foreground mt-1">{event.venue}</div>}
+                    <div className="font-semibold text-foreground">
+                      {event.eventMode === 'hybrid'
+                        ? `${event.venue || "Campus"} + Live Online`
+                        : event.isVirtual || event.eventMode === 'online'
+                        ? "Virtual Event"
+                        : event.venue || "Location TBA"}
+                    </div>
+                    {event.venueInstructions && (
+                      <div className="text-xs text-muted-foreground mt-1">{event.venueInstructions}</div>
+                    )}
+                    {event.meetingUrl && safeHref(event.meetingUrl, { allowRelative: false }) !== '#' && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="mt-2 h-8 text-xs"
+                        onClick={() => safeOpenExternal(event.meetingUrl, { allowRelative: false })}
+                      >
+                        <Video className="w-3.5 h-3.5 mr-1.5" /> Join Live Stream
+                      </Button>
+                    )}
+                    {event.classroomId && (
+                      <Button size="sm" variant="outline" asChild className="mt-2 h-8 text-xs">
+                        <Link to={`/classroom/${event.classroomId}`}>
+                          <Video className="w-3.5 h-3.5 mr-1.5" /> Open StudentHub Classroom
+                        </Link>
+                      </Button>
+                    )}
                   </div>
                 </div>
 
@@ -699,8 +826,67 @@ const EventDetail = () => {
                 <div className="pt-6 border-t space-y-3 hidden md:block">
                   {renderPrimaryAction(false)}
                 </div>
+
+                {/* Add to Calendar & Invite Peer Utilities */}
+                <div className="pt-4 border-t grid grid-cols-2 gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="text-xs"
+                    onClick={() => exportCalendarIcs()}
+                  >
+                    <Calendar className="w-3.5 h-3.5 mr-1.5" /> Export .ics
+                  </Button>
+                  {user ? (
+                    <Button variant="outline" size="sm" className="text-xs" onClick={handleShareInvite}>
+                      <UserPlus className="w-3.5 h-3.5 mr-1.5" /> Invite Peer
+                    </Button>
+                  ) : (
+                    <Button variant="outline" size="sm" className="text-xs" asChild>
+                      <Link to="/calendar">Campus Calendar</Link>
+                    </Button>
+                  )}
+                </div>
+
+                {shareUrl && (
+                  <div className="p-2.5 rounded-lg bg-muted/50 border text-[11px] flex items-center justify-between gap-2">
+                    <span className="truncate font-mono">{shareUrl}</span>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-6 w-6 shrink-0"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(shareUrl);
+                        toast({ title: "Copied!" });
+                      }}
+                    >
+                      <Copy className="w-3 h-3" />
+                    </Button>
+                  </div>
+                )}
               </CardContent>
             </Card>
+
+            {/* SIGNED CRYPTOGRAPHIC QR CHECK-IN PASS */}
+            {ticketQr && ['registered', 'approved', 'attended'].includes(myStatus || '') && (
+              <Card className="border-primary/20 bg-primary/5 shadow-sm rounded-2xl">
+                <CardHeader className="pb-2">
+                  <h3 className="font-bold text-base flex items-center gap-2">
+                    <QrCode className="h-4 w-4 text-primary" /> Verified Check-In Pass
+                  </h3>
+                </CardHeader>
+                <CardContent className="flex flex-col items-center space-y-3">
+                  <div className="bg-white p-3 rounded-xl border shadow-xs">
+                    <QRCode value={ticketQr} size={140} />
+                  </div>
+                  <p className="text-[11px] text-center text-muted-foreground">
+                    {myStatus === 'attended'
+                      ? "Your attendance has been verified!"
+                      : "Present this signed QR pass to the organizer at entry."}
+                  </p>
+                </CardContent>
+              </Card>
+            )}
 
             {myStatus === 'registered' && (event.eventType === 'hackathon' || event.eventType === 'competition') && (
               <Card className="border-primary/20 bg-primary/5 shadow-sm rounded-2xl">

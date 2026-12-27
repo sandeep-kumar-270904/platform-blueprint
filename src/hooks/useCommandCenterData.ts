@@ -81,6 +81,14 @@ export interface CommandCenterData {
       recentLearningActivity: Array<any>;
       classroomInvitations: Array<any>;
     };
+    eventsOverview?: {
+      upcomingRegistered: Array<any>;
+      createdEvents: Array<any>;
+      recommended: Array<any>;
+      invitations: Array<any>;
+      todayReminders: Array<any>;
+      communityActivities: Array<any>;
+    };
   } | null;
   activityFeed: Array<{
     id: string;
@@ -258,6 +266,23 @@ export function useCommandCenterData(targetUserId?: string) {
           badge: "Placement",
           href: "/placement",
         });
+      }
+
+      // Personal reminders due soon from socialOverview
+      if (Array.isArray(socialJson?.eventsOverview?.todayReminders)) {
+        for (const rem of socialJson.eventsOverview.todayReminders) {
+          if (rem._id && rem.dueAt) {
+            timeline.push({
+              id: `rem-${rem._id}`,
+              title: rem.title || "Reminder",
+              date: rem.dueAt,
+              type: "event",
+              badge: "Reminder",
+              href: "/calendar",
+              meta: rem.category || "personal",
+            });
+          }
+        }
       }
 
       timeline.sort(

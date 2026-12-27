@@ -1755,6 +1755,153 @@ export const DashboardOverview = ({
               </div>
             )}
           </motion.div>
+
+          {/* Events, Personal Reminders & Campus Activity */}
+          <motion.div
+            variants={itemVariants}
+            className="rounded-[24px] bg-white dark:bg-card border border-slate-100 dark:border-white/10 p-5 sm:p-6 shadow-[0_6px_28px_-8px_rgba(15,23,42,0.06)] space-y-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="h-9 w-9 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+                  <Calendar className="h-4 w-4" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                    Events, Reminders &amp; Schedule
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Registered events, private reminders, community activities &amp; invitations
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button size="sm" variant="outline" className="rounded-full h-8 text-xs" onClick={() => navigate("/events/create")}>
+                  <Plus className="h-3.5 w-3.5 mr-1" /> Create Event
+                </Button>
+                <Button size="sm" variant="ghost" className="rounded-full h-8 text-xs" onClick={() => navigate("/calendar")}>
+                  Open Calendar <ArrowRight className="h-3.5 w-3.5 ml-1" />
+                </Button>
+              </div>
+            </div>
+
+            {((cmdData.social?.eventsOverview?.upcomingRegistered?.length || 0) === 0 &&
+              (cmdData.social?.eventsOverview?.recommended?.length || 0) === 0 &&
+              (cmdData.social?.eventsOverview?.todayReminders?.length || 0) === 0 &&
+              (cmdData.social?.eventsOverview?.invitations?.length || 0) === 0) ? (
+              <EmptyState
+                icon={Calendar}
+                title="No upcoming campus events or reminders"
+                description="Browse hackathons, workshops, or community events, or add private study reminders to your personal schedule."
+                actionLabel="Browse Events & Calendar"
+                onAction={() => navigate("/events")}
+              />
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                {(cmdData.social?.eventsOverview?.upcomingRegistered || [])
+                  .slice(0, 2)
+                  .map((ev: any) => (
+                    <Link
+                      key={`reg-${ev._id}`}
+                      to={`/events/${ev._id}`}
+                      className="rounded-2xl border border-slate-100 dark:border-white/10 p-3.5 hover:bg-slate-50/70 dark:hover:bg-white/[0.04] transition-colors flex flex-col justify-between gap-2"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <Badge variant="outline" className="text-[10px] rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20 capitalize">
+                            {ev.registrationStatus || "Registered"}
+                          </Badge>
+                          <span className="text-[11px] text-slate-400">
+                            {ev.startDate ? format(new Date(ev.startDate), "MMM d") : "TBA"}
+                          </span>
+                        </div>
+                        <p className="text-sm font-semibold text-slate-900 dark:text-white line-clamp-1">
+                          {ev.title}
+                        </p>
+                        <p className="text-xs text-slate-500 truncate">
+                          {ev.isVirtual ? "Online" : ev.venue || "Campus"} · {ev.communityId?.name || ev.hostName || "Campus Event"}
+                        </p>
+                      </div>
+                      <div className="flex items-center justify-between text-xs text-primary font-medium pt-1">
+                        <span>View Event &amp; QR Pass</span>
+                        <ArrowUpRight className="h-3.5 w-3.5" />
+                      </div>
+                    </Link>
+                  ))}
+
+                {(cmdData.social?.eventsOverview?.recommended || [])
+                  .slice(0, 2)
+                  .map((ev: any) => (
+                    <Link
+                      key={`rec-ev-${ev._id}`}
+                      to={`/events/${ev._id}`}
+                      className="rounded-2xl border border-slate-100 dark:border-white/10 p-3.5 hover:bg-slate-50/70 dark:hover:bg-white/[0.04] transition-colors flex flex-col justify-between gap-2"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <Badge variant="outline" className="text-[10px] rounded-full capitalize">
+                            Recommended
+                          </Badge>
+                          <span className="text-[11px] text-slate-400">
+                            {ev.startDate ? format(new Date(ev.startDate), "MMM d") : "TBA"}
+                          </span>
+                        </div>
+                        <p className="text-sm font-semibold text-slate-900 dark:text-white line-clamp-1">
+                          {ev.title}
+                        </p>
+                        <p className="text-xs text-slate-500 truncate">
+                          {ev.eventMode === "online" || ev.isVirtual ? "Online" : ev.venue || "Campus"}
+                        </p>
+                      </div>
+                      <div className="flex items-center justify-between text-xs text-primary font-medium pt-1">
+                        <span>RSVP &amp; Details</span>
+                        <ArrowUpRight className="h-3.5 w-3.5" />
+                      </div>
+                    </Link>
+                  ))}
+              </div>
+            )}
+
+            {((cmdData.social?.eventsOverview?.todayReminders?.length || 0) > 0 ||
+              (cmdData.social?.eventsOverview?.invitations?.length || 0) > 0) && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100 dark:border-white/10">
+                {(cmdData.social?.eventsOverview?.todayReminders || []).slice(0, 2).map((rem: any) => (
+                  <Link
+                    key={`rem-${rem._id}`}
+                    to="/calendar"
+                    className="flex items-center justify-between gap-2 rounded-xl border border-rose-200/60 dark:border-rose-500/20 bg-rose-50/40 dark:bg-rose-500/10 px-3 py-2 text-xs hover:bg-rose-50 transition"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-semibold text-slate-900 dark:text-white truncate">
+                        Reminder: {rem.title}
+                      </p>
+                      <p className="text-[11px] text-slate-500 truncate">
+                        Due {rem.dueAt ? format(new Date(rem.dueAt), "MMM d · HH:mm") : "Soon"}
+                      </p>
+                    </div>
+                    <Badge variant="outline" className="shrink-0 text-[10px] capitalize">{rem.category}</Badge>
+                  </Link>
+                ))}
+                {(cmdData.social?.eventsOverview?.invitations || []).slice(0, 2).map((inv: any) => (
+                  <Link
+                    key={`ev-inv-${inv._id}`}
+                    to={`/invite/${inv.token}`}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-amber-200/70 dark:border-amber-500/20 bg-amber-50/60 dark:bg-amber-500/10 px-3 py-2 text-xs hover:bg-amber-50 transition"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-semibold text-slate-900 dark:text-white truncate">
+                        Event Invite: {inv.event?.title || "Campus Event"}
+                      </p>
+                      <p className="text-[11px] text-slate-500 truncate">
+                        From {inv.inviter?.full_name || inv.inviter?.username || "Organizer"}
+                      </p>
+                    </div>
+                    <Badge className="shrink-0 text-[10px]">Accept</Badge>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </motion.div>
         </div>
 
         {/* ============================================================
@@ -1768,12 +1915,20 @@ export const DashboardOverview = ({
           >
             <div className="flex items-center justify-between gap-2 mb-4">
               <h2 className="text-lg font-semibold tracking-tight">Schedule</h2>
-              <Link
-                to="/events"
-                className="rounded-full px-3.5 py-1.5 text-xs font-medium bg-white/20 hover:bg-white/30 text-white backdrop-blur-sm border border-white/25 transition-colors"
-              >
-                Explore Events
-              </Link>
+              <div className="flex items-center gap-1.5">
+                <Link
+                  to="/calendar"
+                  className="rounded-full px-3 py-1.5 text-xs font-medium bg-white/20 hover:bg-white/30 text-white backdrop-blur-sm border border-white/25 transition-colors"
+                >
+                  Calendar
+                </Link>
+                <Link
+                  to="/events"
+                  className="rounded-full px-3 py-1.5 text-xs font-medium bg-white/15 hover:bg-white/25 text-white backdrop-blur-sm border border-white/20 transition-colors"
+                >
+                  Events
+                </Link>
+              </div>
             </div>
 
             <div className="flex items-center justify-between text-xs font-medium text-white/90 mb-3">

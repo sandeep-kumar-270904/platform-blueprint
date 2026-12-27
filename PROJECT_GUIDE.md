@@ -18,7 +18,9 @@ This guide is designed so you can **explain StudentHub clearly** (in demos, inte
 | **Study Group** | Smaller peer group with shared learning goal, resources, and group sessions. | `StudyGroup`, `/study-groups` |
 | **Team (Team Hunt)** | Project/hackathon squad recruiting members by skill match. | `Team`, `/team-hunt` |
 | **Virtual Classroom & Study Room** | Pre-join camera/mic lobby, peer WebRTC mesh + screen share + Jitsi stage option, collaborative HTML5 Whiteboard, shared Markdown notes, waiting room admission, shared Pomodoro timer, chat/polls/Q&A/recap (`/classrooms`, `/study-rooms`, `/classroom/:id`). | `VirtualClassroom`, `useWebRTCRoom`, `PreJoinLobby`, `WhiteboardStage` |
-| **Email Services** | StudentHub welcome email on signup/OAuth, verification + resend flow, invite emails, 15-min classroom reminders, job/connection alerts, and XSS-safe templates over SMTP, Resend API, or Gmail OAuth2/App Password. | `emailService.js`, `VerifyEmail.tsx`, `/api/admin/email-status` |
+| **Events & Campus Activity** | Multi-mode events (`in_person`, `online`, `hybrid`), Draft/Publish/Reschedule/Cancel workflows, host approval/waitlist queue, announcements, HMAC-SHA256 QR passes (`sh_evt.*`) & check-in console (`/events`, `/events/create`, `/events/:id/manage`). | `Event`, `EventRegistration`, `EventAttendance`, `eventAccessService.js` |
+| **Unified Calendar & Reminders** | Single student schedule view (`Month`, `Week`, `Day`, `Agenda`) aggregating Events, Classrooms, Study Rooms, Study Group Sessions, Team Meetings & Private Personal Reminders + RFC 5545 `.ics` export (`/calendar`). | `PersonalReminder`, `/api/calendar/entries`, `/api/reminders`, `CalendarPage.tsx` |
+| **Email Services** | StudentHub welcome email on signup/OAuth, verification + resend flow, invite emails, 15-min classroom & 24h/1h event reminders, job/connection alerts, and XSS-safe templates over SMTP, Resend API, or Gmail OAuth2/App Password. | `emailService.js`, `VerifyEmail.tsx`, `/api/admin/email-status` |
 | **People & Connections** | Student discovery, connection requests, mutual friends, 1:1 direct messages, and tokenized friend/group/community/classroom invites. | `Connection`, `DirectMessage`, `Invite` |
 
 ### Key Architecture Decisions You Should Highlight
@@ -44,16 +46,16 @@ platform-blueprint/
 │   ├── config/navigation.ts    # Centralized role-aware navigation & routes
 │   ├── hooks/                  # API hooks (useAuth, useCommandCenterData, usePhase1Social, usePhase2Communities, ...)
 │   ├── pages/                  # 168 route-level page modules
-│   └── tests/                  # Vitest + React Testing Library suites (14 test files, 62 tests)
+│   └── tests/                  # Vitest + React Testing Library suites (15 test files, 66 tests)
 ├── backend/                    # Express 5 + Mongoose 9 + Socket.IO server
 │   ├── config/secrets.js       # Production secret validation
 │   ├── controllers/            # Domain request handlers
 │   ├── jobs/ & workers/        # Cron reminders & slot/quote expiration cleanup
 │   ├── middleware/             # auth, optionalAuth, roleAuth, sanitize, rate limiters
-│   ├── models/                 # 277 Mongoose schemas
-│   ├── routes/                 # 170 Express route modules (server.js mounts all /api/* routes)
-│   ├── services/               # 37 domain services (RBAC, notifications, invites, email, Gemini, payments)
-│   └── tests/                  # Jest + Supertest + MongoMemoryServer suites (18 suites, 73 tests)
+│   ├── models/                 # 278 Mongoose schemas
+│   ├── routes/                 # 171 Express route modules (server.js mounts all /api/* routes)
+│   ├── services/               # 38 domain services (RBAC, notifications, invites, email, Gemini, payments)
+│   └── tests/                  # Jest + Supertest + MongoMemoryServer suites (19 suites, 76 tests)
 ├── docs/                       # Architecture, DB, API, security, and audit runbooks
 ├── .github/workflows/ci.yml    # Automated lint, typecheck, test, syntax, and build CI gate
 ├── DEPLOYMENT_GUIDE.md         # Vercel + Render + MongoDB Atlas checklist
@@ -85,10 +87,10 @@ npm run verify
 What `npm run verify` runs in order:
 1. `npm run typecheck` — `tsc -p tsconfig.app.json --noEmit` (catches missing types, broken imports, prop mismatches)
 2. `npm run lint` — `eslint .` (catches hook/lint issues across `src/`, ignoring `dist/` and `coverage/`)
-3. `npm test` — `vitest run` (runs all `14` frontend test suites / `62` tests)
+3. `npm test` — `vitest run` (runs all `15` frontend test suites / `66` tests)
 4. `npm run check:backend` — validates JS syntax (`node --check`) on every `.js` file under `backend/`
 5. `npm run build` — compiles production Vite bundle + PWA service worker (`dist/` + `dist/sw.js`)
-6. `cd backend && npm test` — runs all `18` backend Jest integration & security suites (`73` tests) against `MongoMemoryServer`
+6. `cd backend && npm test` — runs all `19` backend Jest integration & security suites (`76` tests) against `MongoMemoryServer`
 
 ---
 

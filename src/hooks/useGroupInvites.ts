@@ -4,11 +4,13 @@ const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
 export const redeemInvite = async (token: string): Promise<{
   ok: boolean;
-  type?: 'study_group' | 'platform_friend' | 'community' | 'classroom';
+  type?: 'study_group' | 'platform_friend' | 'community' | 'classroom' | 'event';
   groupId?: string | null;
   community?: { _id?: string; name?: string; slug?: string } | null;
   classroomId?: string | null;
   classroom?: { _id?: string; title?: string; sessionCategory?: string } | null;
+  eventId?: string | null;
+  event?: { _id?: string; title?: string; startDate?: string; startTime?: string; venue?: string; isVirtual?: boolean } | null;
   redirectTo?: string;
   inviter?: any;
   connectionStatus?: string;

@@ -29,6 +29,7 @@ const InviteAccept = () => {
   const [group, setGroup] = useState<any>(null);
   const [community, setCommunity] = useState<any>(null);
   const [classroom, setClassroom] = useState<any>(null);
+  const [eventItem, setEventItem] = useState<any>(null);
   const [state, setState] = useState<"loading" | "ready" | "invalid" | "redeeming" | "done">("loading");
   const [error, setError] = useState<string | null>(null);
   const [acceptResult, setAcceptResult] = useState<any>(null);
@@ -71,6 +72,7 @@ const InviteAccept = () => {
         setGroup(data.group);
         setCommunity(data.community);
         setClassroom(data.classroom);
+        setEventItem(data.event);
         setState("ready");
       } catch {
         setState("invalid");
@@ -96,6 +98,8 @@ const InviteAccept = () => {
         setTimeout(() => navigate(`/communities/${(res as any).community.slug}`), 1200);
       } else if (res.type === "classroom" && res.classroomId) {
         setTimeout(() => navigate(`/classroom/${res.classroomId}`), 1000);
+      } else if (res.type === "event" && res.eventId) {
+        setTimeout(() => navigate(`/events/${res.eventId}`), 1000);
       }
     } else {
       setState("ready");
@@ -121,6 +125,7 @@ const InviteAccept = () => {
   const isGroupInvite = meta?.type === "study_group" && group;
   const isCommunityInvite = meta?.type === "community" && community;
   const isClassroomInvite = meta?.type === "classroom" && classroom;
+  const isEventInvite = meta?.type === "event" && eventItem;
 
   return (
     <div className="min-h-screen bg-[#F6F8FC] dark:bg-background">
@@ -142,6 +147,8 @@ const InviteAccept = () => {
                 ? classroom?.sessionCategory === "study_room"
                   ? "Study Room Invitation"
                   : "Classroom Invitation"
+                : isEventInvite
+                ? "Event Invitation"
                 : "You're Invited to StudentHub"}
             </CardTitle>
             {inviter && (
@@ -189,6 +196,11 @@ const InviteAccept = () => {
                   <>
                     <p className="font-semibold text-lg">You joined {classroom?.title}!</p>
                     <p className="text-sm text-muted-foreground">Entering the pre-join room...</p>
+                  </>
+                ) : isEventInvite ? (
+                  <>
+                    <p className="font-semibold text-lg">You&apos;re invited to {eventItem?.title}!</p>
+                    <p className="text-sm text-muted-foreground">Opening the event page...</p>
                   </>
                 ) : (
                   <>
@@ -277,6 +289,16 @@ const InviteAccept = () => {
                       {classroom?.scheduled_at ? new Date(classroom.scheduled_at).toLocaleString() : "Live now"}
                     </p>
                   </div>
+                ) : isEventInvite ? (
+                  <div className="rounded-xl border bg-muted/30 p-4 text-center space-y-2">
+                    <h3 className="text-lg font-bold">{eventItem?.title}</h3>
+                    {eventItem?.eventType && <Badge variant="outline" className="capitalize">{String(eventItem.eventType).replace(/_/g, " ")}</Badge>}
+                    <p className="text-xs text-muted-foreground pt-1">
+                      {eventItem?.startDate ? new Date(eventItem.startDate).toLocaleDateString() : "Date TBA"}
+                      {eventItem?.startTime ? ` • ${eventItem.startTime}` : ""} ·{" "}
+                      {eventItem?.isVirtual ? "Online" : eventItem?.venue || "Campus"}
+                    </p>
+                  </div>
                 ) : (
                   <div className="rounded-xl border bg-muted/30 p-4 flex items-center gap-3.5">
                     <Avatar className="h-12 w-12 border">
@@ -307,6 +329,8 @@ const InviteAccept = () => {
                       ? "Accept & Join Community"
                       : isClassroomInvite
                       ? "Accept & Open Classroom"
+                      : isEventInvite
+                      ? "Accept & Open Event"
                       : "Accept Invitation"
                     : "Sign In or Create Account to Accept"}
                 </Button>

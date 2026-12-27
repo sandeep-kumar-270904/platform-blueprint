@@ -85,6 +85,13 @@ export default function NotificationSettings() {
       study_room_invites: true,
       session_updates: true
     },
+    phase4: {
+      event_invites: true,
+      registration_updates: true,
+      event_reminders: true,
+      event_announcements: true,
+      personal_reminders: true
+    },
     roommateConnections: {
       new_requests: 'instant',
       accepted: 'instant',
@@ -171,6 +178,12 @@ export default function NotificationSettings() {
             setPreferences(prev => ({
               ...prev,
               phase3: { ...prev.phase3, ...data.preferences.toggles.phase3 }
+            }));
+          }
+          if (data.preferences?.toggles?.phase4) {
+            setPreferences(prev => ({
+              ...prev,
+              phase4: { ...prev.phase4, ...data.preferences.toggles.phase4 }
             }));
           }
           const roomRentalKeys = ['roomRentals_booking', 'roomRentals_inquiry', 'roomRentals_priceDrop', 'roomRentals_message'] as const;
@@ -317,6 +330,16 @@ export default function NotificationSettings() {
     }));
   };
 
+  const handlePhase4Toggle = (field: keyof typeof preferences.phase4) => {
+    setPreferences(prev => ({
+      ...prev,
+      phase4: {
+        ...prev.phase4,
+        [field]: !prev.phase4[field]
+      }
+    }));
+  };
+
   const handleRoommateToggle = (field: keyof typeof preferences.roommateConnections, value: string) => {
     setPreferences(prev => ({
       ...prev,
@@ -352,7 +375,8 @@ export default function NotificationSettings() {
               ...(preferences as any).toggles,
               phase1: preferences.phase1,
               phase2: preferences.phase2,
-              phase3: preferences.phase3
+              phase3: preferences.phase3,
+              phase4: preferences.phase4
             }
           }
         })
@@ -460,6 +484,33 @@ export default function NotificationSettings() {
                     id={`phase3-${cat.key}`}
                     checked={preferences.phase3[cat.key as keyof typeof preferences.phase3]}
                     onCheckedChange={() => handlePhase3Toggle(cat.key as keyof typeof preferences.phase3)}
+                  />
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Events, Calendar &amp; Personal Reminders</CardTitle>
+              <CardDescription>Manage alerts for event invites, registrations, host broadcasts, schedule changes, and due reminders</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {[
+                { key: 'event_invites', label: 'Event Invitations' },
+                { key: 'registration_updates', label: 'Registration Confirmations, Approvals &amp; Waitlist Promotions' },
+                { key: 'event_reminders', label: 'Event Starting Soon Reminders (24h &amp; 1h)' },
+                { key: 'event_announcements', label: 'Organizer Announcements &amp; Reschedules' },
+                { key: 'personal_reminders', label: 'Personal Calendar Reminders' }
+              ].map(cat => (
+                <div key={`phase4-${cat.key}`} className="flex items-center justify-between">
+                  <Label htmlFor={`phase4-${cat.key}`} className="cursor-pointer">
+                    {cat.label}
+                  </Label>
+                  <Switch
+                    id={`phase4-${cat.key}`}
+                    checked={preferences.phase4[cat.key as keyof typeof preferences.phase4]}
+                    onCheckedChange={() => handlePhase4Toggle(cat.key as keyof typeof preferences.phase4)}
                   />
                 </div>
               ))}

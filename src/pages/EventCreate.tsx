@@ -23,8 +23,17 @@ const steps = [
 const EVENT_TYPES = [
   { value: "hackathon", label: "Hackathon" },
   { value: "competition", label: "Competition" },
+  { value: "coding_contest", label: "Coding Contest" },
   { value: "workshop", label: "Workshop" },
-  { value: "seminar", label: "Seminar" }
+  { value: "seminar", label: "Seminar" },
+  { value: "tech_talk", label: "Tech Talk" },
+  { value: "career_fair", label: "Career Fair" },
+  { value: "campus_meetup", label: "Campus Meetup" },
+  { value: "club_activity", label: "Club Activity" },
+  { value: "bootcamp", label: "Bootcamp" },
+  { value: "webinar", label: "Webinar" },
+  { value: "conference", label: "Conference" },
+  { value: "team_meeting", label: "Team Meeting" }
 ];
 
 export default function EventCreate() {
@@ -37,29 +46,40 @@ export default function EventCreate() {
   const [form, setForm] = useState({
     title: "",
     eventType: "hackathon",
+    department: "",
     description: "",
     tags: "",
     bannerImage: "",
-    
+    visibility: "public",
+    communityId: "",
+    studyGroupId: "",
+
     // Schedule
     startDate: "",
     endDate: "",
     startTime: "",
     endTime: "",
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    eventMode: "in_person" as "in_person" | "online" | "hybrid",
     isVirtual: false,
     venue: "",
-    
+    venueInstructions: "",
+    meetingUrl: "",
+
     // Settings
     registrationRequired: true,
+    approvalRequired: false,
+    waitlistEnabled: true,
+    attendanceEnabled: true,
     capacity: "",
     registrationDeadline: "",
-    
-    // Type specific
+
+    // Type specific & Rich info
     teamSizeMin: 1,
     teamSizeMax: 4,
     prizes: "",
-    agendaText: "", // Simplified agenda for now
+    agendaText: "",
+    speakersText: "",
   });
 
   const validateStep = (step: number) => {
@@ -80,8 +100,13 @@ export default function EventCreate() {
         newErrors.endDate = "End date cannot be before start date";
       }
       
-      if (!form.isVirtual && !form.venue.trim()) {
-        newErrors.venue = "Venue location is required for offline events";
+      if (form.eventMode !== "online" && !form.venue.trim()) {
+        newErrors.venue = "Venue location is required for in-person and hybrid events";
+      }
+      if (form.eventMode !== "in_person" && form.meetingUrl.trim()) {
+        if (!/^https?:\/\//i.test(form.meetingUrl.trim())) {
+          newErrors.meetingUrl = "Meeting URL must start with http:// or https://";
+        }
       }
     }
 
@@ -113,43 +138,71 @@ export default function EventCreate() {
       const token = localStorage.getItem('token');
       
       // Map to backend schema
+      const isVirtualEffective = form.eventMode === "online" || form.eventMode === "hybrid";
+      const parsedAgenda = form.agendaText
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map((line) => {
+          const [timePart, ...rest] = line.split("|").map((p) => p.trim());
+          if (rest.length > 0) {
+            return { time: timePart || "TBA", title: rest[0] || line, speakerName: rest[1] || "" };
+          }
+          return { time: "TBA", title: line };
+        });
+
+      const parsedSpeakers = form.speakersText
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map((line) => {
+          const [name, role, bio] = line.split("|").map((p) => p.trim());
+          return { name: name || line, role: role || "", bio: bio || "" };
+        });
+
       const payload: any = {
         title: form.title,
         description: form.description,
         eventType: form.eventType,
+        department: form.department.trim() || undefined,
         tags: form.tags ? form.tags.split(",").map(t => t.trim()).filter(t => t) : [],
         bannerImage: form.bannerImage || null,
-        
+        visibility: form.visibility,
+        ...(form.communityId ? { communityId: form.communityId } : {}),
+        ...(form.studyGroupId ? { studyGroupId: form.studyGroupId } : {}),
+
         startDate: form.startDate,
         endDate: form.endDate,
         startTime: form.startTime,
         endTime: form.endTime,
         timezone: form.timezone,
-        
-        isVirtual: form.isVirtual,
-        venue: form.isVirtual ? "Virtual" : form.venue,
-        
+
+        eventMode: form.eventMode,
+        isVirtual: isVirtualEffective,
+        venue: form.eventMode === "online" ? "Virtual" : form.venue,
+        venueInstructions: form.venueInstructions.trim(),
+        meetingUrl: form.meetingUrl.trim() || undefined,
+
         registrationRequired: form.registrationRequired,
+        approvalRequired: form.approvalRequired,
+        waitlistEnabled: form.waitlistEnabled,
+        attendanceEnabled: form.attendanceEnabled,
         capacity: form.capacity ? Number(form.capacity) : null,
         registrationDeadline: form.registrationDeadline || null,
-        
+
         hostName: user?.full_name || user?.username || "StudentHub Host",
-        draft: isDraft
+        draft: isDraft,
+        ...(parsedAgenda.length > 0 ? { agenda: parsedAgenda } : {}),
+        ...(parsedSpeakers.length > 0 ? { speakers: parsedSpeakers } : {}),
       };
 
-      if (['hackathon', 'competition'].includes(form.eventType)) {
+      if (['hackathon', 'competition', 'coding_contest'].includes(form.eventType)) {
         payload.teamSize = {
           min: Number(form.teamSizeMin) || 1,
           max: Number(form.teamSizeMax) || 1
         };
         if (form.prizes.trim()) {
           payload.prizes = form.prizes.split('\n').filter(p => p.trim());
-        }
-      }
-      
-      if (['workshop', 'seminar'].includes(form.eventType)) {
-        if (form.agendaText.trim()) {
-           payload.agenda = [{ time: "TBA", title: "Agenda", description: form.agendaText }];
         }
       }
 
@@ -232,7 +285,7 @@ export default function EventCreate() {
      if (!form.description) missing.push("Description");
      if (!form.startDate || !form.endDate) missing.push("Dates");
      if (!form.startTime || !form.endTime) missing.push("Times");
-     if (!form.isVirtual && !form.venue) missing.push("Venue");
+     if (form.eventMode !== "online" && !form.venue) missing.push("Venue");
      return missing;
   };
   const missingFields = getMissingFields();
@@ -311,16 +364,38 @@ export default function EventCreate() {
                         {errors.title && <p className="text-xs text-destructive">{errors.title}</p>}
                       </div>
 
+                      <div className="grid sm:grid-cols-2 gap-4">
+                        <div className="space-y-2">
+                          <Label>Event Type <span className="text-destructive">*</span></Label>
+                          <Select value={form.eventType} onValueChange={v => setForm({...form, eventType: v})}>
+                            <SelectTrigger><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              {EVENT_TYPES.map(type => (
+                                <SelectItem key={type.value} value={type.value}>{type.label}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Visibility Scope</Label>
+                          <Select value={form.visibility} onValueChange={v => setForm({...form, visibility: v})}>
+                            <SelectTrigger><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="public">Public (Anyone on StudentHub)</SelectItem>
+                              <SelectItem value="college">Campus / College Only</SelectItem>
+                              <SelectItem value="invite_only">Invite Only</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </div>
+
                       <div className="space-y-2">
-                        <Label>Event Type <span className="text-destructive">*</span></Label>
-                        <Select value={form.eventType} onValueChange={v => setForm({...form, eventType: v})}>
-                          <SelectTrigger><SelectValue /></SelectTrigger>
-                          <SelectContent>
-                            {EVENT_TYPES.map(type => (
-                              <SelectItem key={type.value} value={type.value}>{type.label}</SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                        <Label>Department or Club (Optional)</Label>
+                        <Input
+                          placeholder="e.g. Computer Science Club, Entrepreneurship Cell"
+                          value={form.department}
+                          onChange={e => setForm({...form, department: e.target.value})}
+                        />
                       </div>
 
                       <div className="space-y-2">
@@ -472,50 +547,68 @@ export default function EventCreate() {
 
                       <div className="pt-6 border-t space-y-4">
                         <Label>Event Mode</Label>
-                        <div className="flex gap-4">
-                          <Button 
+                        <div className="grid grid-cols-3 gap-3">
+                          <Button
                             type="button"
-                            variant={form.isVirtual ? "default" : "outline"}
-                            className="w-full"
-                            onClick={() => setForm({...form, isVirtual: true, venue: ""})}
+                            variant={form.eventMode === "in_person" ? "default" : "outline"}
+                            onClick={() => setForm({...form, eventMode: "in_person", isVirtual: false})}
+                          >
+                            In-Person
+                          </Button>
+                          <Button
+                            type="button"
+                            variant={form.eventMode === "online" ? "default" : "outline"}
+                            onClick={() => setForm({...form, eventMode: "online", isVirtual: true})}
                           >
                             Online
                           </Button>
-                          <Button 
+                          <Button
                             type="button"
-                            variant={!form.isVirtual ? "default" : "outline"}
-                            className="w-full"
-                            onClick={() => setForm({...form, isVirtual: false})}
+                            variant={form.eventMode === "hybrid" ? "default" : "outline"}
+                            onClick={() => setForm({...form, eventMode: "hybrid", isVirtual: true})}
                           >
-                            In-Person
+                            Hybrid
                           </Button>
                         </div>
                       </div>
 
-                      {form.isVirtual ? (
-                        <div className="space-y-2 animate-in fade-in">
-                          <Label>Platform Link</Label>
-                          <Input 
-                            placeholder="e.g. https://zoom.us/j/..." 
-                            value={form.venue}
-                            onChange={e => {
-                              setForm({...form, venue: e.target.value});
-                              if(errors.venue) setErrors({...errors, venue: ""});
-                            }}
-                          />
+                      {form.eventMode !== "online" && (
+                        <div className="space-y-4 animate-in fade-in">
+                          <div className="space-y-2">
+                            <Label>Venue Address <span className="text-destructive">*</span></Label>
+                            <Input
+                              placeholder="e.g. University Main Auditorium"
+                              value={form.venue}
+                              onChange={e => {
+                                setForm({...form, venue: e.target.value});
+                                if(errors.venue) setErrors({...errors, venue: ""});
+                              }}
+                            />
+                            {errors.venue && <p className="text-xs text-destructive">{errors.venue}</p>}
+                          </div>
+                          <div className="space-y-2">
+                            <Label>Arrival / Room Instructions (Optional)</Label>
+                            <Input
+                              placeholder="e.g. Enter via North Gate, 2nd Floor Hall B"
+                              value={form.venueInstructions}
+                              onChange={e => setForm({...form, venueInstructions: e.target.value})}
+                            />
+                          </div>
                         </div>
-                      ) : (
+                      )}
+
+                      {form.eventMode !== "in_person" && (
                         <div className="space-y-2 animate-in fade-in">
-                          <Label>Venue Address <span className="text-destructive">*</span></Label>
-                          <Input 
-                            placeholder="e.g. University Main Auditorium" 
-                            value={form.venue}
+                          <Label>Live Stream / Meeting URL</Label>
+                          <Input
+                            placeholder="e.g. https://meet.jit.si/... or https://zoom.us/j/..."
+                            value={form.meetingUrl}
                             onChange={e => {
-                              setForm({...form, venue: e.target.value});
-                              if(errors.venue) setErrors({...errors, venue: ""});
+                              setForm({...form, meetingUrl: e.target.value});
+                              if(errors.meetingUrl) setErrors({...errors, meetingUrl: ""});
                             }}
                           />
-                          {errors.venue && <p className="text-xs text-destructive">{errors.venue}</p>}
+                          {errors.meetingUrl && <p className="text-xs text-destructive">{errors.meetingUrl}</p>}
                         </div>
                       )}
 
@@ -571,8 +664,33 @@ export default function EventCreate() {
                         </div>
                       )}
 
+                      {/* Approval, Waitlist & QR Attendance Controls */}
+                      <div className="grid sm:grid-cols-3 gap-3">
+                        <div className="flex items-center justify-between p-3.5 border rounded-xl bg-card">
+                          <div>
+                            <Label className="text-sm">Approval Required</Label>
+                            <p className="text-[11px] text-muted-foreground">Review RSVPs manually</p>
+                          </div>
+                          <Switch checked={form.approvalRequired} onCheckedChange={c => setForm({...form, approvalRequired: c})} />
+                        </div>
+                        <div className="flex items-center justify-between p-3.5 border rounded-xl bg-card">
+                          <div>
+                            <Label className="text-sm">Waitlist Enabled</Label>
+                            <p className="text-[11px] text-muted-foreground">Auto-queue when full</p>
+                          </div>
+                          <Switch checked={form.waitlistEnabled} onCheckedChange={c => setForm({...form, waitlistEnabled: c})} />
+                        </div>
+                        <div className="flex items-center justify-between p-3.5 border rounded-xl bg-card">
+                          <div>
+                            <Label className="text-sm">QR Check-In</Label>
+                            <p className="text-[11px] text-muted-foreground">Issue signed passes</p>
+                          </div>
+                          <Switch checked={form.attendanceEnabled} onCheckedChange={c => setForm({...form, attendanceEnabled: c})} />
+                        </div>
+                      </div>
+
                       {/* Conditional Settings based on Event Type */}
-                      {['hackathon', 'competition'].includes(form.eventType) && (
+                      {['hackathon', 'competition', 'coding_contest'].includes(form.eventType) && (
                          <div className="space-y-6 pt-6 border-t">
                            <h3 className="font-semibold text-primary flex items-center gap-2">
                              <Users className="w-4 h-4" /> Hackathon / Competition Settings
@@ -601,23 +719,29 @@ export default function EventCreate() {
                          </div>
                       )}
 
-                      {['workshop', 'seminar'].includes(form.eventType) && (
-                         <div className="space-y-6 pt-6 border-t">
-                           <h3 className="font-semibold text-primary flex items-center gap-2">
-                             <Clock className="w-4 h-4" /> Workshop / Seminar Settings
-                           </h3>
-                           
-                           <div className="space-y-2">
-                              <Label>Agenda overview</Label>
-                              <Textarea 
-                                placeholder="Briefly describe the schedule or topics covered..." 
-                                value={form.agendaText}
-                                onChange={e => setForm({...form, agendaText: e.target.value})}
-                                rows={3}
-                              />
-                           </div>
-                         </div>
-                      )}
+                      <div className="space-y-4 pt-6 border-t">
+                        <h3 className="font-semibold text-primary flex items-center gap-2">
+                          <Clock className="w-4 h-4" /> Agenda &amp; Speakers (Optional)
+                        </h3>
+                        <div className="space-y-2">
+                          <Label>Agenda Schedule (one line per session: <span className="font-mono text-xs">10:00 | Keynote | Dr. Lee</span>)</Label>
+                          <Textarea
+                            placeholder={"10:00 | Opening Keynote | Prof. Sharma\n11:00 | Hands-on Lab | Team"}
+                            value={form.agendaText}
+                            onChange={e => setForm({...form, agendaText: e.target.value})}
+                            rows={3}
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Speakers (one line per speaker: <span className="font-mono text-xs">Name | Role | Bio</span>)</Label>
+                          <Textarea
+                            placeholder={"Dr. Ananya Rao | Principal Architect | Distributed Systems lead"}
+                            value={form.speakersText}
+                            onChange={e => setForm({...form, speakersText: e.target.value})}
+                            rows={2}
+                          />
+                        </div>
+                      </div>
 
                     </div>
                  </div>
@@ -679,8 +803,8 @@ export default function EventCreate() {
                              Time: {form.startTime} - {form.endTime} ({form.timezone})
                            </li>
                            <li className="flex items-center gap-2">
-                             {(form.isVirtual || form.venue) ? <Check className="w-4 h-4 text-success" /> : <AlertCircle className="w-4 h-4 text-destructive" />}
-                             Mode: {form.isVirtual ? 'Virtual' : `In-Person (${form.venue || 'Missing Venue'})`}
+                             {(form.eventMode === "online" || form.venue) ? <Check className="w-4 h-4 text-success" /> : <AlertCircle className="w-4 h-4 text-destructive" />}
+                             Mode: {form.eventMode === "hybrid" ? `Hybrid (${form.venue} + Online)` : form.eventMode === "online" ? "Virtual" : `In-Person (${form.venue || "Missing Venue"})`}
                            </li>
                          </ul>
                       </div>
