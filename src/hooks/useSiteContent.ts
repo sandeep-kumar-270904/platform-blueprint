@@ -36,7 +36,8 @@ export const useSiteContent = (pageSlug?: string) => {
       return data;
     },
     staleTime: 5 * 60 * 1000, // 5 minutes
-    retry: false,
+    retry: (failureCount, error: any) => import.meta.env.MODE !== 'test' && !error?.response && failureCount < 4,
+    retryDelay: 1500,
     refetchOnWindowFocus: false,
   });
 };
@@ -49,7 +50,8 @@ export const useSpecificPageContent = (pageSlug: string) => {
       return data;
     },
     staleTime: 5 * 60 * 1000,
-    retry: false,
+    retry: (failureCount, error: any) => import.meta.env.MODE !== 'test' && !error?.response && failureCount < 4,
+    retryDelay: 1500,
     refetchOnWindowFocus: false,
   });
 };

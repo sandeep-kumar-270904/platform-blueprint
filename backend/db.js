@@ -20,11 +20,13 @@ const connectDB = async () => {
     let mongoUri = process.env.MONGO_URI;
 
     if (mongoUri) {
+      const isProd = process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'staging';
+      const allowLocalDevFallback = !isProd && process.env.ALLOW_LOCAL_DEV_DB !== 'false';
       try {
         console.log('Attempting to connect to MongoDB...');
         const conn = await mongoose.connect(mongoUri, {
           family: 4,
-          serverSelectionTimeoutMS: 5000,
+          serverSelectionTimeoutMS: allowLocalDevFallback ? 2500 : 5000,
           socketTimeoutMS: 45000,
           maxPoolSize: 100 // Connection pooling
         });

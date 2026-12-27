@@ -1,5 +1,6 @@
 import { useState, useEffect, createContext, useContext } from "react";
 import { clearAllRecentModulesStorage } from "@/hooks/useRecentModules";
+import { API_ORIGIN } from "@/lib/api";
 
 export interface User {
   id: string;
@@ -56,8 +57,7 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-const rawApiUrl = import.meta.env.VITE_API_URL ? import.meta.env.VITE_API_URL.replace(/\/+$/, "") : "http://localhost:5000";
-const API_URL = `${rawApiUrl}/api/auth`;
+const API_URL = `${API_ORIGIN}/api/auth`;
 
 async function clearOfflineUserState() {
   try {
@@ -90,7 +90,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   );
   const [loading, setLoading] = useState(true);
 
-  const fetchUser = async () => {
+  const fetchUser = async (retryAttempt = 0) => {
     try {
       // Catch token from URL hash (preferred) or query param fallback after OAuth redirect
       let urlToken: string | null = null;
@@ -144,6 +144,12 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       }
     } catch (err) {
       if (err instanceof TypeError) {
+        if (import.meta.env.MODE !== "test" && retryAttempt < 3) {
+          setTimeout(() => {
+            fetchUser(retryAttempt + 1);
+          }, 2000);
+          return;
+        }
         console.warn("Auth check skipped: backend server unreachable.");
       } else {
         console.error("Auth check failed", err);
