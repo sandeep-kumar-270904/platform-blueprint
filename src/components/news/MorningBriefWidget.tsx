@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Coffee, ExternalLink, TrendingUp, Clock, ShieldCheck, X } from "lucide-react";
 import { trackArticleView } from "@/hooks/useNews";
 import { formatDistanceToNow } from "date-fns";
+import { safeHref } from "@/lib/safeUrl";
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
@@ -63,7 +64,7 @@ export function MorningBriefWidget() {
         {articles.slice(0, 3).map(article => (
           <a 
             key={article._id}
-            href={article.sourceLink}
+            href={safeHref(article.sourceLink, { allowRelative: false })}
             target="_blank"
             rel="noopener noreferrer"
             onClick={() => trackArticleView(article._id)}

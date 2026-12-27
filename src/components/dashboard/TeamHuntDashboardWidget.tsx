@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { safeHref } from "@/lib/safeUrl";
 import { 
   Users, ArrowRight, Check, X, ClipboardList, Sparkles, 
   Crown, Clock, AlertCircle, TrendingUp, ChevronDown, ChevronUp, Bell, Compass
@@ -417,7 +418,7 @@ export const TeamHuntDashboardWidget: React.FC = () => {
                     {item.resources && item.resources.length > 0 ? (
                       <div className="pt-2 border-t border-border/40">
                         <a 
-                          href={item.resources[0].url || "#"} 
+                          href={safeHref(item.resources[0].url, { allowRelative: true })} 
                           target="_blank" 
                           rel="noopener noreferrer"
                           className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center justify-between group"

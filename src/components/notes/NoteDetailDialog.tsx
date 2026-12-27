@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Download, ExternalLink, Eye, Clock, Flag } from "lucide-react";
+import { safeOpenExternal } from "@/lib/safeUrl";
 import { NoteRating } from "./NoteRating";
 import { NoteComments } from "./NoteComments";
 import { ReportDialog } from "./ReportDialog";
@@ -107,7 +108,7 @@ export const NoteDetailDialog = ({ open, onOpenChange, note, onRefresh }: NoteDe
           >
             <Download className="mr-2 h-4 w-4" />Download PDF
           </Button>
-          <Button variant="outline" onClick={() => window.open(note.content_url, "_blank")}>
+          <Button variant="outline" onClick={() => safeOpenExternal(note.content_url, { allowRelative: true })}>
             <ExternalLink className="mr-2 h-4 w-4" />Open
           </Button>
           <Button variant="outline" size="icon" onClick={() => setShowReport(true)} title="Report this note">

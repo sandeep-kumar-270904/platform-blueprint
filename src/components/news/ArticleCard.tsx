@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { safeHref } from "@/lib/safeUrl";
 import { Input } from "@/components/ui/input";
 import { 
   Users, Share2, Bookmark, Flag, CheckCircle, XCircle, Star, Trash2, 
@@ -216,7 +217,7 @@ export function ArticleCard({ article, isAdminMode, savedIds, toggleLocalSavedId
             </div>
           </div>
           
-          <a href={article.sourceLink} target="_blank" rel="noopener noreferrer" onClick={() => trackArticleView(article._id)}>
+          <a href={safeHref(article.sourceLink, { allowRelative: false })} target="_blank" rel="noopener noreferrer" onClick={() => trackArticleView(article._id)}>
             <h3 className="text-xl md:text-2xl font-bold font-serif leading-tight mb-3 hover:text-primary transition-colors line-clamp-2">
               {article.title}
             </h3>

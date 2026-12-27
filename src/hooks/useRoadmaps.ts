@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { io } from "socket.io-client";
 import { useAuth } from "./useAuth";
+import { safeOpenExternal } from "@/lib/safeUrl";
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
@@ -192,7 +193,7 @@ export const useCheatSheets = (): { sheets: CheatSheet[]; loading: boolean; stat
 export const downloadCheatSheet = async (id: string, fileUrl: string | null) => {
   try {
     await fetch(`${API_URL}/api/roadmaps/cheatsheets/${id}/download`, { method: 'POST' });
-    if (fileUrl) window.open(fileUrl, "_blank", "noopener");
+    if (fileUrl) safeOpenExternal(fileUrl, { allowRelative: true });
   } catch (err) {
     console.error('Failed to register download', err);
   }

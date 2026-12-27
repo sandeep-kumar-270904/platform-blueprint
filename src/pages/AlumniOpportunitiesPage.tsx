@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { safeOpenExternal } from '@/lib/safeUrl';
 import { Briefcase, MapPin, Building2, Search, ExternalLink } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { toast } from 'sonner';
@@ -159,7 +160,7 @@ export const AlumniOpportunitiesPage: React.FC = () => {
                     
                     <Button size="sm" variant={job.applyMode === 'external' ? 'outline' : 'default'} onClick={() => {
                       if (job.applyMode === 'external' && job.externalUrl) {
-                        window.open(job.externalUrl, '_blank', 'noopener,noreferrer');
+                        safeOpenExternal(job.externalUrl, { allowRelative: false });
                       } else {
                         navigate(`/jobs?search=${encodeURIComponent(job.title || '')}`);
                       }

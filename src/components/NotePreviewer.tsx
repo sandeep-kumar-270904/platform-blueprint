@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Download, ExternalLink, Loader2, FileText, AlertCircle, Send, Star } from "lucide-react";
 import { toast } from "sonner";
+import { safeOpenExternal } from "@/lib/safeUrl";
 import { useAuth } from "@/hooks/useAuth";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
@@ -145,7 +146,7 @@ export const NotePreviewer = ({ open, onOpenChange, note, onView, onDownload, on
     } catch (error) {
       console.error("Download error:", error);
       // Fallback: just open the file directly if blob download fails (e.g. CORS)
-      window.open(fileUrl, "_blank");
+      safeOpenExternal(fileUrl, { allowRelative: true });
     }
   };
 
@@ -163,7 +164,7 @@ export const NotePreviewer = ({ open, onOpenChange, note, onView, onDownload, on
             Download
           </Button>
           <Button
-            onClick={() => window.open(fileUrl, "_blank")}
+            onClick={() => safeOpenExternal(fileUrl, { allowRelative: true })}
             variant="outline"
             size="sm"
             className="h-8"

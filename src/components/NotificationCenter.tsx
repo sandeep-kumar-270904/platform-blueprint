@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
+import { sanitizeUrl } from "@/lib/safeUrl";
 import { Bell, Check, X, MessageSquare, Users, Calendar, Lightbulb, Trophy, Sparkles, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -109,11 +110,11 @@ export const NotificationCenter = () => {
         prev.map((n) => ((n.id || (n as any)._id) === (notification.id || (notification as any)._id) ? { ...n, isRead: true } : n))
       );
       
-      // Navigate to actionUrl if present
-      const actionUrl = (notification as any).actionUrl;
-      if (actionUrl) {
+      // Navigate to validated actionUrl if present
+      const safeActionUrl = sanitizeUrl((notification as any).actionUrl, { allowRelative: true });
+      if (safeActionUrl) {
         setIsOpen(false);
-        window.location.href = actionUrl; // or use navigate from react-router-dom if we add the hook
+        window.location.href = safeActionUrl;
       }
     } catch {}
   };

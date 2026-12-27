@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge, StatusBadge } from '@/components/ui/badge';
 import { SectionHeader } from '@/components/ui/section-header';
+import { safeHref } from '@/lib/safeUrl';
 import { EmptyState, ErrorState } from '@/components/ui/EmptyState';
 import { SkeletonCard } from '@/components/ui/skeleton';
 import { ConfirmationDialog } from '@/components/ui/confirmation-dialog';
@@ -419,9 +420,9 @@ const BookingCard = ({ booking }: { booking: MockBooking }) => {
             <div className="flex items-center gap-2 p-2.5 bg-success-subtle rounded-lg border border-success-border">
               <Video className="w-4 h-4 text-success shrink-0" aria-hidden="true" />
               <a
-                href={booking.meetingLink}
+                href={safeHref(booking.meetingLink, { allowRelative: false })}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="text-success font-medium hover:underline truncate"
               >
                 Join Meeting Link

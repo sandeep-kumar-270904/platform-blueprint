@@ -4,6 +4,7 @@ import { Header } from "@/components/layout/Header";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { safeOpenExternal } from "@/lib/safeUrl";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Calendar, MapPin, Users, Trophy, Clock, ArrowLeft, Loader2, CheckCircle2, Star, MessageSquare, ExternalLink, Globe, User } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
@@ -354,8 +355,9 @@ const EventDetail = () => {
             className="w-full font-bold text-md" 
             onClick={() => {
               const url = event.source?.externalUrl || event.externalRegistrationLink;
-              if (url) window.open(url, '_blank');
-              else toast({ title: "Registration link unavailable", variant: "destructive" });
+              if (!safeOpenExternal(url, { allowRelative: false })) {
+                toast({ title: "Registration link unavailable", variant: "destructive" });
+              }
             }}
           >
             <ExternalLink className="mr-2 h-5 w-5" /> View on {event.source?.provider || "External Site"}

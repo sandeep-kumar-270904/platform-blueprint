@@ -32,10 +32,12 @@ const generateTokens = (user) => {
   return { accessToken, refreshToken };
 };
 
+const isDeployedEnv = process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'staging';
+
 const getCookieOptions = (maxAge) => ({
   httpOnly: true,
-  secure: process.env.NODE_ENV === 'production',
-  sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
+  secure: isDeployedEnv,
+  sameSite: process.env.COOKIE_SAMESITE || 'lax',
   path: '/',
   ...(maxAge ? { maxAge } : {})
 });
@@ -509,8 +511,10 @@ const handleOAuthCallback = (req, res, next) => {
         }
         emailService.sendNewDeviceAlert(user.email, fp.os, fp.browser, fp.region).catch(console.error);
         res.cookie('new_device_alert', JSON.stringify({ browser: fp.browser, os: fp.os, region: fp.region }), {
-          maxAge: 10000,
-          sameSite: 'lax'
+          httpOnly: true,
+          secure: isDeployedEnv,
+          sameSite: 'lax',
+          maxAge: 10000
         });
       } else {
         existingDevice.last_seen = new Date();

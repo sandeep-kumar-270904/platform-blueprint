@@ -4,6 +4,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { safeHref } from "@/lib/safeUrl";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Send, MessageCircle, Loader2, Paperclip, Video, FileText, Download } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
@@ -143,7 +144,7 @@ export const TeamChat = ({ teamId }: { teamId: string }) => {
                               <p className="text-xs text-muted-foreground">{(att.size / 1024).toFixed(1)} KB</p>
                             </div>
                             <Button variant="ghost" size="icon" asChild>
-                              <a href={att.url} download={att.filename} target="_blank" rel="noopener noreferrer">
+                              <a href={safeHref(att.url, { allowRelative: true })} download={att.filename} target="_blank" rel="noopener noreferrer">
                                 <Download className="h-4 w-4" />
                               </a>
                             </Button>

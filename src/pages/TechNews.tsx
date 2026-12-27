@@ -4,6 +4,7 @@ import { ScrollReveal } from "@/components/animations/ScrollReveal";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
+import { safeHref } from "@/lib/safeUrl";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -43,7 +44,7 @@ const TrendingCarousel = () => {
           {articles.map(article => (
             <a 
               key={article._id} 
-              href={article.sourceLink} 
+              href={safeHref(article.sourceLink, { allowRelative: false })} 
               target="_blank" 
               rel="noopener noreferrer"
               onClick={() => trackArticleView(article._id)}

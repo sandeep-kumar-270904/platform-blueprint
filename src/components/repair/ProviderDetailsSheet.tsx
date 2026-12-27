@@ -4,6 +4,7 @@ import { ServiceListing } from "@/types/repair";
 import { Badge } from "@/components/ui/badge";
 import { MapPin, Phone, Mail, Clock, Share2, Star, CheckCircle, ExternalLink, ShieldCheck, Sparkles, Flag, AlertTriangle, Heart, XCircle, Zap, ImageIcon, ArrowLeft, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { sanitizeUrl } from "@/lib/safeUrl";
 import { toast } from "@/components/ui/use-toast";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { ProviderReviews } from "./ProviderReviews";
@@ -454,7 +455,10 @@ export function ProviderDetailsSheet({ providerId, onClose }: ProviderDetailsShe
                 variant="outline" 
                 className="w-1/3 h-12" 
                 size="lg"
-                onClick={() => window.location.href = `tel:${provider.contact?.phone}`}
+                onClick={() => {
+                  const safeTel = sanitizeUrl(`tel:${provider.contact?.phone || ''}`, { allowTel: true, allowRelative: false });
+                  if (safeTel) window.location.href = safeTel;
+                }}
               >
                 Call
               </Button>

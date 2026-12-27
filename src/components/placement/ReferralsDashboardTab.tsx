@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { safeHref } from "@/lib/safeUrl";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -225,7 +226,7 @@ export const ReferralsDashboardTab = () => {
                       <div className="shrink-0 flex items-center gap-2">
                         {req.resumeSnapshot?.file_url ? (
                           <Button variant="outline" size="sm" asChild>
-                            <a href={req.resumeSnapshot.file_url} target="_blank" rel="noreferrer">
+                            <a href={safeHref(req.resumeSnapshot.file_url, { allowRelative: true })} target="_blank" rel="noopener noreferrer">
                               <Download className="w-4 h-4 mr-2" /> View Resume
                             </a>
                           </Button>

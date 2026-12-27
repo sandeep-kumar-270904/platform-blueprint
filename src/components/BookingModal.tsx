@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { sanitizeUrl } from "@/lib/safeUrl";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
@@ -59,8 +60,12 @@ export const BookingModal = ({ open, onOpenChange, mentor, slot }: BookingModalP
       const { booking, checkoutUrl } = await res.json();
       
       if (mentor.price_per_hour > 0 && checkoutUrl) {
+        const safeCheckoutUrl = sanitizeUrl(checkoutUrl, { allowRelative: false });
+        if (!safeCheckoutUrl) {
+          throw new Error('Invalid checkout redirect URL');
+        }
         // Redirect to Stripe Checkout
-        window.location.href = checkoutUrl;
+        window.location.href = safeCheckoutUrl;
         return; // Don't proceed to confirmed step locally
       }
 

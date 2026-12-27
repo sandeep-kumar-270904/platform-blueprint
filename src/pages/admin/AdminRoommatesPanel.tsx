@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { safeHref } from "@/lib/safeUrl";
 import { Activity, Users, Ban, CheckCircle2 } from 'lucide-react';
 import { format } from 'date-fns';
 
@@ -288,8 +289,8 @@ export default function AdminRoommatesPanel() {
                     </div>
                     <div className="p-4 bg-muted/20 flex justify-center">
                       {req.idPhotoUrl ? (
-                        <a href={req.idPhotoUrl} target="_blank" rel="noreferrer">
-                          <img src={req.idPhotoUrl} alt="ID Proof" className="max-h-48 object-contain rounded-md shadow-sm" />
+                        <a href={safeHref(req.idPhotoUrl, { allowRelative: true })} target="_blank" rel="noopener noreferrer">
+                          <img src={safeHref(req.idPhotoUrl, { allowRelative: true })} alt="ID Proof" className="max-h-48 object-contain rounded-md shadow-sm" />
                         </a>
                       ) : (
                         <span className="text-muted-foreground text-sm">No photo provided</span>

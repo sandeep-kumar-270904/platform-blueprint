@@ -4,6 +4,7 @@ import { Header } from "@/components/layout/Header";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
+import { safeOpenExternal } from "@/lib/safeUrl";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -663,7 +664,7 @@ const VirtualClassroom = () => {
                         )}
                         
                         {c.status === "completed" && isSafeUrl(c.recording_url) && (
-                          <Button variant="outline" size="sm" onClick={() => window.open(c.recording_url!, '_blank', 'noopener,noreferrer')}>
+                          <Button variant="outline" size="sm" onClick={() => safeOpenExternal(c.recording_url, { allowRelative: false })}>
                             <PlayCircle className="h-4 w-4 mr-1" /> Watch
                           </Button>
                         )}

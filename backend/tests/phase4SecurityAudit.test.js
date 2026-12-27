@@ -158,6 +158,12 @@ describe('Phase 4 Cybersecurity Audit Regressions', () => {
     expect(serverSrc).toContain('X-Content-Type-Options');
     expect(serverSrc).toContain('X-Frame-Options');
     expect(serverSrc).toContain('Referrer-Policy');
+    expect(serverSrc).toContain('Content-Security-Policy');
+    expect(serverSrc).toContain("script-src 'self'");
+
+    const authSrc = fs.readFileSync(path.join(__dirname, '..', 'routes', 'auth.js'), 'utf8');
+    expect(authSrc).toContain('httpOnly: true');
+    expect(authSrc).toContain("sameSite: process.env.COOKIE_SAMESITE || 'lax'");
 
     const res = await request(app).get('/api/creators/admin/content');
     expect(res.headers['x-powered-by']).toBeUndefined();

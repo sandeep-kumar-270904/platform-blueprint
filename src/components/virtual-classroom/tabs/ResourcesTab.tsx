@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/hooks/useAuth";
 import { Link2, FileText, ExternalLink, Plus } from "lucide-react";
+import { safeHref } from "@/lib/safeUrl";
 
 export const ResourcesTab = ({ classroomId, isHost }: { classroomId: string, isHost: boolean }) => {
   const { user } = useAuth();
@@ -77,9 +78,9 @@ export const ResourcesTab = ({ classroomId, isHost }: { classroomId: string, isH
           resources.map(res => (
             <a 
               key={res.id} 
-              href={res.url} 
+              href={safeHref(res.url, { allowRelative: true })} 
               target="_blank" 
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="flex items-start gap-3 p-3 rounded-md border bg-card hover:bg-accent/50 transition-colors"
             >
               <div className="h-8 w-8 rounded bg-primary/10 flex items-center justify-center shrink-0">

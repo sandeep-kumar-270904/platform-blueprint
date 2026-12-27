@@ -57,11 +57,7 @@ export function sanitizeHtml(dirtyHtml: string): string {
             })
             .join('')
             .toLowerCase();
-          if (
-            normalized &&
-            !SAFE_URL_PROTOCOLS.test(normalized) &&
-            !normalized.startsWith('data:image/')
-          ) {
+          if (normalized && !SAFE_URL_PROTOCOLS.test(normalized)) {
             current.removeAttribute(attr.name);
           }
         }

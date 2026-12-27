@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { safeHref } from "@/lib/safeUrl";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { 
   Sparkles, 
@@ -183,7 +184,7 @@ export function SkillGapAdvisorPanel({
 
                           <div className="flex items-center justify-between pt-2 border-t border-border/40 mt-1">
                             <a 
-                              href={res.url} 
+                              href={safeHref(res.url, { allowRelative: false })} 
                               target="_blank" 
                               rel="noopener noreferrer" 
                               className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1 inline-flex"

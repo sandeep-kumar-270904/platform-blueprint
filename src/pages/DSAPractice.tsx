@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import { safeHref } from "@/lib/safeUrl";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SectionHeader } from "@/components/ui/section-header";
@@ -272,7 +273,7 @@ const DSAPractice = () => {
                     <div className="flex justify-end">
                       <Button variant="ghost" size="icon" asChild>
                         <a
-                          href={problem.link}
+                          href={safeHref(problem.link, { allowRelative: false })}
                           target="_blank"
                           rel="noopener noreferrer"
                           aria-label={`Open ${problem.title} problem link`}

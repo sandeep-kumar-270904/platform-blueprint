@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
+import { safeHref } from '@/lib/safeUrl';
 import { CheckCircle2, ChevronRight, Settings } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -109,7 +110,7 @@ export const PlacementPrepPlanWidget = ({ planData, onAdjustPlan }: { planData: 
                               )}
                             </div>
                             <Button variant="ghost" size="sm" className="opacity-0 group-hover:opacity-100 transition-opacity" asChild>
-                              <a href={task.dynamic_link || task.link}>
+                              <a href={safeHref(task.dynamic_link || task.link, { allowRelative: true })}>
                                 Go <ChevronRight className="w-4 h-4 ml-1" />
                               </a>
                             </Button>
