@@ -46,6 +46,34 @@ export interface CommandCenterData {
     isRead: boolean;
     createdAt: string;
   }>;
+  social: {
+    suggestions: Array<any>;
+    connectionStats: {
+      acceptedCount: number;
+      incomingCount: number;
+      outgoingCount: number;
+    };
+    incomingRequests: Array<any>;
+    recentConnections: Array<any>;
+    messagingSummary: {
+      unreadCount: number;
+      recentConversations: Array<any>;
+    };
+    invitations: {
+      receivedPending: Array<any>;
+      sentRecent: Array<any>;
+    };
+    studyGroups: Array<any>;
+    upcomingGroupSessions: Array<any>;
+  } | null;
+  activityFeed: Array<{
+    id: string;
+    kind: string;
+    title: string;
+    subtitle: string;
+    href: string;
+    timestamp: string | null;
+  }>;
 }
 
 const DEFAULT_LEARNING = {
@@ -68,6 +96,8 @@ export function useCommandCenterData(targetUserId?: string) {
     resumes: [],
     upcomingTimeline: [],
     notifications: [],
+    social: null,
+    activityFeed: [],
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -95,6 +125,8 @@ export function useCommandCenterData(targetUserId?: string) {
         fetch(`${API_URL}/api/mentors/bookings/me`, { headers, credentials: "include" }),
         fetch(`${API_URL}/api/resumes`, { headers, credentials: "include" }),
         fetch(`${API_URL}/api/notifications?limit=4`, { headers, credentials: "include" }),
+        fetch(`${API_URL}/api/dashboard/social-overview`, { headers, credentials: "include" }),
+        fetch(`${API_URL}/api/dashboard/activity-feed?limit=8`, { headers, credentials: "include" }),
       ]);
 
       const allNetworkFailed = results.every(
@@ -122,6 +154,8 @@ export function useCommandCenterData(targetUserId?: string) {
         bookingsJson,
         resumesJson,
         notifsJson,
+        socialJson,
+        activityJson,
       ] = await Promise.all([
         parseJson(0),
         parseJson(1),
@@ -130,6 +164,8 @@ export function useCommandCenterData(targetUserId?: string) {
         parseJson(4),
         parseJson(5),
         parseJson(6),
+        parseJson(7),
+        parseJson(8),
       ]);
 
       const timeline: CommandCenterTimelineItem[] = [];
@@ -250,6 +286,8 @@ export function useCommandCenterData(targetUserId?: string) {
         notifications: Array.isArray(notifsJson?.notifications)
           ? notifsJson.notifications.slice(0, 4)
           : [],
+        social: socialJson || null,
+        activityFeed: Array.isArray(activityJson?.items) ? activityJson.items : [],
       });
     } catch (err) {
       console.error("CommandCenter fetch error:", err);

@@ -136,6 +136,8 @@ const NotificationSettings = lazy(() => import("./pages/NotificationSettings"));
 const AccountSettings = lazy(() => import("./pages/AccountSettings"));
 const ProfileSettings = lazy(() => import("./pages/ProfileSettings"));
 const UserProfile = lazy(() => import("./pages/UserProfile"));
+const People = lazy(() => import("./pages/People"));
+const NotificationsPage = lazy(() => import("./pages/NotificationsPage"));
 const LiveQuizHost = lazy(() => import("./pages/LiveQuizHost"));
 const LiveQuizJoin = lazy(() => import("./pages/LiveQuizJoin"));
 const LiveQuizPlay = lazy(() => import("./pages/LiveQuizPlay"));
@@ -382,10 +384,12 @@ const App = () => (
           <Route path="/hostels/inquiries" element={<ProtectedRoute><HostelInquiries /></ProtectedRoute>} />
           <Route path="/hostels/saved" element={<ProtectedRoute><SavedHostels /></ProtectedRoute>} />
           <Route path="/founders-passport" element={<ProtectedRoute><FoundersPassport /></ProtectedRoute>} />
+          <Route path="/people" element={<ProtectedRoute><People /></ProtectedRoute>} />
+          <Route path="/messages" element={<ProtectedRoute><MessagingPage /></ProtectedRoute>} />
           <Route path="/profile" element={<ProtectedRoute><UserProfile /></ProtectedRoute>} />
           <Route path="/profile/:id" element={<UserProfile />} />
           <Route path="/settings" element={<ProtectedRoute><ProfileSettings /></ProtectedRoute>} />
-          <Route path="/notifications" element={<ProtectedRoute><Navigate to="/settings/notifications" replace /></ProtectedRoute>} />
+          <Route path="/notifications" element={<ProtectedRoute><NotificationsPage /></ProtectedRoute>} />
           <Route path="/settings/notifications" element={<ProtectedRoute><NotificationSettings /></ProtectedRoute>} />
           <Route path="/settings/account" element={<ProtectedRoute><AccountSettings /></ProtectedRoute>} />
           <Route path="/institutions/scholarships/:id/allocation" element={<ProtectedRoute><InstitutionAllocation /></ProtectedRoute>} />

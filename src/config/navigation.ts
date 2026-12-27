@@ -237,6 +237,24 @@ export const APP_NAV_GROUPS: NavGroupConfig[] = [
     label: "Opportunities & Community",
     items: [
       {
+        id: "people",
+        label: "People & Connections",
+        href: "/people",
+        icon: Users,
+        description: "Discover students, requests & invitations",
+        groupId: "community",
+        matchPrefixes: ["/people", "/profile"],
+      },
+      {
+        id: "messages",
+        label: "Direct Messages",
+        href: "/messages",
+        icon: MessageSquare,
+        description: "1:1 student conversations",
+        groupId: "community",
+        matchPrefixes: ["/messages", "/alumni/connections/messages"],
+      },
+      {
         id: "events",
         label: "Events & Hackathons",
         href: "/events",
@@ -561,6 +579,14 @@ export const QUICK_JUMP_SUBROUTES: Array<{
     groupLabel: "Opportunities & Community",
     icon: MessageSquare,
     keywords: "threads forum",
+  },
+  {
+    id: "notifications-center",
+    label: "Notifications",
+    href: "/notifications",
+    groupLabel: "Personal Workspace",
+    icon: Bell,
+    keywords: "alerts notifications activity updates",
   },
   {
     id: "notifications-settings-sub",

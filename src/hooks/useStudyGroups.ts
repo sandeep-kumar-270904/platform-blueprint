@@ -10,6 +10,9 @@ export interface StudyGroup {
   description: string;
   category: string;
   privacy: 'public' | 'private';
+  membership_policy?: 'open' | 'approval' | 'invite_only';
+  image_url?: string;
+  myRole?: 'owner' | 'admin' | 'member';
   member_limit: number;
   member_count: number;
   owner_id: string;
@@ -27,7 +30,7 @@ export interface StudyGroupUser {
 
 export interface StudyGroupMembership {
   user: StudyGroupUser;
-  role: 'owner' | 'member';
+  role: 'owner' | 'admin' | 'member';
   status: 'active' | 'pending';
   joinedAt: string;
 }
@@ -198,9 +201,24 @@ export const useStudyGroups = () => {
     return res.data;
   };
 
-  const manageMembership = async (groupId: string, userId: string, status: 'active' | 'rejected') => {
-    const res = await api.put(`/study-groups/${groupId}/memberships/${userId}`, { status });
-    toast.success(status === 'active' ? "Member approved" : "Request denied");
+  const manageMembership = async (
+    groupId: string,
+    userId: string,
+    statusOrAction: 'active' | 'rejected' | 'remove' | 'promote' | 'demote'
+  ) => {
+    const payload =
+      statusOrAction === 'active' || statusOrAction === 'rejected'
+        ? { status: statusOrAction }
+        : { action: statusOrAction };
+    const res = await api.put(`/study-groups/${groupId}/memberships/${userId}`, payload);
+    const messages: Record<string, string> = {
+      active: 'Member approved',
+      rejected: 'Request denied',
+      remove: 'Member removed',
+      promote: 'Promoted to Admin',
+      demote: 'Changed to Member',
+    };
+    toast.success(messages[statusOrAction] || 'Membership updated');
     return res.data;
   };
 

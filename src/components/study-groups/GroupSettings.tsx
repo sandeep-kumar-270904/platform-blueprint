@@ -23,6 +23,10 @@ export default function GroupSettings({ group, onUpdate }: GroupSettingsProps) {
   const [description, setDescription] = useState(group.description);
   const [category, setCategory] = useState(group.category);
   const [privacy, setPrivacy] = useState(group.privacy);
+  const [membershipPolicy, setMembershipPolicy] = useState<'open' | 'approval' | 'invite_only'>(
+    group.membership_policy || (group.privacy === 'private' ? 'approval' : 'open')
+  );
+  const [imageUrl, setImageUrl] = useState(group.image_url || '');
   const [memberLimit, setMemberLimit] = useState(group.member_limit.toString());
   
   const [isSaving, setIsSaving] = useState(false);
@@ -61,7 +65,9 @@ export default function GroupSettings({ group, onUpdate }: GroupSettingsProps) {
         name,
         description,
         category,
-        privacy,
+        privacy: membershipPolicy === 'open' ? 'public' : 'private',
+        membership_policy: membershipPolicy,
+        image_url: imageUrl,
         member_limit: limit
       });
       onUpdate();
@@ -124,6 +130,37 @@ export default function GroupSettings({ group, onUpdate }: GroupSettingsProps) {
           <div className="space-y-2">
             <Label htmlFor="group-desc">Description</Label>
             <Input id="group-desc" value={description} onChange={e => setDescription(e.target.value)} />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="group-image">Cover Image URL (optional)</Label>
+            <Input id="group-image" value={imageUrl} onChange={e => setImageUrl(e.target.value)} placeholder="https://..." />
+          </div>
+
+          <div className="space-y-2">
+            <Label>Membership Policy</Label>
+            <RadioGroup
+              value={membershipPolicy}
+              onValueChange={(v) => {
+                const policy = v as 'open' | 'approval' | 'invite_only';
+                setMembershipPolicy(policy);
+                setPrivacy(policy === 'open' ? 'public' : 'private');
+              }}
+              className="grid sm:grid-cols-3 gap-3"
+            >
+              <div className="flex items-center space-x-2 border rounded-lg p-3">
+                <RadioGroupItem value="open" id="policy-open" />
+                <Label htmlFor="policy-open" className="font-normal text-sm">Open (Anyone joins)</Label>
+              </div>
+              <div className="flex items-center space-x-2 border rounded-lg p-3">
+                <RadioGroupItem value="approval" id="policy-approval" />
+                <Label htmlFor="policy-approval" className="font-normal text-sm">Approval required</Label>
+              </div>
+              <div className="flex items-center space-x-2 border rounded-lg p-3">
+                <RadioGroupItem value="invite_only" id="policy-invite" />
+                <Label htmlFor="policy-invite" className="font-normal text-sm">Invite only</Label>
+              </div>
+            </RadioGroup>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

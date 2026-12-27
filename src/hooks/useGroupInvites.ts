@@ -2,28 +2,36 @@ import { toast } from "sonner";
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
-export const redeemInvite = async (token: string): Promise<string | null> => {
+export const redeemInvite = async (token: string): Promise<{
+  ok: boolean;
+  type?: 'study_group' | 'platform_friend';
+  groupId?: string | null;
+  inviter?: any;
+  connectionStatus?: string;
+  message?: string;
+} | null> => {
   try {
-    const authToken = localStorage.getItem('token');
-    const res = await fetch(`${API_URL}/api/study-groups/invites/redeem/${token}`, {
+    const authToken = localStorage.getItem('token') || localStorage.getItem('accessToken');
+    const res = await fetch(`${API_URL}/api/invites/token/${token}/accept`, {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${authToken}`,
+        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
         'Content-Type': 'application/json'
-      }
+      },
+      credentials: 'include'
     });
 
     const data = await res.json();
     if (res.ok) {
-      toast.success("Successfully joined the study group!");
-      return data.groupId || data.group?._id || "joined";
+      toast.success(data.message || "Invitation accepted!");
+      return { ok: true, ...data };
     } else {
-      toast.error(data.message || "Failed to redeem invite.");
+      toast.error(data.message || "Failed to accept invite.");
       return null;
     }
   } catch (err) {
-    console.error("Error redeeming invite:", err);
-    toast.error("Network error while joining group.");
+    console.error("Error accepting invite:", err);
+    toast.error("Network error while accepting invitation.");
     return null;
   }
 };

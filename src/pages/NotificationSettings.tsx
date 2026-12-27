@@ -61,6 +61,14 @@ export default function NotificationSettings() {
       qa_responses: false,
       mentorship_updates: true
     },
+    phase1: {
+      connection_requests: true,
+      connection_accepted: true,
+      direct_messages: true,
+      group_invites: true,
+      group_updates: true,
+      invitation_accepted: true
+    },
     roommateConnections: {
       new_requests: 'instant',
       accepted: 'instant',
@@ -129,6 +137,12 @@ export default function NotificationSettings() {
             setPreferences(prev => ({
               ...prev,
               alumniConnections: { ...prev.alumniConnections, ...data.preferences.alumniConnections }
+            }));
+          }
+          if (data.preferences?.toggles?.phase1) {
+            setPreferences(prev => ({
+              ...prev,
+              phase1: { ...prev.phase1, ...data.preferences.toggles.phase1 }
             }));
           }
           const roomRentalKeys = ['roomRentals_booking', 'roomRentals_inquiry', 'roomRentals_priceDrop', 'roomRentals_message'] as const;
@@ -245,6 +259,16 @@ export default function NotificationSettings() {
     }));
   };
 
+  const handlePhase1Toggle = (field: keyof typeof preferences.phase1) => {
+    setPreferences(prev => ({
+      ...prev,
+      phase1: {
+        ...prev.phase1,
+        [field]: !prev.phase1[field]
+      }
+    }));
+  };
+
   const handleRoommateToggle = (field: keyof typeof preferences.roommateConnections, value: string) => {
     setPreferences(prev => ({
       ...prev,
@@ -273,7 +297,15 @@ export default function NotificationSettings() {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify({ preferences })
+        body: JSON.stringify({
+          preferences: {
+            ...preferences,
+            toggles: {
+              ...(preferences as any).toggles,
+              phase1: preferences.phase1
+            }
+          }
+        })
       });
       if (res.ok) {
         toast({ title: "Settings saved", description: "Your notification preferences have been updated." });
@@ -300,6 +332,34 @@ export default function NotificationSettings() {
         </div>
 
         <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>People, Connections &amp; Study Groups</CardTitle>
+              <CardDescription>Manage alerts for connection requests, messages, study groups, and invitations</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {[
+                { key: 'connection_requests', label: 'Connection Requests' },
+                { key: 'connection_accepted', label: 'Connection Accepted' },
+                { key: 'direct_messages', label: 'Direct Messages' },
+                { key: 'group_invites', label: 'Study Group Invitations' },
+                { key: 'group_updates', label: 'Study Group Membership & Role Updates' },
+                { key: 'invitation_accepted', label: 'Invitation Accepted Updates' }
+              ].map(cat => (
+                <div key={`phase1-${cat.key}`} className="flex items-center justify-between">
+                  <Label htmlFor={`phase1-${cat.key}`} className="cursor-pointer">
+                    {cat.label}
+                  </Label>
+                  <Switch
+                    id={`phase1-${cat.key}`}
+                    checked={preferences.phase1[cat.key as keyof typeof preferences.phase1]}
+                    onCheckedChange={() => handlePhase1Toggle(cat.key as keyof typeof preferences.phase1)}
+                  />
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+
           <Card>
             <CardHeader>
               <CardTitle>Alumni Connections</CardTitle>

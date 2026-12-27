@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
 import {
   addDays,
@@ -17,10 +17,16 @@ import { useRecentModules } from "@/hooks/useRecentModules";
 import { useCommandCenterData } from "@/hooks/useCommandCenterData";
 import { isAdminUser, isHostUser, isRecruiterUser } from "@/config/navigation";
 import { cn } from "@/lib/utils";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { sendConnectionRequest, acceptConnectionRequest } from "@/hooks/usePhase1Social";
+import { toast } from "sonner";
 import {
   ArrowRight,
   ArrowUpRight,
   Users,
+  UserPlus,
+  MessageSquare,
+  Mail,
   Lightbulb,
   Target,
   Calendar,
@@ -40,6 +46,7 @@ import {
   Layers,
   Award,
   Flame,
+  Check,
 } from "lucide-react";
 
 export interface DashboardStats {
@@ -74,6 +81,7 @@ export const DashboardOverview = ({
   onRetrySummary?: () => void;
 }) => {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const prefersReducedMotion = useReducedMotion();
   const { recentModules } = useRecentModules();
   const {
@@ -84,6 +92,30 @@ export const DashboardOverview = ({
   } = useCommandCenterData(targetUserId);
 
   const [selectedDay, setSelectedDay] = useState<Date | null>(null);
+  const [connectingId, setConnectingId] = useState<string | null>(null);
+
+  const handleQuickConnect = async (peerId: string, name: string) => {
+    try {
+      setConnectingId(peerId);
+      await sendConnectionRequest(peerId);
+      toast.success(`Connection request sent to ${name}`);
+      refetchCmd();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Failed to send request");
+    } finally {
+      setConnectingId(null);
+    }
+  };
+
+  const handleQuickAccept = async (connectionId: string, name: string) => {
+    try {
+      await acceptConnectionRequest(connectionId);
+      toast.success(`Connected with ${name}`);
+      refetchCmd();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Failed to accept request");
+    }
+  };
   const [hoveredPointIdx, setHoveredPointIdx] = useState<number | null>(null);
   const [hoveredBarIndex, setHoveredBarIndex] = useState<number | null>(null);
 
@@ -1106,6 +1138,292 @@ export const DashboardOverview = ({
                   </span>
                 </div>
               </div>
+            </div>
+          </motion.div>
+
+          {/* Phase 1 Network, Messages, Study Groups & Unified Activity Feed */}
+          <motion.div variants={itemVariants} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Student Network & Suggestions */}
+            <div className={cn(cardSurface, "p-5 space-y-3.5")}>
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-[15px] font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                    <UserPlus className="h-4 w-4 text-[#7C5CFC]" aria-hidden="true" />
+                    People &amp; Connections
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {cmdData.social?.connectionStats?.acceptedCount ?? 0} connected ·{" "}
+                    {cmdData.social?.connectionStats?.incomingCount ?? 0} incoming requests
+                  </p>
+                </div>
+                <Link
+                  to="/people"
+                  className="text-xs font-medium text-[#7C5CFC] hover:underline shrink-0"
+                >
+                  Open People
+                </Link>
+              </div>
+
+              {cmdLoading ? (
+                <SkeletonList rows={3} />
+              ) : (cmdData.social?.incomingRequests?.length ?? 0) > 0 ? (
+                <div className="space-y-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    Pending Requests
+                  </p>
+                  {cmdData.social!.incomingRequests.slice(0, 2).map((reqItem: any) => (
+                    <div
+                      key={reqItem._id}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 dark:border-white/10 p-2.5"
+                    >
+                      <Link to={`/profile/${reqItem.user._id}`} className="flex items-center gap-2.5 min-w-0">
+                        <Avatar className="h-8 w-8">
+                          <AvatarImage src={reqItem.user.avatar_url} />
+                          <AvatarFallback>{(reqItem.user.full_name || "S").charAt(0)}</AvatarFallback>
+                        </Avatar>
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold truncate">{reqItem.user.full_name}</p>
+                          <p className="text-[11px] text-slate-500 truncate">{reqItem.user.university || "Student"}</p>
+                        </div>
+                      </Link>
+                      <Button
+                        size="sm"
+                        className="h-7 px-2.5 text-xs shrink-0"
+                        onClick={() => handleQuickAccept(reqItem._id, reqItem.user.full_name)}
+                      >
+                        <Check className="h-3 w-3 mr-1" />
+                        Accept
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+
+              {(cmdData.social?.suggestions?.length ?? 0) === 0 ? (
+                <EmptyState
+                  icon={Users}
+                  title="Explore your campus network"
+                  description="Find classmates by college, department, or shared skills."
+                  actionLabel="Discover People"
+                  onAction={() => navigate("/people")}
+                />
+              ) : (
+                <div className="space-y-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    Suggested Peers
+                  </p>
+                  {cmdData.social!.suggestions.slice(0, 3).map((peer: any) => (
+                    <div
+                      key={peer._id}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 dark:border-white/10 px-3 py-2"
+                    >
+                      <Link to={`/profile/${peer._id}`} className="flex items-center gap-2.5 min-w-0">
+                        <Avatar className="h-8 w-8">
+                          <AvatarImage src={peer.avatar_url} />
+                          <AvatarFallback>{(peer.full_name || "S").charAt(0)}</AvatarFallback>
+                        </Avatar>
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold truncate text-slate-900 dark:text-white">
+                            {peer.full_name}
+                          </p>
+                          <p className="text-[11px] text-slate-500 truncate">
+                            {peer.suggestionReason || peer.university || "Student"}
+                          </p>
+                        </div>
+                      </Link>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 px-2.5 text-xs shrink-0"
+                        disabled={connectingId === peer._id}
+                        onClick={() => handleQuickConnect(peer._id, peer.full_name)}
+                      >
+                        Connect
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Messages & Invitations */}
+            <div className={cn(cardSurface, "p-5 space-y-3.5")}>
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-[15px] font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                    <MessageSquare className="h-4 w-4 text-[#00C4B8]" aria-hidden="true" />
+                    Messages &amp; Invites
+                    {(cmdData.social?.messagingSummary?.unreadCount ?? 0) > 0 && (
+                      <Badge className="h-5 px-1.5 text-[10px]">
+                        {cmdData.social!.messagingSummary.unreadCount} unread
+                      </Badge>
+                    )}
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Direct conversations &amp; pending invitations
+                  </p>
+                </div>
+                <Link to="/messages" className="text-xs font-medium text-[#7C5CFC] hover:underline shrink-0">
+                  Inbox
+                </Link>
+              </div>
+
+              {cmdLoading ? (
+                <SkeletonList rows={3} />
+              ) : (cmdData.social?.messagingSummary?.recentConversations?.length ?? 0) === 0 ? (
+                <EmptyState
+                  icon={MessageSquare}
+                  title="No direct chats yet"
+                  description="Start a 1:1 conversation from any student's profile or Connections list."
+                />
+              ) : (
+                <div className="space-y-2">
+                  {cmdData.social!.messagingSummary.recentConversations.slice(0, 3).map((conv: any) => (
+                    <Link
+                      key={conv._id}
+                      to={`/messages?conversationId=${conv._id}`}
+                      className="flex items-center justify-between gap-2.5 rounded-xl border border-slate-100 dark:border-white/10 px-3 py-2 hover:bg-slate-50/70 dark:hover:bg-white/[0.04] transition-colors"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <Avatar className="h-8 w-8">
+                          <AvatarImage src={conv.otherUser?.avatar_url} />
+                          <AvatarFallback>
+                            {(conv.otherUser?.full_name || "S").charAt(0)}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold truncate">
+                            {conv.otherUser?.full_name || "Student"}
+                          </p>
+                          <p className="text-[11px] text-slate-500 truncate">
+                            {conv.lastMessage?.content || "Open chat"}
+                          </p>
+                        </div>
+                      </div>
+                      {conv.unreadCount > 0 && (
+                        <Badge variant="secondary" className="text-[10px] shrink-0">
+                          {conv.unreadCount}
+                        </Badge>
+                      )}
+                    </Link>
+                  ))}
+                </div>
+              )}
+
+              {(cmdData.social?.invitations?.receivedPending?.length ?? 0) > 0 && (
+                <div className="pt-2 border-t border-slate-100 dark:border-white/10 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                      <Mail className="h-3 w-3" /> Pending Group Invites
+                    </span>
+                    <Link to="/people?tab=invitations" className="text-[11px] text-[#7C5CFC] hover:underline">
+                      Manage
+                    </Link>
+                  </div>
+                  {cmdData.social!.invitations.receivedPending.slice(0, 2).map((inv: any) => (
+                    <Link
+                      key={inv._id}
+                      to={`/invite/${inv.token}`}
+                      className="flex items-center justify-between text-xs p-2 rounded-lg bg-slate-50/80 dark:bg-white/[0.03] hover:bg-slate-100/80"
+                    >
+                      <span className="truncate font-medium">
+                        {inv.studyGroup?.name || "Study Group Invite"}
+                      </span>
+                      <ChevronRight className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
+          </motion.div>
+
+          {/* My Study Groups & Unified Cross-Module Activity Feed */}
+          <motion.div variants={itemVariants} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* My Study Groups */}
+            <div className={cn(cardSurface, "p-5 space-y-3")}>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-[15px] font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                  <BookOpen className="h-4 w-4 text-[#7C5CFC]" aria-hidden="true" />
+                  My Study Groups
+                </h3>
+                <Link to="/study-groups" className="text-xs font-medium text-[#7C5CFC] hover:underline">
+                  All Groups
+                </Link>
+              </div>
+              {cmdLoading ? (
+                <SkeletonList rows={2} />
+              ) : (cmdData.social?.studyGroups?.length ?? 0) === 0 ? (
+                <EmptyState
+                  icon={BookOpen}
+                  title="Join a study group"
+                  description="Collaborate in subject-focused study rooms with shared resources and sessions."
+                  actionLabel="Browse Groups"
+                  onAction={() => navigate("/study-groups")}
+                />
+              ) : (
+                <div className="space-y-2">
+                  {cmdData.social!.studyGroups.slice(0, 3).map((g: any) => (
+                    <Link
+                      key={g._id}
+                      to={`/study-groups/${g._id}`}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 dark:border-white/10 px-3 py-2.5 hover:bg-slate-50/70 dark:hover:bg-white/[0.04]"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold truncate">{g.name}</p>
+                        <p className="text-[11px] text-slate-500 truncate">
+                          {g.category} · {g.member_count}/{g.member_limit} members
+                        </p>
+                      </div>
+                      <Badge variant="outline" className="text-[10px] capitalize shrink-0">
+                        {g.myRole}
+                      </Badge>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Unified Activity Feed */}
+            <div className={cn(cardSurface, "p-5 space-y-3")}>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-[15px] font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-[#00C4B8]" aria-hidden="true" />
+                  Activity Feed
+                </h3>
+                <Link to="/notifications" className="text-xs font-medium text-[#7C5CFC] hover:underline">
+                  All Activity
+                </Link>
+              </div>
+              {cmdLoading ? (
+                <SkeletonList rows={3} />
+              ) : cmdData.activityFeed.length === 0 ? (
+                <EmptyState
+                  icon={Clock}
+                  title="No recent activity"
+                  description="Your connections, study group updates, and event activity will appear here."
+                />
+              ) : (
+                <div className="space-y-2">
+                  {cmdData.activityFeed.slice(0, 4).map((act) => (
+                    <Link
+                      key={act.id}
+                      to={act.href}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 dark:border-white/10 px-3 py-2 hover:bg-slate-50/70 dark:hover:bg-white/[0.04]"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-medium truncate text-slate-900 dark:text-white">
+                          {act.title}
+                        </p>
+                        <p className="text-[11px] text-slate-500 truncate">
+                          {act.subtitle}
+                          {act.timestamp ? ` · ${formatDistanceToNow(new Date(act.timestamp), { addSuffix: true })}` : ""}
+                        </p>
+                      </div>
+                      <ChevronRight className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                    </Link>
+                  ))}
+                </div>
+              )}
             </div>
           </motion.div>
         </div>

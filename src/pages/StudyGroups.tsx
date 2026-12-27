@@ -47,6 +47,8 @@ const StudyGroups = () => {
     description: '',
     category: '',
     privacy: 'public' as 'public' | 'private',
+    membership_policy: 'open' as 'open' | 'approval' | 'invite_only',
+    image_url: '',
     member_limit: 50
   });
 
@@ -79,9 +81,20 @@ const StudyGroups = () => {
     if (!formData.name || !formData.description || !formData.category) return;
     
     try {
-      await createGroup(formData);
+      await createGroup({
+        ...formData,
+        privacy: formData.membership_policy === 'open' ? 'public' : 'private',
+      });
       setIsCreateModalOpen(false);
-      setFormData({ name: '', description: '', category: '', privacy: 'public', member_limit: 50 });
+      setFormData({
+        name: '',
+        description: '',
+        category: '',
+        privacy: 'public',
+        membership_policy: 'open',
+        image_url: '',
+        member_limit: 50
+      });
       // Switch to 'my-groups' tab so they see their new group immediately
       setActiveTab('my-groups');
     } catch (e) {
@@ -197,15 +210,20 @@ const StudyGroups = () => {
                     
                     <div className="grid grid-cols-2 gap-4">
                       <div className="space-y-2">
-                        <Label>Privacy</Label>
+                        <Label>Membership Policy</Label>
                         <Select 
-                          value={formData.privacy} 
-                          onValueChange={(val: 'public'|'private') => setFormData({...formData, privacy: val})}
+                          value={formData.membership_policy} 
+                          onValueChange={(val: 'open'|'approval'|'invite_only') => setFormData({
+                            ...formData,
+                            membership_policy: val,
+                            privacy: val === 'open' ? 'public' : 'private',
+                          })}
                         >
                           <SelectTrigger><SelectValue /></SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="public">Public</SelectItem>
-                            <SelectItem value="private">Private (Invite/Request)</SelectItem>
+                            <SelectItem value="open">Open (Anyone joins)</SelectItem>
+                            <SelectItem value="approval">Approval Required</SelectItem>
+                            <SelectItem value="invite_only">Invite Only</SelectItem>
                           </SelectContent>
                         </Select>
                       </div>
@@ -221,6 +239,16 @@ const StudyGroups = () => {
                           onChange={e => setFormData({...formData, member_limit: parseInt(e.target.value) || 50})}
                         />
                       </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label htmlFor="group-image-url">Cover Image URL (optional)</Label>
+                      <Input
+                        id="group-image-url"
+                        placeholder="https://..."
+                        value={formData.image_url}
+                        onChange={e => setFormData({ ...formData, image_url: e.target.value })}
+                      />
                     </div>
                   </div>
                   

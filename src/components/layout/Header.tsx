@@ -55,6 +55,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { useThemeToggle } from "@/hooks/useThemeToggle";
 import { useAppShell } from "@/components/layout/AppShell";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
+import { fetchUnreadMessageCount } from "@/hooks/usePhase1Social";
+import { useSocket } from "@/hooks/useSocket";
 import {
   isAdminUser,
   isHostUser,
@@ -112,9 +114,12 @@ const TOP_NAV_GROUPS: TopNavGroup[] = [
     footerLink: { label: "Ask or answer on the Q&A Board", href: "/qa-board", icon: BookOpen },
     items: [
       { title: "Events & Hackathons", href: "/events", desc: "Competitions, workshops & calendars", icon: Calendar, featured: true },
+      { title: "People & Connections", href: "/people", desc: "Discover peers, requests & friend invites", icon: Users, featured: true, requiresAuth: true },
+      { title: "Direct Messages", href: "/messages", desc: "1:1 real-time student conversations", icon: MessageSquare, featured: true, requiresAuth: true },
       { title: "Team Hunt", href: "/team-hunt", desc: "Find hackathon & project teammates", icon: UsersRound, featured: true },
       { title: "Mentors & AMAs", href: "/mentors", desc: "1:1 guidance sessions & AMAs", icon: Compass, featured: true },
       { title: "Innovation Hub", href: "/innovation-hub", desc: "Startup ideas, pitches & brainstorms", icon: Lightbulb, featured: true },
+      { title: "Study Groups", href: "/study-groups", desc: "Subject rooms, resources & sessions" },
       { title: "Community & Forum", href: "/community", desc: "Posts, discussions & threads" },
       { title: "Skill Swap", href: "/skill-swap", desc: "Exchange skills in peer circles" },
       { title: "Creators Zone", href: "/creators", desc: "Student creators & video content" },
@@ -146,7 +151,32 @@ export const Header = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, signOut } = useAuth();
+  const socket = useSocket();
+  const [unreadMessages, setUnreadMessages] = useState(0);
   const { isDarkMode, toggleTheme } = useThemeToggle();
+
+  useEffect(() => {
+    if (!user) {
+      setUnreadMessages(0);
+      return;
+    }
+    fetchUnreadMessageCount().then(setUnreadMessages).catch(() => {});
+  }, [user?.id, location.pathname]);
+
+  useEffect(() => {
+    if (!socket || !user) return;
+    const syncUnread = () => {
+      fetchUnreadMessageCount().then(setUnreadMessages).catch(() => {});
+    };
+    socket.on("new_direct_message", syncUnread);
+    socket.on("message:received", syncUnread);
+    socket.on("message:read", syncUnread);
+    return () => {
+      socket.off("new_direct_message", syncUnread);
+      socket.off("message:received", syncUnread);
+      socket.off("message:read", syncUnread);
+    };
+  }, [socket, user?.id]);
   const [bannerDismissed, setBannerDismissed] = useState(() => {
     return sessionStorage.getItem("email_banner_dismissed") === "true";
   });
@@ -522,6 +552,22 @@ export const Header = () => {
                     </Link>
                   </Button>
                 )}
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  asChild
+                  className="relative h-8 w-8"
+                  aria-label="Open messages"
+                >
+                  <Link to="/messages">
+                    <MessageSquare className="h-4 w-4" aria-hidden="true" />
+                    {unreadMessages > 0 && (
+                      <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-primary text-[10px] font-bold text-primary-foreground flex items-center justify-center">
+                        {unreadMessages > 9 ? "9+" : unreadMessages}
+                      </span>
+                    )}
+                  </Link>
+                </Button>
                 <NotificationBell />
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>

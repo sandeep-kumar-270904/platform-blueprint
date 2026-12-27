@@ -16,10 +16,21 @@ export interface User {
   banned?: boolean;
   isEmailVerified?: boolean;
   university?: string;
+  department?: string;
   degree?: string;
   graduation_year?: string;
   bio?: string;
   location?: string;
+  interestTags?: string[];
+  skills?: any[];
+  privacySettings?: {
+    profileVisibility?: 'public' | 'connections' | 'private';
+    showDepartmentYear?: boolean;
+    showConnections?: boolean;
+    showActivity?: boolean;
+    showOnlineStatus?: boolean;
+    allowMessagesFrom?: 'everyone' | 'connections' | 'none';
+  };
   institutionId?: string | { _id?: string; name?: string } | any;
   recruiterProfile?: {
     verificationStatus?: string;

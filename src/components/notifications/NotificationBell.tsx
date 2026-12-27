@@ -19,6 +19,7 @@ export interface Notification {
   _id: string;
   type: string;
   message: string;
+  actionUrl?: string;
   isRead: boolean;
   relatedCollegeId?: string;
   relatedContentId?: string;
@@ -94,12 +95,18 @@ export const NotificationBell = () => {
     });
     newSocket.emit('join_user_room', user.id);
 
-    newSocket.on('notification:new', (newNotification: Notification) => {
+    const handleIncomingNotification = (newNotification: Notification) => {
       setUnreadCount(prev => prev + 1);
       if (isOpenRef.current) {
-        setNotifications(prev => [newNotification, ...prev]);
+        setNotifications(prev => {
+          const exists = prev.some(n => n._id === newNotification._id);
+          if (exists) return prev.map(n => n._id === newNotification._id ? newNotification : n);
+          return [newNotification, ...prev];
+        });
       }
-    });
+    };
+    newSocket.on('notification:new', handleIncomingNotification);
+    newSocket.on('notification:created', handleIncomingNotification);
 
     // Fallback Poll every 60 seconds
     const interval = setInterval(() => {
@@ -159,6 +166,22 @@ export const NotificationBell = () => {
   };
 
   const getNotificationLink = (n: Notification) => {
+    if (n.actionUrl) return n.actionUrl;
+    if (n.type === 'connection_request' || n.type === 'new_connection_request') {
+      return '/people?tab=requests';
+    }
+    if (n.type === 'connection_accepted' || n.type === 'connection_declined') {
+      return '/people?tab=connections';
+    }
+    if (n.type === 'invitation_accepted') {
+      return '/people?tab=invitations';
+    }
+    if (n.type === 'direct_message') {
+      return '/messages';
+    }
+    if (n.type === 'study_group_invite') {
+      return n.metadata?.token ? `/invite/${n.metadata.token}` : '/people?tab=invitations';
+    }
     if (n.type.startsWith('team_')) {
       return n.relatedContentId ? `/team-hunt/${n.relatedContentId}` : '/team-hunt/dashboard';
     }
@@ -310,6 +333,15 @@ export const NotificationBell = () => {
             </div>
           )}
         </ScrollArea>
+        <div className="border-t px-4 py-2.5 text-center bg-muted/20">
+          <Link
+            to="/notifications"
+            onClick={() => setIsOpen(false)}
+            className="text-xs font-medium text-primary hover:underline"
+          >
+            View all notifications
+          </Link>
+        </div>
       </PopoverContent>
     </Popover>
   );

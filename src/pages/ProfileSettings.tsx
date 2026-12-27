@@ -4,47 +4,107 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
-import { Loader2, Camera } from "lucide-react";
+import { Loader2, Camera, Shield, UserX } from "lucide-react";
 import { AlumniOptInForm } from "@/components/colleges/AlumniOptInForm";
+import {
+  fetchPrivacySettings,
+  updatePrivacySettings,
+  fetchBlockedUsers,
+  toggleBlockUser,
+  PrivacySettingsState,
+} from "@/hooks/usePhase1Social";
+import api from "@/lib/api";
 
 export default function ProfileSettings() {
   const { user, fetchUser } = useAuth();
   const [loading, setLoading] = useState(false);
+  const [privacyLoading, setPrivacyLoading] = useState(false);
   const [formData, setFormData] = useState({
     full_name: "",
     username: "",
     bio: "",
     location: "",
     university: "",
+    department: "",
     degree: "",
     graduation_year: "",
     avatar_url: "",
+    skillsText: "",
+    interestsText: "",
   });
 
+  const [privacy, setPrivacy] = useState<PrivacySettingsState>({
+    profileVisibility: "public",
+    showDepartmentYear: true,
+    showConnections: true,
+    showActivity: true,
+    showOnlineStatus: true,
+    allowMessagesFrom: "everyone",
+  });
+  const [blockedUsers, setBlockedUsers] = useState<Array<{
+    _id: string;
+    username?: string;
+    full_name?: string;
+    avatar_url?: string;
+    university?: string;
+  }>>([]);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
 
   useEffect(() => {
     if (user) {
+      const skillsArr = Array.isArray(user.skills)
+        ? user.skills.map((s: any) => (typeof s === "string" ? s : s?.skillName)).filter(Boolean)
+        : [];
+      const interestsArr = Array.isArray(user.interestTags) ? user.interestTags : [];
       setFormData({
         full_name: user.full_name || user.name || "",
         username: user.username || "",
         bio: user.bio || "",
         location: user.location || "",
         university: user.university || "",
+        department: user.department || "",
         degree: user.degree || "",
-        graduation_year: user.graduation_year || "",
+        graduation_year: user.graduation_year ? String(user.graduation_year) : "",
         avatar_url: user.avatar_url || "",
+        skillsText: skillsArr.join(", "),
+        interestsText: interestsArr.join(", "),
       });
     }
   }, [user]);
 
+  useEffect(() => {
+    if (!user) return;
+    fetchPrivacySettings()
+      .then((res) => {
+        setPrivacy(res.privacySettings);
+        setFormData((prev) => ({
+          ...prev,
+          department: res.department || prev.department,
+          interestsText: res.interestTags?.length ? res.interestTags.join(", ") : prev.interestsText,
+        }));
+      })
+      .catch(() => {});
+
+    fetchBlockedUsers()
+      .then(setBlockedUsers)
+      .catch(() => {});
+  }, [user]);
+
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
+    setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -53,21 +113,21 @@ export default function ProfileSettings() {
 
     setUploadingAvatar(true);
     const formPayload = new FormData();
-    formPayload.append('file', file);
+    formPayload.append("file", file);
 
     try {
-      const token = localStorage.getItem('token') || localStorage.getItem('accessToken');
-      const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+      const token = localStorage.getItem("token") || localStorage.getItem("accessToken");
+      const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
       const res = await fetch(`${API_URL}/api/uploads`, {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` },
-        body: formPayload
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        body: formPayload,
       });
       if (!res.ok) throw new Error("Upload failed");
       const data = await res.json();
-      setFormData(prev => ({ ...prev, avatar_url: data.url }));
+      setFormData((prev) => ({ ...prev, avatar_url: data.url }));
       toast.success("Avatar uploaded successfully");
-    } catch (error) {
+    } catch {
       toast.error("Failed to upload avatar");
     } finally {
       setUploadingAvatar(false);
@@ -77,23 +137,57 @@ export default function ProfileSettings() {
   const handleSave = async () => {
     setLoading(true);
     try {
-      const token = localStorage.getItem('token') || localStorage.getItem('accessToken');
-      const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-      const res = await fetch(`${API_URL}/api/users/me`, {
-        method: 'PUT',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(formData)
+      const skills = formData.skillsText
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const interestTags = formData.interestsText
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      await api.put("/users/me", {
+        full_name: formData.full_name,
+        username: formData.username,
+        bio: formData.bio,
+        location: formData.location,
+        university: formData.university,
+        department: formData.department,
+        degree: formData.degree,
+        graduation_year: formData.graduation_year ? Number(formData.graduation_year) : undefined,
+        avatar_url: formData.avatar_url,
+        skills,
+        interestTags,
       });
-      if (!res.ok) throw new Error("Failed to update profile");
       await fetchUser();
       toast.success("Profile updated successfully!");
-    } catch (err) {
-      toast.error("Failed to update profile");
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Failed to update profile");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleSavePrivacy = async () => {
+    try {
+      setPrivacyLoading(true);
+      await updatePrivacySettings(privacy);
+      await fetchUser();
+      toast.success("Privacy controls updated");
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Failed to update privacy settings");
+    } finally {
+      setPrivacyLoading(false);
+    }
+  };
+
+  const handleUnblock = async (targetId: string) => {
+    try {
+      await toggleBlockUser(targetId);
+      setBlockedUsers((prev) => prev.filter((u) => u._id !== targetId));
+      toast.success("User unblocked");
+    } catch {
+      toast.error("Failed to unblock user");
     }
   };
 
@@ -101,37 +195,37 @@ export default function ProfileSettings() {
     <SettingsLayout>
       <div className="space-y-6">
         <div>
-          <h3 className="text-lg font-medium">Profile Settings</h3>
+          <h3 className="text-lg font-medium">Profile &amp; Privacy Settings</h3>
           <p className="text-sm text-muted-foreground">
-            This is how others will see you on the platform.
+            Manage how your academic profile, skills, and availability appear across StudentHub.
           </p>
         </div>
 
         <Card>
           <CardHeader>
             <CardTitle>Public Profile</CardTitle>
-            <CardDescription>Update your public facing information.</CardDescription>
+            <CardDescription>Update your public facing student details.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
             <div className="flex items-center gap-6">
               <Avatar className="h-24 w-24 border">
-                <AvatarImage src={formData.avatar_url || ''} />
+                <AvatarImage src={formData.avatar_url || ""} />
                 <AvatarFallback className="text-2xl bg-[var(--ink)] text-white">
-                  {(formData.full_name || formData.username || '?').charAt(0).toUpperCase()}
+                  {(formData.full_name || formData.username || "?").charAt(0).toUpperCase()}
                 </AvatarFallback>
               </Avatar>
               <div className="space-y-2">
                 <Label htmlFor="avatar-upload" className="cursor-pointer">
-                  <div className="inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none ring-offset-background bg-secondary text-secondary-foreground hover:bg-secondary/80 h-10 py-2 px-4 gap-2">
+                  <div className="inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors bg-secondary text-secondary-foreground hover:bg-secondary/80 h-10 py-2 px-4 gap-2">
                     {uploadingAvatar ? <Loader2 className="h-4 w-4 animate-spin" /> : <Camera className="h-4 w-4" />}
                     Change Avatar
                   </div>
                 </Label>
-                <input 
-                  id="avatar-upload" 
-                  type="file" 
-                  accept="image/*" 
-                  className="hidden" 
+                <input
+                  id="avatar-upload"
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
                   onChange={handleAvatarUpload}
                   disabled={uploadingAvatar}
                 />
@@ -149,29 +243,24 @@ export default function ProfileSettings() {
                 <Input id="username" name="username" value={formData.username} onChange={handleChange} placeholder="johndoe123" />
               </div>
             </div>
-            
+
             <div className="space-y-2">
               <Label>Email</Label>
               <Input value={user?.email || ""} disabled className="bg-muted" />
-              <p className="text-[0.8rem] text-muted-foreground">Your email address is managed via your account provider and cannot be changed here.</p>
+              <p className="text-[0.8rem] text-muted-foreground">Your email address cannot be changed directly here.</p>
             </div>
 
             <div className="space-y-2">
               <Label htmlFor="bio">Bio</Label>
-              <Textarea 
-                id="bio" 
-                name="bio" 
-                value={formData.bio} 
-                onChange={handleChange} 
-                placeholder="Tell us a little bit about yourself" 
-                className="resize-none" 
+              <Textarea
+                id="bio"
+                name="bio"
+                value={formData.bio}
+                onChange={handleChange}
+                placeholder="Tell classmates about your interests, coursework, and goals"
+                className="resize-none"
                 rows={4}
               />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="location">Location</Label>
-              <Input id="location" name="location" value={formData.location} onChange={handleChange} placeholder="San Francisco, CA" />
             </div>
 
             <div className="grid gap-4 md:grid-cols-2">
@@ -180,24 +269,181 @@ export default function ProfileSettings() {
                 <Input id="university" name="university" value={formData.university} onChange={handleChange} placeholder="Stanford University" />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="degree">Degree / Major</Label>
-                <Input id="degree" name="degree" value={formData.degree} onChange={handleChange} placeholder="B.S. Computer Science" />
+                <Label htmlFor="department">Department / Branch</Label>
+                <Input id="department" name="department" value={formData.department} onChange={handleChange} placeholder="Computer Science & Engineering" />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="degree">Degree</Label>
+                <Input id="degree" name="degree" value={formData.degree} onChange={handleChange} placeholder="B.Tech / B.S." />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="graduation_year">Graduation Year</Label>
-                <Input id="graduation_year" name="graduation_year" type="number" value={formData.graduation_year} onChange={handleChange} placeholder="2025" />
+                <Input id="graduation_year" name="graduation_year" type="number" value={formData.graduation_year} onChange={handleChange} placeholder="2027" />
               </div>
             </div>
 
-            <div className="pt-4">
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="location">Location</Label>
+                <Input id="location" name="location" value={formData.location} onChange={handleChange} placeholder="Bengaluru, IN" />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="skillsText">Skills (comma-separated)</Label>
+                <Input id="skillsText" name="skillsText" value={formData.skillsText} onChange={handleChange} placeholder="TypeScript, React, DSA, Python" />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="interestsText">Interests &amp; Study Topics (comma-separated)</Label>
+              <Input id="interestsText" name="interestsText" value={formData.interestsText} onChange={handleChange} placeholder="System Design, AI Research, Open Source" />
+            </div>
+
+            <div className="pt-2">
               <Button onClick={handleSave} disabled={loading}>
                 {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Save changes
+                Save Profile
               </Button>
             </div>
           </CardContent>
         </Card>
-        
+
+        {/* Privacy Controls */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Shield className="h-5 w-5 text-primary" />
+              Privacy &amp; Messaging Controls
+            </CardTitle>
+            <CardDescription>
+              Control who can discover your profile, see your details, or send direct messages.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label>Profile Visibility</Label>
+                <Select
+                  value={privacy.profileVisibility}
+                  onValueChange={(v) => setPrivacy((p) => ({ ...p, profileVisibility: v as any }))}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="public">Public (Discoverable by students)</SelectItem>
+                    <SelectItem value="connections">Connections Only (Limited preview otherwise)</SelectItem>
+                    <SelectItem value="private">Private (Hidden from Discover People)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label>Who Can Message You</Label>
+                <Select
+                  value={privacy.allowMessagesFrom}
+                  onValueChange={(v) => setPrivacy((p) => ({ ...p, allowMessagesFrom: v as any }))}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="everyone">Anyone on StudentHub</SelectItem>
+                    <SelectItem value="connections">Connected Students Only</SelectItem>
+                    <SelectItem value="none">Disable Direct Messages</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="space-y-3 pt-2 border-t">
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label className="text-sm font-medium">Show Department &amp; Graduation Year</Label>
+                  <p className="text-xs text-muted-foreground">Hide academic department and year in discovery &amp; profile views.</p>
+                </div>
+                <Switch
+                  checked={privacy.showDepartmentYear}
+                  onCheckedChange={(checked) => setPrivacy((p) => ({ ...p, showDepartmentYear: checked }))}
+                />
+              </div>
+
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label className="text-sm font-medium">Show Connections List</Label>
+                  <p className="text-xs text-muted-foreground">Display your connection count and connections preview on your profile.</p>
+                </div>
+                <Switch
+                  checked={privacy.showConnections}
+                  onCheckedChange={(checked) => setPrivacy((p) => ({ ...p, showConnections: checked }))}
+                />
+              </div>
+
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label className="text-sm font-medium">Show Study Group &amp; Team Activity</Label>
+                  <p className="text-xs text-muted-foreground">Allow peers to see your public study groups and team participation.</p>
+                </div>
+                <Switch
+                  checked={privacy.showActivity}
+                  onCheckedChange={(checked) => setPrivacy((p) => ({ ...p, showActivity: checked }))}
+                />
+              </div>
+
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label className="text-sm font-medium">Show Online Presence</Label>
+                  <p className="text-xs text-muted-foreground">Show when you are actively online in People and Direct Messages.</p>
+                </div>
+                <Switch
+                  checked={privacy.showOnlineStatus}
+                  onCheckedChange={(checked) => setPrivacy((p) => ({ ...p, showOnlineStatus: checked }))}
+                />
+              </div>
+            </div>
+
+            <div className="pt-2">
+              <Button onClick={handleSavePrivacy} disabled={privacyLoading}>
+                {privacyLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Save Privacy Settings
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Blocked Users Management */}
+        {blockedUsers.length > 0 && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <UserX className="h-4 w-4 text-muted-foreground" />
+                Blocked Users ({blockedUsers.length})
+              </CardTitle>
+              <CardDescription>
+                Blocked users cannot send you messages or connection requests.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {blockedUsers.map((bu) => (
+                <div key={bu._id} className="flex items-center justify-between gap-3 p-3 rounded-lg border">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <Avatar className="h-9 w-9">
+                      <AvatarImage src={bu.avatar_url} />
+                      <AvatarFallback>{(bu.full_name || bu.username || "U").charAt(0).toUpperCase()}</AvatarFallback>
+                    </Avatar>
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium truncate">{bu.full_name || bu.username || "User"}</p>
+                      {bu.university && <p className="text-xs text-muted-foreground truncate">{bu.university}</p>}
+                    </div>
+                  </div>
+                  <Button size="sm" variant="outline" onClick={() => handleUnblock(bu._id)}>
+                    Unblock
+                  </Button>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        )}
+
         {/* Alumni Opt-In Section */}
         <AlumniOptInForm />
       </div>
