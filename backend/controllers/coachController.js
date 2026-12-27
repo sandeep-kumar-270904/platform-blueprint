@@ -11,7 +11,7 @@ exports.getSession = async (req, res) => {
     }
     res.json(session);
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    res.status(error.statusCode || 500).json({ message: error.message || 'Server error', unavailable: Boolean(error.unavailable) });
   }
 };
 
@@ -75,7 +75,7 @@ exports.sendMessage = async (req, res) => {
     });
 
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    res.status(error.statusCode || 500).json({ message: error.message || 'Server error', unavailable: Boolean(error.unavailable) });
   }
 };
 
@@ -84,6 +84,6 @@ exports.clearSession = async (req, res) => {
     await CoachSession.findOneAndDelete({ userId: req.user.id });
     res.json({ message: 'Session cleared' });
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    res.status(error.statusCode || 500).json({ message: error.message || 'Server error', unavailable: Boolean(error.unavailable) });
   }
 };

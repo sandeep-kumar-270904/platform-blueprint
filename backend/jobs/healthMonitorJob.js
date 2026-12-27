@@ -27,7 +27,7 @@ exports.runHealthChecks = async () => {
       };
 
       try {
-        const atsResult = await geminiService.scoreResume(resumeContext, "General Application");
+        const atsResult = await geminiService.scoreResume(resumeContext, null, "General Application");
         
         const newScore = atsResult.score || 0;
         const oldScore = resume.healthCheckScore || newScore;
@@ -35,11 +35,11 @@ exports.runHealthChecks = async () => {
         if (resume.lastHealthCheck && Math.abs(newScore - oldScore) >= 5) {
           // Score shifted meaningfully
           const notif = new Notification({
-            user: resume.user_id,
+            userId: resume.user_id,
             type: 'alert',
             title: 'Resume Health Alert',
             message: `Your monitored resume "${resume.title}" ATS score shifted from ${oldScore} to ${newScore} due to industry best-practice updates.`,
-            link: `/resume/builder/${resume._id}`
+            actionUrl: `/resume/builder/${resume._id}`
           });
           await notif.save();
         }

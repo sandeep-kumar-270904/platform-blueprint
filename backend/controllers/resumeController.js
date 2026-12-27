@@ -41,7 +41,7 @@ exports.panicRebuild = async (req, res) => {
 
     res.json(panicVariant);
   } catch (err) {
-    res.status(500).json({ message: 'Server error', error: err.message });
+    res.status(err.statusCode || 500).json({ message: err.message || 'Server error', unavailable: Boolean(err.unavailable) });
   }
 };
 
@@ -75,7 +75,7 @@ exports.getSkillClusters = async (req, res) => {
 
     res.json(unlocked);
   } catch (err) {
-    res.status(500).json({ message: 'Server error', error: err.message });
+    res.status(err.statusCode || 500).json({ message: err.message || 'Server error', unavailable: Boolean(err.unavailable) });
   }
 };
 
@@ -120,7 +120,7 @@ exports.tailorResume = async (req, res) => {
     await tailoredResume.save();
     res.json(tailoredResume);
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    res.status(error.statusCode || 500).json({ message: error.message || 'Server error', unavailable: Boolean(error.unavailable) });
   }
 };
 
@@ -670,7 +670,7 @@ exports.importFromFile = async (req, res) => {
     if (req.file && fs.existsSync(req.file.path)) {
       fs.unlinkSync(req.file.path);
     }
-    res.status(500).json({ message: 'Error parsing file', error: error.message });
+    res.status(error.statusCode || 500).json({ message: error.message || 'Error parsing file', unavailable: Boolean(error.unavailable) });
   }
 };
 
@@ -702,7 +702,11 @@ exports.getInsights = async (req, res) => {
       .sort((a, b) => new Date(a.date) - new Date(b.date));
 
     // 5. Ask Gemini for next steps
-    const nextSteps = await geminiService.generateCareerNextSteps(gaps.slice(0, 5).map(g => g.skill), req.user.id);
+    const nextSteps = await geminiService.generateCareerNextSteps(
+      Array.from(userSkills),
+      gaps.slice(0, 5).map(g => g.skill),
+      req.user.id
+    );
     
     
     // 6. Interview Readiness (Phase 7)
@@ -828,11 +832,11 @@ exports.exportLinkedIn = async (req, res) => {
       skills: resume.skills
     });
     
-    const linkedinData = await geminiService.exportLinkedInSummary(resumeContext);
+    const linkedinData = await geminiService.exportLinkedInSummary(resumeContext, req.user.id);
     res.json(linkedinData);
   } catch (error) {
     logger.error('LinkedIn Export Error:', error);
-    res.status(500).json({ message: 'Server error', error: error.message });
+    res.status(error.statusCode || 500).json({ message: error.message || 'Server error', unavailable: Boolean(error.unavailable) });
   }
 };
 
@@ -904,7 +908,7 @@ exports.translateResume = async (req, res) => {
       skills: resume.skills
     };
 
-    const translatedData = await geminiService.translateResume(resumeDataToTranslate, targetLanguage);
+    const translatedData = await geminiService.translateResume(resumeDataToTranslate, targetLanguage, req.user.id);
 
     const translatedResume = new Resume({
       user_id: req.user.id,
@@ -921,7 +925,7 @@ exports.translateResume = async (req, res) => {
     res.status(201).json(translatedResume);
   } catch (error) {
     console.error('Translation Error:', error);
-    res.status(500).json({ message: 'Server error', error: error.message });
+    res.status(error.statusCode || 500).json({ message: error.message || 'Server error', unavailable: Boolean(error.unavailable) });
   }
 };
 
@@ -1027,10 +1031,10 @@ exports.proposeResumeEdit = async (req, res) => {
       services: resume.services
     };
 
-    const diff = await geminiService.proposeResumeEdit(resumeContext, instruction);
+    const diff = await geminiService.proposeResumeEdit(resumeContext, instruction, req.user.id);
     res.json({ diff });
   } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
+    res.status(error.statusCode || 500).json({ message: error.message || 'Server error', unavailable: Boolean(error.unavailable) });
   }
 };
 
@@ -1142,7 +1146,7 @@ exports.generateNarrative = async (req, res) => {
     res.json({ narrativeDraft: narrative });
   } catch (error) {
     console.error('Error generating narrative:', error);
-    res.status(500).json({ message: 'Failed to generate narrative' });
+    res.status(error.statusCode || 500).json({ message: error.message || 'Failed to generate narrative', unavailable: Boolean(error.unavailable) });
   }
 };
 

@@ -21,6 +21,7 @@ const NEWS_SOURCES = require('../config/newsSources');
 const axios = require('axios'); // For API calls
 
 const parser = new Parser({
+  timeout: 10000,
   customFields: {
     item: [
       ['media:content', 'mediaContent'],
@@ -131,7 +132,7 @@ class NewsFetcherService {
             continue;
           }
           const apiUrl = `https://newsapi.org/v2/everything?q=AI OR startup OR technology&language=en&sortBy=publishedAt&pageSize=20&apiKey=${process.env.NEWS_API_KEY}`;
-          const response = await axios.get(apiUrl);
+          const response = await axios.get(apiUrl, { timeout: 10000 });
           
           if (response.data && response.data.articles) {
             items = response.data.articles.map(article => ({

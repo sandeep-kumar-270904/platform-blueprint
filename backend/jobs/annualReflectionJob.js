@@ -53,25 +53,25 @@ exports.runAnnualReflections = async () => {
         Keep it brief and actionable.`;
 
         let summary = "Happy Anniversary! Take a moment to review and update your resume.";
-        if (history.length > 0) {
+        const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
+        if (history.length > 0 && geminiKey && !geminiKey.startsWith('mock_')) {
           try {
-            // Using standard gemini direct call for brevity in the job
             const { GoogleGenerativeAI } = require('@google/generative-ai');
-            const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
-            const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
+            const genAI = new GoogleGenerativeAI(geminiKey);
+            const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
             const result = await model.generateContent(prompt);
             summary = (await result.response).text().trim();
           } catch (e) {
-             console.error("Gemini err in reflection:", e);
+             console.error("Gemini err in reflection:", e.message || e);
           }
         }
 
         const notif = new Notification({
-          user: user._id,
+          userId: user._id,
           type: 'annual_reflection',
           title: 'Your Annual Career Reflection',
           message: summary,
-          link: `/resume/builder/${mainResume._id}` // They can open the modal from the dashboard or editor
+          actionUrl: `/resume/builder/${mainResume._id}`
         });
         await notif.save();
 

@@ -276,7 +276,8 @@ router.put('/:id', [auth, upload.array('photos', 5)], async (req, res) => {
       try {
         const geoRes = await axios.get('https://nominatim.openstreetmap.org/search', {
           params: { format: 'json', q: address, limit: 1 },
-          headers: { 'User-Agent': 'StudentHub-App' }
+          headers: { 'User-Agent': 'StudentHub-App' },
+          timeout: 8000
         });
         if (geoRes.data && geoRes.data.length > 0) {
           location.lat = parseFloat(geoRes.data[0].lat);
@@ -457,7 +458,8 @@ router.post('/', [auth, upload.array('photos', 5)], async (req, res) => {
     try {
       const geoRes = await axios.get('https://nominatim.openstreetmap.org/search', {
         params: { format: 'json', q: address, limit: 1 },
-        headers: { 'User-Agent': 'StudentHub-App' }
+        headers: { 'User-Agent': 'StudentHub-App' },
+        timeout: 8000
       });
       if (geoRes.data && geoRes.data.length > 0) {
         location.lat = parseFloat(geoRes.data[0].lat);

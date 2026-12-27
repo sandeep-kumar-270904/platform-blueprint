@@ -1,26 +1,38 @@
 const axios = require('axios');
 
+function isDailyConfigured() {
+  const key = (process.env.DAILY_API_KEY || '').trim();
+  return Boolean(key && key !== 'mock_daily_key' && !key.startsWith('mock_'));
+}
+
+function createVideoUnavailableError() {
+  const err = new Error('Video room service is unavailable because DAILY_API_KEY is not configured on this server.');
+  err.statusCode = 503;
+  err.unavailable = true;
+  err.code = 'DAILY_NOT_CONFIGURED';
+  return err;
+}
+
 class VideoService {
   constructor() {
-    this.apiKey = process.env.DAILY_API_KEY || 'mock_daily_key';
     this.baseUrl = 'https://api.daily.co/v1';
-    
-    // We'll use a mocked flow if no real key is present to prevent crashing,
-    // but the logic here represents the real integration.
-    this.isMock = this.apiKey === 'mock_daily_key';
+  }
+
+  get apiKey() {
+    return (process.env.DAILY_API_KEY || '').trim();
+  }
+
+  get isMock() {
+    return !isDailyConfigured();
   }
 
   async createRoom(bookingId, scheduledAt, durationMinutes = 60, enableRecording = true) {
-    if (this.isMock) {
-      return {
-        id: `mock_room_${bookingId}`,
-        name: `room_${bookingId}`,
-        url: `https://mock.daily.co/room_${bookingId}`
-      };
+    if (!isDailyConfigured()) {
+      throw createVideoUnavailableError();
     }
 
     // Room expires 1 hour after scheduled end time to be safe
-    const expiresAt = Math.floor(new Date(scheduledAt).getTime() / 1000) + (durationMinutes * 60) + 3600;
+    const expiresAt = Math.floor(new Date(scheduledAt).getTime() / 1000) + durationMinutes * 60 + 3600;
 
     try {
       const response = await axios.post(
@@ -37,10 +49,11 @@ class VideoService {
           headers: {
             Authorization: `Bearer ${this.apiKey}`,
             'Content-Type': 'application/json'
-          }
+          },
+          timeout: 10000
         }
       );
-      
+
       return {
         id: response.data.id,
         name: response.data.name,
@@ -53,8 +66,8 @@ class VideoService {
   }
 
   async createMeetingToken(roomName, userName, isOwner = false) {
-    if (this.isMock) {
-      return `mock_token_${Date.now()}`;
+    if (!isDailyConfigured()) {
+      throw createVideoUnavailableError();
     }
 
     try {
@@ -65,7 +78,6 @@ class VideoService {
             room_name: roomName,
             is_owner: isOwner,
             user_name: userName,
-            // enable recording features for the owner
             enable_recording: isOwner ? 'cloud' : null
           }
         },
@@ -73,10 +85,11 @@ class VideoService {
           headers: {
             Authorization: `Bearer ${this.apiKey}`,
             'Content-Type': 'application/json'
-          }
+          },
+          timeout: 10000
         }
       );
-      
+
       return response.data.token;
     } catch (err) {
       console.error('Failed to create Daily.co meeting token:', err.response?.data || err.message);

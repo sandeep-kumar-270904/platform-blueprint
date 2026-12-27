@@ -26,7 +26,7 @@ exports.startSession = async (req, res) => {
       skills: resume.skills
     });
     
-    const questions = await geminiService.generateInterviewQuestions(resumeContext, jobDesc);
+    const questions = await geminiService.generateInterviewQuestions(resumeContext, jobDesc, req.user.id);
 
     const session = new InterviewSession({
       userId: req.user.id,
@@ -44,7 +44,7 @@ exports.startSession = async (req, res) => {
     res.status(201).json(session);
   } catch (error) {
     console.error('Start Interview Error:', error);
-    res.status(500).json({ message: 'Server error', error: error.message });
+    res.status(error.statusCode || 500).json({ message: error.message || 'Server error', unavailable: Boolean(error.unavailable) });
   }
 };
 
@@ -64,7 +64,7 @@ exports.answerQuestion = async (req, res) => {
     question.userAnswer = answer;
 
     // Evaluate answer using Gemini
-    const evaluation = await geminiService.evaluateInterviewAnswer(question.question, answer, question.category);
+    const evaluation = await geminiService.evaluateInterviewAnswer(question.question, answer, question.category, req.user.id);
     
     question.aiEvaluation = {
       strengths: evaluation.strengths,
@@ -82,7 +82,7 @@ exports.answerQuestion = async (req, res) => {
     res.json(session);
   } catch (error) {
     console.error('Answer Question Error:', error);
-    res.status(500).json({ message: 'Server error', error: error.message });
+    res.status(error.statusCode || 500).json({ message: error.message || 'Server error', unavailable: Boolean(error.unavailable) });
   }
 };
 

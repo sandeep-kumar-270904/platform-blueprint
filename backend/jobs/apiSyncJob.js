@@ -1,7 +1,7 @@
 const axios = require('axios');
 const ScholarshipDataSource = require('../models/ScholarshipDataSource');
 const Scholarship = require('../models/Scholarship');
-const mongoose = require('mongoose');
+const { validatePublicHttpUrl } = require('../utils/urlSafety');
 
 // Helper to access nested properties by string path, e.g. "data.scholarship.name"
 const getNestedProperty = (obj, path) => {
@@ -16,14 +16,16 @@ const runApiSync = async () => {
     for (const source of sources) {
         console.log(`[API Sync] Processing source: ${source.name}`);
         try {
-            const config = {};
+            const safeUrl = await validatePublicHttpUrl(source.apiEndpoint);
+
+            const config = { timeout: 10000, maxRedirects: 0 };
             if (source.authMethod === 'bearer' && source.credentials) {
                 config.headers = { Authorization: `Bearer ${source.credentials}` };
             } else if (source.authMethod === 'api_key' && source.credentials) {
                 config.headers = { 'x-api-key': source.credentials };
             }
 
-            const response = await axios.get(source.apiEndpoint, config);
+            const response = await axios.get(safeUrl.toString(), config);
             const data = response.data;
             
             // Assume the API returns an array at some root level or just an array

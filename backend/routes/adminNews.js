@@ -40,12 +40,27 @@ router.get('/analytics', authMiddleware, isAdmin, async (req, res) => {
 
 router.get('/quota', authMiddleware, isAdmin, async (req, res) => {
   try {
-    // Simulating external API quota
+    const startOfDay = new Date();
+    startOfDay.setUTCHours(0, 0, 0, 0);
+
+    const NewsIngestionLog = require('../models/NewsIngestionLog');
+    const [ingestedToday, runsToday] = await Promise.all([
+      NewsArticle.countDocuments({ createdAt: { $gte: startOfDay } }),
+      NewsIngestionLog.countDocuments({ createdAt: { $gte: startOfDay } })
+    ]);
+
+    const newsApiConfigured = Boolean(process.env.NEWS_API_KEY && !process.env.NEWS_API_KEY.startsWith('mock_'));
+
     res.json({
-      service: 'NewsAPI',
-      limit: 500,
-      remaining: Math.floor(Math.random() * 200) + 300,
-      resetAt: new Date(new Date().setHours(24, 0, 0, 0))
+      service: 'NewsAPI & RSS Ingestion',
+      configured: newsApiConfigured,
+      dailyLimit: newsApiConfigured ? 100 : null,
+      runsToday,
+      ingestedToday,
+      telemetryAvailable: newsApiConfigured,
+      note: newsApiConfigured
+        ? 'Tracked via local daily ingestion logs (NewsAPI developer tier does not expose exact remote quota headers).'
+        : 'NEWS_API_KEY is not configured; only public RSS sources are active.'
     });
   } catch (err) {
     res.status(500).json({ error: err.message });

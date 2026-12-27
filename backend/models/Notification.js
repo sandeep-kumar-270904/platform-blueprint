@@ -122,6 +122,10 @@ const notificationSchema = new mongoose.Schema({
       'hostel_review_received',
       'repair_request_status_change',
       'repair_request_note',
+      'repair_update',
+      'repair_slot_expired',
+      'annual_reflection',
+      'alert',
       'alumni_invitation'
     ],
     required: true

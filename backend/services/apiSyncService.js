@@ -1,6 +1,7 @@
 const ScholarshipDataSource = require('../models/ScholarshipDataSource');
 const Scholarship = require('../models/Scholarship');
 const axios = require('axios');
+const { validatePublicHttpUrl } = require('../utils/urlSafety');
 
 exports.runApiSync = async (dataSourceId = null) => {
   let query = { isActive: true };
@@ -10,14 +11,16 @@ exports.runApiSync = async (dataSourceId = null) => {
 
   for (const source of sources) {
     try {
-      // In a real system we would use credentialsRef to get auth keys
+      const safeUrl = await validatePublicHttpUrl(source.apiEndpoint);
+
       const headers = {};
-      if (source.authMethod === 'api_key') {
-        // Mocking credential retrieval
-        headers['Authorization'] = `Bearer mock-key`;
+      if (source.authMethod === 'api_key' && source.credentials) {
+        headers['x-api-key'] = source.credentials;
+      } else if (source.authMethod === 'bearer' && source.credentials) {
+        headers['Authorization'] = `Bearer ${source.credentials}`;
       }
 
-      const response = await axios.get(source.apiEndpoint, { headers });
+      const response = await axios.get(safeUrl.toString(), { headers, timeout: 10000, maxRedirects: 0 });
       const dataList = Array.isArray(response.data) ? response.data : response.data.results || [];
       
       let successCount = 0;

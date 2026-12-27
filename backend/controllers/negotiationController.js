@@ -51,7 +51,7 @@ exports.getSalaryInsightsAndNegotiation = async (req, res) => {
       skills: resume.skills
     });
     
-    const talkingPoints = await geminiService.generateNegotiationPoints(resumeContext, role, offerAmount, marketData);
+    const talkingPoints = await geminiService.generateNegotiationPoints(resumeContext, role, offerAmount, marketData, req.user.id);
 
     // Everything is ephemeral, return directly
     res.json({
@@ -60,6 +60,6 @@ exports.getSalaryInsightsAndNegotiation = async (req, res) => {
     });
   } catch (error) {
     console.error('Negotiation Error:', error);
-    res.status(500).json({ message: 'Server error', error: error.message });
+    res.status(error.statusCode || 500).json({ message: error.message || 'Server error', unavailable: Boolean(error.unavailable) });
   }
 };

@@ -50,9 +50,11 @@ export const MenteeSubscription = () => {
       
       const data = await res.json();
       
-      if (res.ok) {
-        toast({ title: "Success", description: data.message });
-        setCurrentTier(tier); // Optimistic update
+      if (res.ok && data.url) {
+        window.location.assign(data.url);
+        return;
+      } else if (res.ok) {
+        toast({ title: "Checkout ready", description: data.message || "Follow checkout instructions to complete your upgrade." });
         await fetchStatus();
       } else {
         toast({ title: "Error", description: data.message || "Failed to upgrade", variant: "destructive" });

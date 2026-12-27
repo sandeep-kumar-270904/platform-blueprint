@@ -102,4 +102,50 @@ router.post('/session-prep', authMiddleware, async (req, res) => {
   }
 });
 
+// POST /api/ai/generate-content (used by NoteAIFeatures component for note summary/quiz)
+router.post('/generate-content', authMiddleware, async (req, res) => {
+  try {
+    const { noteId, type } = req.body || {};
+    if (!noteId || !['summary', 'quiz'].includes(type)) {
+      return res.status(400).json({ message: 'noteId and valid type (summary or quiz) are required.' });
+    }
+
+    const apiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
+    if (!apiKey || apiKey === 'dummy_key' || apiKey.startsWith('mock_')) {
+      return res.status(503).json({
+        message: 'AI study generation is unavailable because GEMINI_API_KEY is not configured on this server.',
+        unavailable: true
+      });
+    }
+
+    const Note = require('../models/Note');
+    const note = await Note.findById(noteId).lean();
+    if (!note) {
+      return res.status(404).json({ message: 'Note not found.' });
+    }
+
+    const activeGenAI = new GoogleGenerativeAI(apiKey);
+    const activeModel = activeGenAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
+    const noteContext = [note.title, note.subject, note.description, note.markdown_content, note.content].filter(Boolean).join('\n').slice(0, 6000);
+
+    if (type === 'summary') {
+      const result = await activeModel.generateContent(
+        `Summarize these student study notes concisely into clear key takeaways:\n\n${noteContext}`
+      );
+      return res.json({ content: result.response.text().trim() });
+    }
+
+    const result = await activeModel.generateContent(
+      `Create 3 multiple-choice study questions based on these notes. Return ONLY a JSON array of objects with keys "question", "options" (4 strings), and "correctAnswer" (0-based index).\n\n${noteContext}`
+    );
+    let raw = result.response.text().trim();
+    if (raw.startsWith('```json')) raw = raw.replace(/^```json/i, '').replace(/```$/, '').trim();
+    else if (raw.startsWith('```')) raw = raw.replace(/^```/, '').replace(/```$/, '').trim();
+    return res.json({ content: JSON.parse(raw) });
+  } catch (error) {
+    console.error('Gemini Note AI Error:', error);
+    return res.status(500).json({ message: 'Error generating note study content' });
+  }
+});
+
 module.exports = router;

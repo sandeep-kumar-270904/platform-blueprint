@@ -109,11 +109,13 @@ Target Prompt: ${targetPromptText}
 Source Essay Content:
 ${essay.content}
 
-Provide only the adapted essay text.`
+Provide only the adapted essay text.`,
+      'essay_bank_adaptation',
+      req.user.id
     );
 
     res.json({ suggestion });
   } catch (err) {
-    res.status(500).json({ message: 'Server error', error: err.message });
+    res.status(err.statusCode || 500).json({ message: err.message || 'Server error', unavailable: Boolean(err.unavailable) });
   }
 };

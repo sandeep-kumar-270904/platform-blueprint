@@ -465,8 +465,16 @@ router.post('/bookings', authMiddleware, bookingLimiter, async (req, res) => {
     }
 
     if (finalPrice > 0) {
-      // Create Stripe Checkout Session
-      const session = await stripe.checkout.sessions.create({
+      const stripeKey = (process.env.STRIPE_SECRET_KEY || '').trim();
+      if (!stripeKey || stripeKey.startsWith('sk_test_mock')) {
+        return res.status(503).json({
+          message: 'Paid mentor session booking is unavailable because Stripe billing is not configured on this server.'
+        });
+      }
+
+      const activeStripe = require('stripe')(stripeKey);
+      const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:8080').replace(/\/$/, '');
+      const session = await activeStripe.checkout.sessions.create({
         payment_method_types: ['card'],
         line_items: [{
           price_data: {
@@ -480,14 +488,20 @@ router.post('/bookings', authMiddleware, bookingLimiter, async (req, res) => {
           quantity: 1,
         }],
         mode: 'payment',
-        success_url: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/dashboard/mentee?payment=success`,
-        cancel_url: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/mentors/${mentorId}?payment=cancelled`,
-        expires_at: Math.floor(Date.now() / 1000) + (30 * 60) // Stripe minimum is 30 minutes
+        client_reference_id: req.user.id,
+        metadata: {
+          purpose: 'mentor_booking',
+          mentorId: String(mentorId),
+          menteeId: String(req.user.id)
+        },
+        success_url: `${frontendUrl}/mentors?payment=success`,
+        cancel_url: `${frontendUrl}/mentors/${mentorId}?payment=cancelled`,
+        expires_at: Math.floor(Date.now() / 1000) + (30 * 60)
       });
-      
+
       checkoutUrl = session.url;
       stripeSessionId = session.id;
-      paymentExpiresAt = new Date(Date.now() + 15 * 60000); // 15 minute local hold
+      paymentExpiresAt = new Date(Date.now() + 15 * 60000);
     }
 
     const booking = new MentorBooking({

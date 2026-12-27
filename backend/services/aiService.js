@@ -27,7 +27,7 @@ class AIService {
           summary_type: 'bullets',
           auto_chapters: true // Action items could be extracted from chapters
         },
-        { headers: { authorization: this.apiKey } }
+        { headers: { authorization: this.apiKey }, timeout: 10000 }
       );
 
       // Save the transcript ID to check later or map to the webhook

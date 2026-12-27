@@ -137,13 +137,12 @@ router.post('/chat', auth, async (req, res) => {
     // Fetch Context Data
     const contextData = await getContextData(profile, message);
 
-    // Prepare Gemini Prompt
-    if (!process.env.GEMINI_API_KEY) {
-      // Fallback for local testing
-      const fallbackMsg = "AI Mentor is currently offline because the API key is not configured. However, I can see your profile: " + profile.branchOfInterest;
-      history.messages.push({ role: 'model', content: fallbackMsg });
-      await history.save();
-      return res.json({ response: fallbackMsg });
+    const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
+    if (!geminiKey || geminiKey.startsWith('mock_')) {
+      return res.status(503).json({
+        message: 'AI Counselor is currently unavailable because GEMINI_API_KEY is not configured on this server.',
+        unavailable: true
+      });
     }
 
     const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);

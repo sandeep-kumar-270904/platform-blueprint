@@ -894,17 +894,11 @@ router.post('/ai-draft-questions', authMiddleware, aiLimiter, async (req, res) =
     if (!topic) return res.status(400).json({ message: 'Topic is required' });
     const numQuestions = Math.min(Math.max(parseInt(count) || 5, 1), 20); // 1 to 20
     
-    const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-    if (!apiKey) {
-      // Mock fallback if API key is missing
-      return res.json({ 
-        questions: Array.from({ length: numQuestions }).map((_, i) => ({
-          questionText: `Mock ${topic} Question ${i + 1}`,
-          options: ["A", "B", "C", "D"],
-          correctOptionIndex: 0,
-          explanation: "Mock explanation (Missing Gemini API Key)",
-          points: 1
-        }))
+    const apiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
+    if (!apiKey || apiKey === 'mock_key' || apiKey.startsWith('mock_')) {
+      return res.status(503).json({
+        message: 'AI quiz drafting is unavailable because GEMINI_API_KEY is not configured on this server.',
+        unavailable: true
       });
     }
     const genAI = new GoogleGenerativeAI(apiKey);
@@ -975,11 +969,11 @@ router.post('/ai-check', authMiddleware, aiLimiter, async (req, res) => {
       return res.status(400).json({ message: 'Question details required' });
     }
     
-    const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-    if (!apiKey) {
-      return res.json({
-        issuesFound: false,
-        feedback: "Mock feedback: Looks good! (Note: Gemini API key is missing)"
+    const apiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
+    if (!apiKey || apiKey === 'mock_key' || apiKey.startsWith('mock_')) {
+      return res.status(503).json({
+        message: 'AI quiz quality review is unavailable because GEMINI_API_KEY is not configured on this server.',
+        unavailable: true
       });
     }
     const genAI = new GoogleGenerativeAI(apiKey);

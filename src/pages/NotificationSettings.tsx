@@ -162,7 +162,17 @@ export default function NotificationSettings() {
       const registration = await navigator.serviceWorker.ready;
       let subscription = await registration.pushManager.getSubscription();
       if (!subscription) {
-        const publicVapidKey = import.meta.env.VITE_VAPID_PUBLIC_KEY || 'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBtc3sOEz0y5ZlX5O4iL-sMjk';
+        let publicVapidKey = import.meta.env.VITE_VAPID_PUBLIC_KEY || '';
+        if (!publicVapidKey) {
+          const keyRes = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/push/vapid-public-key`);
+          if (!keyRes.ok) {
+            toast({ title: "Push unavailable", description: "Web Push notifications are not configured on this server.", variant: "destructive" });
+            return;
+          }
+          const keyData = await keyRes.json();
+          publicVapidKey = keyData.publicKey || '';
+        }
+        if (!publicVapidKey) return;
         const convertedVapidKey = urlBase64ToUint8Array(publicVapidKey);
         subscription = await registration.pushManager.subscribe({
           userVisibleOnly: true,
@@ -170,11 +180,15 @@ export default function NotificationSettings() {
         });
       }
       const token = localStorage.getItem('token');
-      await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/push/subscribe`, {
+      const subRes = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/push/subscribe`, {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(subscription)
       });
+      if (!subRes.ok) {
+        const err = await subRes.json().catch(() => ({}));
+        toast({ title: "Push unavailable", description: err.message || "Could not register push subscription.", variant: "destructive" });
+      }
     } catch (err) {
       console.error('Failed to subscribe to push', err);
     }

@@ -43,7 +43,7 @@ exports.createTemplate = async (req, res) => {
     }
 
     const prompt = `Analyze this scholarship essay and write a structural summary describing how it is written. DO NOT include identifying information. Essay:\n${essay.content}`;
-    const structuralSummary = await callGeminiAPI(prompt, 'structural_summary');
+    const structuralSummary = await callGeminiAPI(prompt, 'structural_summary', userId);
 
     const template = new EssayTemplate({
       sourceEssayResponseId: essay._id,
@@ -58,7 +58,7 @@ exports.createTemplate = async (req, res) => {
     await template.save();
     res.status(201).json(template);
   } catch (err) {
-    res.status(500).json({ message: 'Server error', error: err.message });
+    res.status(err.statusCode || 500).json({ message: err.message || 'Server error', unavailable: Boolean(err.unavailable) });
   }
 };
 

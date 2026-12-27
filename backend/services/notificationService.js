@@ -334,7 +334,13 @@ const sendNotification = async (data) => {
         try {
           await webpush.sendNotification(sub, payload);
         } catch (err) {
-          console.error('Web push error:', err.statusCode);
+          console.error('Web push error:', err.statusCode || err.message);
+          if (err.statusCode === 410 || err.statusCode === 404) {
+            await User.updateOne(
+              { _id: user._id },
+              { $pull: { webPushSubscriptions: { endpoint: sub.endpoint } } }
+            ).catch(() => {});
+          }
         }
       }
     }
@@ -349,7 +355,12 @@ const sendNotification = async (data) => {
 
 const getIo = () => _io;
 
+const notifyUser = async (userId, payload = {}) => {
+  return sendNotification({ userId, ...payload });
+};
+
 exports.init = init;
 exports.getIo = getIo;
 exports.sendNotification = sendNotification;
 exports.createNotification = sendNotification;
+exports.notifyUser = notifyUser;

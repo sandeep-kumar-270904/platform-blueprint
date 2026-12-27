@@ -37,7 +37,7 @@ class DevToProvider {
     return new Promise((resolve, reject) => {
       const url = `https://dev.to/api/articles?tag=${tag}&state=fresh&per_page=5`;
       
-      https.get(url, { headers: { 'User-Agent': 'StudentHub-Events-Bot' } }, (res) => {
+      const req = https.get(url, { headers: { 'User-Agent': 'StudentHub-Events-Bot' }, timeout: 10000 }, (res) => {
         let data = '';
         res.on('data', chunk => data += chunk);
         res.on('end', () => {
@@ -64,7 +64,12 @@ class DevToProvider {
             resolve([]); // Don't crash entire ingestion on JSON parse error
           }
         });
-      }).on('error', (err) => {
+      });
+      req.on('timeout', () => {
+        req.destroy();
+        resolve([]);
+      });
+      req.on('error', () => {
         resolve([]); // Resolve empty array on network error
       });
     });

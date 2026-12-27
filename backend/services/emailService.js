@@ -5,6 +5,9 @@ const createTransporter = () => {
   if (process.env.EMAIL_CLIENT_ID) {
     return nodemailer.createTransport({
       service: 'gmail',
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 15000,
       auth: {
         type: 'OAuth2',
         user: process.env.EMAIL_USER,
@@ -17,6 +20,9 @@ const createTransporter = () => {
     // Fallback for standard App Password (less secure app or 2FA app password)
     return nodemailer.createTransport({
       service: 'gmail',
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 15000,
       auth: {
         user: process.env.EMAIL_USER || 'mock@example.com',
         pass: process.env.EMAIL_PASS || 'mockpass'

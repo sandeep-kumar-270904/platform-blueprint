@@ -777,6 +777,7 @@ app.use('/api/alt-funding-resources', require('./routes/altFunding'));
 app.use('/api/admin/alt-funding-resources', require('./routes/adminAltFunding'));
 app.use('/api/scholarships', require('./routes/providerFeedback'));
 app.use('/api/subscriptions', require('./routes/subscriptions'));
+app.use('/api/push', require('./routes/push'));
 app.use('/api/admin/mentors-overview', adminMentorsOverviewRoutes);
 app.use('/api/room-bookings', roomBookingsRoutes);
 app.use('/api/room-agreements', roomAgreementsRoutes);

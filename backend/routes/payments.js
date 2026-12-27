@@ -1,76 +1,97 @@
-
 const express = require('express');
 const router = express.Router();
-const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY || 'sk_test_mock'); // mock if not exists
 const authMiddleware = require('../middleware/auth');
 const User = require('../models/User');
 const Quiz = require('../models/Quiz');
-const QuizPurchase = require('../models/QuizPurchase');
-const bodyParser = require('body-parser');
 
-// Create checkout session for Subscription
+function getConfiguredStripe() {
+  const stripeKey = (process.env.STRIPE_SECRET_KEY || '').trim();
+  if (!stripeKey || stripeKey.startsWith('sk_test_mock') || stripeKey === 'sk_test_unconfigured') {
+    return null;
+  }
+  return require('stripe')(stripeKey);
+}
+
+// Create checkout session for Subscription (entitlement is granted only by verified Stripe webhook)
 router.post('/create-checkout-session', authMiddleware, async (req, res) => {
   try {
-    const user = await User.findById(req.user.id);
-    
+    const stripe = getConfiguredStripe();
+    const priceId = (process.env.STRIPE_PRICE_PRO || process.env.STRIPE_PRICE_PLUS || '').trim();
+    if (!stripe || !priceId) {
+      return res.status(503).json({
+        message: 'Paid checkout is unavailable because Stripe billing is not configured on this server.'
+      });
+    }
+
+    const user = await User.findById(req.user.id).select('email');
+    if (!user) return res.status(404).json({ message: 'User not found' });
+
+    const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:8080').replace(/\/$/, '');
+    const session = await stripe.checkout.sessions.create({
+      payment_method_types: ['card'],
+      line_items: [{ price: priceId, quantity: 1 }],
+      mode: 'subscription',
+      success_url: `${frontendUrl}/dashboard?subscription=success`,
+      cancel_url: `${frontendUrl}/dashboard?subscription=cancelled`,
+      client_reference_id: req.user.id,
+      metadata: {
+        purpose: 'subscription',
+        userId: req.user.id,
+        tier: process.env.STRIPE_PRICE_PRO ? 'pro' : 'plus'
+      },
+      customer_email: user.email
+    });
+
+    return res.json({ id: session.id, url: session.url });
+  } catch (error) {
+    return res.status(500).json({ message: 'Failed to initialize checkout session' });
+  }
+});
+
+// Disabled: paid entitlements must never be self-granted via a mock endpoint
+router.post('/mock-success', authMiddleware, (_req, res) => {
+  return res.status(410).json({
+    message: 'Direct mock entitlement activation is disabled. Subscriptions activate exclusively via verified Stripe webhooks.'
+  });
+});
+
+// Purchase a single paid quiz via Stripe Checkout (no free bypass)
+router.post('/purchase-quiz', authMiddleware, async (req, res) => {
+  try {
+    const stripe = getConfiguredStripe();
+    if (!stripe) {
+      return res.status(503).json({
+        message: 'Paid quiz checkout is unavailable because Stripe billing is not configured on this server.'
+      });
+    }
+
+    const { quizId } = req.body || {};
+    const quiz = await Quiz.findById(quizId);
+    if (!quiz || !quiz.price || quiz.price <= 0) {
+      return res.status(400).json({ error: 'Invalid paid quiz or price' });
+    }
+
+    const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:8080').replace(/\/$/, '');
     const session = await stripe.checkout.sessions.create({
       payment_method_types: ['card'],
       line_items: [{
         price_data: {
           currency: 'usd',
-          product_data: {
-            name: 'StudentHub Premium',
-            description: 'Unlimited AI, Analytics, Ad-Free',
-          },
-          unit_amount: 999, // $9.99
-          recurring: { interval: 'month' }
+          product_data: { name: quiz.title || 'Paid Quiz Access' },
+          unit_amount: Math.round(quiz.price * 100)
         },
-        quantity: 1,
+        quantity: 1
       }],
-      mode: 'subscription',
-      success_url: `${process.env.FRONTEND_URL || 'http://localhost:3000'}/billing?success=true`,
-      cancel_url: `${process.env.FRONTEND_URL || 'http://localhost:3000'}/billing?canceled=true`,
+      mode: 'payment',
       client_reference_id: req.user.id,
-      customer_email: user.email
+      metadata: { purpose: 'quiz_purchase', quizId: String(quiz._id), userId: req.user.id },
+      success_url: `${frontendUrl}/quizzes/${quizId}?purchase=success`,
+      cancel_url: `${frontendUrl}/quizzes/${quizId}?purchase=cancelled`
     });
 
-    res.json({ id: session.id, url: session.url });
+    return res.json({ id: session.id, url: session.url });
   } catch (error) {
-    // If stripe fails (due to mock key), just mock success for local dev
-    res.json({ id: 'mock_session', url: 'http://localhost:3000/billing?success=true&mock=true' });
-  }
-});
-
-// Mock success endpoint for dev without real stripe webhook
-router.post('/mock-success', authMiddleware, async (req, res) => {
-    const user = await User.findById(req.user.id);
-    user.isPremium = true;
-    user.subscriptionStatus = 'active';
-    await user.save();
-    res.json({ success: true });
-});
-
-// Purchase a single paid quiz
-router.post('/purchase-quiz', authMiddleware, async (req, res) => {
-  try {
-    const { quizId } = req.body;
-    const quiz = await Quiz.findById(quizId);
-    if (!quiz || quiz.price <= 0) return res.status(400).json({ error: 'Invalid quiz or price' });
-    
-    // We would normally create a stripe session here with the creator's connected account
-    // Application fee amount = 15%
-    
-    // MOCK FOR DEV: Instantly grant purchase
-    const purchase = new QuizPurchase({
-       user: req.user.id,
-       quiz: quizId,
-       stripePaymentIntentId: 'mock_pi_123'
-    });
-    await purchase.save();
-    
-    res.json({ success: true, url: `/quizzes/${quizId}` });
-  } catch (error) {
-    res.status(500).json({ error: error.message });
+    return res.status(500).json({ error: error.message });
   }
 });
 

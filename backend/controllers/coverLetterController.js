@@ -73,6 +73,6 @@ exports.generateContent = async (req, res) => {
     const content = await geminiService.generateCoverLetter(resumeData, jobDescription, tone, req.user.id);
     res.json({ content });
   } catch (err) {
-    res.status(500).json({ message: 'Error generating cover letter', error: err.message });
+    res.status(err.statusCode || 500).json({ message: err.message || 'Error generating cover letter', unavailable: Boolean(err.unavailable) });
   }
 };

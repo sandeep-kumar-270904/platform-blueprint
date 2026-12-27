@@ -8,19 +8,25 @@ const { getJwtSecret } = require('../config/secrets');
 
 // Initiates OAuth Flow
 router.get('/auth/google', authMiddleware, (req, res) => {
-  // Pass user ID + purpose claim in state to link accounts on callback
-  const state = jwt.sign({ id: req.user.id, purpose: 'google_calendar_oauth' }, getJwtSecret(), { expiresIn: '10m' });
-  
-  const url = calendarService.getAuthUrl();
-  res.redirect(`${url}&state=${state}`);
+  try {
+    // Pass user ID + purpose claim in state to link accounts on callback
+    const state = jwt.sign({ id: req.user.id, purpose: 'google_calendar_oauth' }, getJwtSecret(), { expiresIn: '10m' });
+    const url = calendarService.getAuthUrl();
+    return res.redirect(`${url}&state=${state}`);
+  } catch (err) {
+    return res.status(err.statusCode || 503).json({
+      message: err.message || 'Google Calendar integration is unavailable.',
+      unavailable: true
+    });
+  }
 });
 
 // OAuth Callback
 router.get('/auth/google/callback', async (req, res) => {
   const { code, state, error } = req.query;
-  const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
+  const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:8080').replace(/\/$/, '');
 
-  if (error || !state) {
+  if (error || !state || !code) {
     return res.redirect(`${frontendUrl}/dashboard?calendar=error`);
   }
 
@@ -30,10 +36,10 @@ router.get('/auth/google/callback', async (req, res) => {
       return res.redirect(`${frontendUrl}/dashboard?calendar=error`);
     }
     await calendarService.handleCallback(code, decoded.id);
-    res.redirect(`${frontendUrl}/dashboard?calendar=success`);
+    return res.redirect(`${frontendUrl}/dashboard?calendar=success`);
   } catch (err) {
-    console.error('Calendar auth error:', err);
-    res.redirect(`${frontendUrl}/dashboard?calendar=error`);
+    console.error('Calendar auth error:', err.message);
+    return res.redirect(`${frontendUrl}/dashboard?calendar=error`);
   }
 });
 

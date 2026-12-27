@@ -37,17 +37,29 @@ function decrypt(text) {
 }
 
 class CalendarService {
-  constructor() {
-    this.oauth2Client = new google.auth.OAuth2(
-      process.env.GOOGLE_CLIENT_ID || 'mock_client_id',
-      process.env.GOOGLE_CLIENT_SECRET || 'mock_client_secret',
+  get isMock() {
+    const id = (process.env.GOOGLE_CLIENT_ID || '').trim();
+    const secret = (process.env.GOOGLE_CLIENT_SECRET || '').trim();
+    return !id || !secret || id.startsWith('mock_') || secret.startsWith('mock_');
+  }
+
+  getOAuthClient() {
+    if (this.isMock) {
+      const err = new Error('Google Calendar integration is unavailable because GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET are not configured.');
+      err.statusCode = 503;
+      err.unavailable = true;
+      throw err;
+    }
+    return new google.auth.OAuth2(
+      process.env.GOOGLE_CLIENT_ID.trim(),
+      process.env.GOOGLE_CLIENT_SECRET.trim(),
       process.env.GOOGLE_REDIRECT_URI || 'http://localhost:5000/api/calendar/auth/google/callback'
     );
-    this.isMock = !process.env.GOOGLE_CLIENT_ID;
   }
 
   getAuthUrl() {
-    return this.oauth2Client.generateAuthUrl({
+    const client = this.getOAuthClient();
+    return client.generateAuthUrl({
       access_type: 'offline',
       scope: ['https://www.googleapis.com/auth/calendar.events', 'https://www.googleapis.com/auth/userinfo.email'],
       prompt: 'consent'
@@ -55,27 +67,12 @@ class CalendarService {
   }
 
   async handleCallback(code, userId) {
-    if (this.isMock) {
-      await CalendarConnection.findOneAndUpdate(
-        { user_id: userId },
-        {
-          provider: 'google',
-          accessToken: encrypt('mock_access_token'),
-          refreshToken: encrypt('mock_refresh_token'),
-          tokenExpiry: new Date(Date.now() + 3600 * 1000),
-          syncStatus: 'active',
-          accountId: 'mock@example.com'
-        },
-        { upsert: true, new: true }
-      );
-      return;
-    }
-
-    const { tokens } = await this.oauth2Client.getToken(code);
-    this.oauth2Client.setCredentials(tokens);
+    const oauth2Client = this.getOAuthClient();
+    const { tokens } = await oauth2Client.getToken(code);
+    oauth2Client.setCredentials(tokens);
     
     // Get user email
-    const oauth2 = google.oauth2({ version: 'v2', auth: this.oauth2Client });
+    const oauth2 = google.oauth2({ version: 'v2', auth: oauth2Client });
     const userInfo = await oauth2.userinfo.get();
 
     await CalendarConnection.findOneAndUpdate(
@@ -93,14 +90,14 @@ class CalendarService {
   }
 
   async getClientForUser(userId) {
+    if (this.isMock) return null;
+
     const connection = await CalendarConnection.findOne({ user_id: userId, syncStatus: 'active' });
     if (!connection) return null;
 
-    if (this.isMock) return { mock: true };
-
     const client = new google.auth.OAuth2(
-      process.env.GOOGLE_CLIENT_ID,
-      process.env.GOOGLE_CLIENT_SECRET
+      process.env.GOOGLE_CLIENT_ID.trim(),
+      process.env.GOOGLE_CLIENT_SECRET.trim()
     );
 
     client.setCredentials({

@@ -703,16 +703,12 @@ router.post('/recommend', auth.optionalAuth, qaPostLimiter, async (req, res) => 
       rating: c.rating
     }));
 
-    if (!process.env.GEMINI_API_KEY) {
-      // Fallback if no API key
-      const result = { reach: [], target: [], safe: [] };
-      colleges.forEach((c, index) => {
-        const cObj = { ...c, matchScore: 85, matchReason: "Good fit (Fallback without API Key)" };
-        if (index < 2) result.reach.push(cObj);
-        else if (index < 5) result.target.push(cObj);
-        else if (index < 9) result.safe.push(cObj);
+    const geminiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
+    if (!geminiKey || geminiKey.startsWith('mock_')) {
+      return res.status(503).json({
+        message: 'AI college recommendations are unavailable because GEMINI_API_KEY is not configured on this server.',
+        unavailable: true
       });
-      return res.json(result);
     }
 
     const { GoogleGenerativeAI } = require('@google/generative-ai');

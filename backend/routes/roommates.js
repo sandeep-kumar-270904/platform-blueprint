@@ -14,7 +14,8 @@ const { createNotification } = require('../services/notificationService');
 async function geocodeLocation(locationString) {
   try {
     const res = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(locationString)}&format=json&limit=1`, {
-      headers: { 'User-Agent': 'AntiGravityBlueprint' }
+      headers: { 'User-Agent': 'AntiGravityBlueprint' },
+      signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined
     });
     const data = await res.json();
     if (data && data.length > 0) {
