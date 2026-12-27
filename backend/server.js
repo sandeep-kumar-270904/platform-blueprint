@@ -757,6 +757,7 @@ app.use('/api/moderation', require('./routes/moderation'));
 app.use('/api/amas', require('./routes/amas'));
 app.use('/api/video', require('./routes/video'));
 app.use('/api/calendar', require('./routes/calendar'));
+app.use('/api/reminders', require('./routes/reminders'));
 app.use('/api/uploads', require('./routes/uploads'));
 const adminCareerOpportunitiesRoutes = require('./routes/adminCareerOpportunities');
 const adminOARoutes = require('./routes/adminOA');

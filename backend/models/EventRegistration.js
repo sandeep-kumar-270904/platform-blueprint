@@ -5,29 +5,36 @@ const eventRegistrationSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   status: {
     type: String,
-    enum: ['registered', 'waitlisted', 'cancelled'],
-    default: 'registered'
+    enum: ['pending', 'approved', 'registered', 'waitlisted', 'rejected', 'cancelled', 'attended', 'no_show'],
+    default: 'registered',
   },
   teamId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Team',
-    default: null
+    default: null,
   },
-  teamName: { type: String, default: null }, // DEPRECATED: use teamId instead
-  teamMembers: [{ type: String }], // array of names/emails
+  teamName: { type: String, default: null },
+  teamMembers: [{ type: String }],
   lookingForTeammates: { type: Boolean, default: false },
-  skills: { type: String, default: "" },
+  skills: { type: String, default: '' },
+  answers: [
+    {
+      questionId: String,
+      label: String,
+      answer: String,
+    },
+  ],
   checkedIn: { type: Boolean, default: false },
   checkedInAt: { type: Date, default: null },
+  checkInCode: { type: String, default: null },
+  reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  reviewedAt: { type: Date, default: null },
+  rejectionReason: { type: String, default: null },
   registeredAt: { type: Date, default: Date.now },
-  lookingForTeammates: {
-    type: Boolean,
-    default: false
-  }
 }, { timestamps: true });
 
-// Ensure a user can only register for an event once
 eventRegistrationSchema.index({ eventId: 1, userId: 1 }, { unique: true });
-eventRegistrationSchema.index({ userId: 1 }); // For querying user's registrations
+eventRegistrationSchema.index({ userId: 1 });
+eventRegistrationSchema.index({ eventId: 1, status: 1 });
 
 module.exports = mongoose.model('EventRegistration', eventRegistrationSchema);

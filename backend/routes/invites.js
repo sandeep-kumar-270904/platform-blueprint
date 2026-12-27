@@ -28,6 +28,7 @@ router.post('/', auth, async (req, res) => {
       studyGroupId = null,
       communityId = null,
       classroomId = null,
+      eventId = null,
       role = 'member',
       note = '',
       expiresInDays = 7,
@@ -42,6 +43,7 @@ router.post('/', auth, async (req, res) => {
       studyGroupId,
       communityId,
       classroomId,
+      eventId,
       role,
       note,
       expiresInDays,
@@ -67,6 +69,7 @@ router.get('/sent', auth, async (req, res) => {
       .populate('studyGroup', 'name category privacy')
       .populate('community', 'name slug category visibility')
       .populate('classroom', 'title subject scheduled_at status sessionCategory studyRoomType')
+      .populate('event', 'title eventType startDate startTime venue isVirtual status')
       .populate('targetUser', 'username full_name avatar_url')
       .populate('acceptedBy.user', 'username full_name avatar_url')
       .lean();
@@ -96,6 +99,7 @@ router.get('/received', auth, async (req, res) => {
       .populate('studyGroup', 'name description category privacy member_limit')
       .populate('community', 'name slug description category visibility memberCount spaceCount')
       .populate('classroom', 'title subject scheduled_at status sessionCategory studyRoomType')
+      .populate('event', 'title eventType startDate startTime venue isVirtual status')
       .lean();
 
     res.json({ invites });

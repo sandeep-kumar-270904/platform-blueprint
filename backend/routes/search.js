@@ -8,7 +8,8 @@ const CommunityMembership = require('../models/CommunityMembership');
 const Space = require('../models/Space');
 const CommunityResource = require('../models/CommunityResource');
 const { toIdString, getBlockedIdSet } = require('../services/socialPrivacyService');
-const { canAccessSpace, getMemberRole } = require('../services/communityPermissionService');
+const { canAccessSpace } = require('../services/communityPermissionService');
+const { getUserScopedContextIds } = require('../services/eventAccessService');
 
 // GET /api/search?q=query
 router.get('/', auth.optionalAuth, async (req, res) => {
@@ -109,6 +110,24 @@ router.get('/', auth.optionalAuth, async (req, res) => {
         communityInfo: commMap.get(toIdString(sp.community)) || null
       }));
 
+    const eventVisibilityOr = userId
+      ? await (async () => {
+          const ctx = await getUserScopedContextIds(userId);
+          return [
+            { visibility: { $in: ['public', 'college', null] } },
+            { visibility: { $exists: false } },
+            { hostedBy: userId },
+            { coOrganizers: userId },
+            ...(ctx.registeredEventIds.length ? [{ _id: { $in: ctx.registeredEventIds } }] : []),
+            ...(ctx.communityIds.length ? [{ visibility: 'community', communityId: { $in: ctx.communityIds } }] : []),
+            ...(ctx.groupIds.length ? [{ visibility: 'group', studyGroupId: { $in: ctx.groupIds } }] : []),
+          ];
+        })()
+      : [
+          { visibility: { $in: ['public', 'college', null] } },
+          { visibility: { $exists: false } },
+        ];
+
     const [
       colleges,
       events,
@@ -139,15 +158,25 @@ router.get('/', auth.optionalAuth, async (req, res) => {
 
       Event.find({
         status: 'approved',
-        $or: [
-          { title: regex },
-          { tags: regex },
-          { eventType: regex },
-          { venue: regex }
-        ]
+        draft: { $ne: true },
+        lifecycleStatus: { $ne: 'cancelled' },
+        $and: [
+          { $or: eventVisibilityOr },
+          {
+            $or: [
+              { title: regex },
+              { description: regex },
+              { tags: regex },
+              { eventType: regex },
+              { venue: regex },
+              { hostName: regex },
+            ],
+          },
+        ],
       })
       .populate('hostCollegeId', 'name')
-      .limit(5),
+      .populate('communityId', 'name slug')
+      .limit(8),
 
       Course.find({
         $or: [

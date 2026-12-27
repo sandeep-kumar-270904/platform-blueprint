@@ -32,6 +32,7 @@ const MeetingRoom = lazy(() => import("./pages/MeetingRoom"));
 const HostDashboard = lazy(() => import("./pages/HostDashboard"));
 const ClassroomRecap = lazy(() => import("./pages/ClassroomRecap"));
 const Events = lazy(() => import("./pages/Events"));
+const CalendarPage = lazy(() => import("./pages/CalendarPage"));
 const Community = lazy(() => import("./pages/Community"));
 const PostDetail = lazy(() => import("./pages/PostDetail"));
 const Mentors = lazy(() => import("./pages/Mentors"));
@@ -233,6 +234,7 @@ const App = () => (
           <Route path="/events/create" element={<ProtectedRoute><EventCreate /></ProtectedRoute>} />
           <Route path="/events/:id" element={<EventDetail />} />
           <Route path="/events/:id/manage" element={<ProtectedRoute><EventManage /></ProtectedRoute>} />
+          <Route path="/calendar" element={<ProtectedRoute><CalendarPage /></ProtectedRoute>} />
           <Route path="/video/:id" element={<VideoRoomPage />} />
           <Route path="/recruiter/verify" element={<RecruiterVerify />} />
           <Route path="/invite/:token" element={<InviteAccept />} />

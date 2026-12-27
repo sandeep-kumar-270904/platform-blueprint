@@ -391,6 +391,10 @@ exports.sendInvitationEmail = async (email, { inviterName, type, targetTitle, in
     headline = safeTarget ? `Join "${safeTarget}"` : 'Session Invitation';
     body = `<strong>${safeInviter}</strong> invited you to join the live session <strong>${safeTarget || 'Virtual Classroom'}</strong>.`;
     subject = `Live Session Invite: ${targetTitle || 'StudentHub Classroom'}`;
+  } else if (type === 'event') {
+    headline = safeTarget ? `You're invited: ${safeTarget}` : 'Campus Event Invitation';
+    body = `<strong>${safeInviter}</strong> invited you to attend <strong>${safeTarget || 'an event'}</strong> on StudentHub.`;
+    subject = `Event Invitation: ${targetTitle || 'StudentHub Event'}`;
   }
 
   const inviteUrl = `${getFrontendUrl()}/invite/${encodeURIComponent(inviteToken || '')}`;

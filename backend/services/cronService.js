@@ -109,30 +109,121 @@ class CronService {
   async processEventLifecycle() {
     try {
       const Event = require('../models/Event');
+      const EventRegistration = require('../models/EventRegistration');
+      const PersonalReminder = require('../models/PersonalReminder');
+      const notificationService = require('./notificationService');
       const now = new Date();
       
-      // UPCOMING -> LIVE (when now >= startDate && now < endDate)
+      // UPCOMING / RESCHEDULED -> LIVE
       await Event.updateMany(
         {
-          lifecycleStatus: 'upcoming',
+          lifecycleStatus: { $in: ['upcoming', 'rescheduled'] },
           status: 'approved',
+          draft: { $ne: true },
           startDate: { $lte: now },
           endDate: { $gt: now }
         },
         { $set: { lifecycleStatus: 'live' } }
       );
 
-      // LIVE/UPCOMING -> COMPLETED (when now >= endDate)
+      // LIVE / UPCOMING -> COMPLETED
       await Event.updateMany(
         {
-          lifecycleStatus: { $in: ['upcoming', 'live'] },
+          lifecycleStatus: { $in: ['upcoming', 'live', 'rescheduled'] },
           status: 'approved',
           endDate: { $lte: now }
         },
         { $set: { lifecycleStatus: 'completed' } }
       );
 
-      // We do not automatically archive here yet.
+      // 24h & 1h Event Reminders (idempotent via atomic flag claim)
+      const in24h = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+      const events24h = await Event.find({
+        status: 'approved',
+        draft: { $ne: true },
+        lifecycleStatus: { $in: ['upcoming', 'rescheduled'] },
+        reminded24h: { $ne: true },
+        startDate: { $gt: now, $lte: in24h }
+      }).select('_id title startDate').lean();
+
+      for (const evt of events24h) {
+        const claimed = await Event.findOneAndUpdate(
+          { _id: evt._id, reminded24h: { $ne: true } },
+          { $set: { reminded24h: true } }
+        );
+        if (!claimed) continue;
+        const regs = await EventRegistration.find({
+          eventId: evt._id,
+          status: { $in: ['registered', 'approved'] }
+        }).select('userId').lean();
+        for (const r of regs) {
+          await notificationService.sendNotification({
+            userId: r.userId,
+            type: 'event_reminder',
+            relatedContentId: evt._id,
+            dedupKey: `evt_rem_24h:${evt._id}:${r.userId}`,
+            title: 'Event Tomorrow',
+            message: `Reminder: "${evt.title}" starts within 24 hours.`,
+            actionUrl: `/events/${evt._id}`
+          });
+        }
+      }
+
+      const in1h = new Date(now.getTime() + 60 * 60 * 1000);
+      const events1h = await Event.find({
+        status: 'approved',
+        draft: { $ne: true },
+        lifecycleStatus: { $in: ['upcoming', 'rescheduled'] },
+        reminded1h: { $ne: true },
+        startDate: { $gt: now, $lte: in1h }
+      }).select('_id title startDate').lean();
+
+      for (const evt of events1h) {
+        const claimed = await Event.findOneAndUpdate(
+          { _id: evt._id, reminded1h: { $ne: true } },
+          { $set: { reminded1h: true } }
+        );
+        if (!claimed) continue;
+        const regs = await EventRegistration.find({
+          eventId: evt._id,
+          status: { $in: ['registered', 'approved'] }
+        }).select('userId').lean();
+        for (const r of regs) {
+          await notificationService.sendNotification({
+            userId: r.userId,
+            type: 'event_reminder',
+            relatedContentId: evt._id,
+            dedupKey: `evt_rem_1h:${evt._id}:${r.userId}`,
+            title: 'Event Starting Soon',
+            message: `Reminder: "${evt.title}" starts in about 1 hour!`,
+            actionUrl: `/events/${evt._id}`
+          });
+        }
+      }
+
+      // Personal Reminder alerts (idempotent via atomic notifiedAt claim)
+      const dueReminders = await PersonalReminder.find({
+        isCompleted: false,
+        notifiedAt: null,
+        reminderAt: { $lte: now }
+      }).limit(50).lean();
+
+      for (const rem of dueReminders) {
+        const claimed = await PersonalReminder.findOneAndUpdate(
+          { _id: rem._id, notifiedAt: null, isCompleted: false },
+          { $set: { notifiedAt: now } }
+        );
+        if (!claimed) continue;
+        await notificationService.sendNotification({
+          userId: rem.userId,
+          type: 'personal_reminder_due',
+          relatedContentId: rem._id,
+          dedupKey: `rem_due:${rem._id}`,
+          title: 'Personal Reminder',
+          message: `Reminder: "${rem.title}" is due soon.`,
+          actionUrl: '/calendar'
+        });
+      }
     } catch (err) {
       console.error('❌ Error in processEventLifecycle:', err);
     }

@@ -26,6 +26,7 @@ const QuizAttempt = require('../models/QuizAttempt');
 const RoommateConnection = require('../models/RoommateConnection');
 const RoommateProfile = require('../models/RoommateProfile');
 const EventRSVP = require('../models/EventRegistration');
+const EventRegistration = EventRSVP;
 const Connection = require('../models/Connection');
 const DirectMessage = require('../models/DirectMessage');
 const DirectMessageItem = require('../models/DirectMessageItem');
@@ -36,6 +37,8 @@ const CommunityMembership = require('../models/CommunityMembership');
 const Space = require('../models/Space');
 const CommunityPost = require('../models/CommunityPost');
 const Event = require('../models/Event');
+const PersonalReminder = require('../models/PersonalReminder');
+const { getUserScopedContextIds } = require('../services/eventAccessService');
 const { toIdString, getBlockedIdSet, formatDiscoverableUser } = require('../services/socialPrivacyService');
 const { canAccessSpace } = require('../services/communityPermissionService');
 const { dashboardCache, notifyDashboardUpdate } = require('../services/dashboardCache');
@@ -1046,6 +1049,77 @@ router.get('/social-overview', authMiddleware, async (req, res) => {
         .lean()
     ]);
 
+    // Phase 4: Events, Unified Upcoming & Personal Reminders overview
+    const evtCtx = await getUserScopedContextIds(userId);
+    const nowTime = new Date();
+    const eventScopeOr = [
+      { visibility: { $in: ['public', 'college', null] } },
+      { visibility: { $exists: false } },
+      { hostedBy: userId },
+      { coOrganizers: userId },
+      ...(evtCtx.communityIds.length ? [{ communityId: { $in: evtCtx.communityIds } }] : []),
+      ...(evtCtx.groupIds.length ? [{ studyGroupId: { $in: evtCtx.groupIds } }] : []),
+    ];
+
+    const [
+      registeredEvtRows,
+      createdEventsRaw,
+      recommendedEventsRaw,
+      eventInvitesRaw,
+      pendingRemindersRaw,
+    ] = await Promise.all([
+      EventRegistration.find({ userId, status: { $in: ['registered', 'approved', 'pending', 'waitlisted'] } })
+        .populate({
+          path: 'eventId',
+          populate: [{ path: 'communityId', select: 'name slug' }],
+        })
+        .lean(),
+      Event.find({ $or: [{ hostedBy: userId }, { coOrganizers: userId }] })
+        .sort({ startDate: 1 })
+        .limit(4)
+        .select('title eventType startDate startTime venue isVirtual status lifecycleStatus registrationCount capacity')
+        .lean(),
+      Event.find({
+        status: 'approved',
+        draft: { $ne: true },
+        lifecycleStatus: { $in: ['upcoming', 'live', 'rescheduled'] },
+        endDate: { $gte: nowTime },
+        _id: { $nin: evtCtx.registeredEventIds },
+        $or: eventScopeOr,
+      })
+        .sort({ registrationCount: -1, startDate: 1 })
+        .limit(4)
+        .populate('communityId', 'name slug')
+        .select('title eventType eventMode isVirtual venue startDate startTime registrationCount capacity communityId hostName')
+        .lean(),
+      Invite.find({
+        type: 'event',
+        targetUser: userId,
+        status: 'pending',
+        expiresAt: { $gt: nowTime },
+      })
+        .populate('inviter', 'username full_name avatar_url')
+        .populate('event', 'title eventType startDate startTime venue isVirtual')
+        .limit(4)
+        .lean(),
+      PersonalReminder.find({
+        userId,
+        isCompleted: false,
+      })
+        .sort({ dueAt: 1 })
+        .limit(5)
+        .lean(),
+    ]);
+
+    const upcomingRegisteredEvents = registeredEvtRows
+      .filter((r) => r.eventId && r.eventId.lifecycleStatus !== 'cancelled' && new Date(r.eventId.endDate) >= nowTime)
+      .map((r) => ({
+        ...r.eventId,
+        registrationStatus: r.status,
+      }))
+      .sort((a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime())
+      .slice(0, 4);
+
     res.json({
       suggestions,
       connectionStats: {
@@ -1097,6 +1171,14 @@ router.get('/social-overview', authMiddleware, async (req, res) => {
         myStudyRooms: myStudyRoomsRaw,
         recentLearningActivity: recentLearningRaw,
         classroomInvitations: pendingClassroomInvites
+      },
+      eventsOverview: {
+        upcomingRegistered: upcomingRegisteredEvents,
+        recommended: recommendedEventsRaw,
+        createdEvents: createdEventsRaw,
+        invitations: eventInvitesRaw,
+        todayReminders: pendingRemindersRaw,
+        communityActivities: upcomingCommEvents
       }
     });
   } catch (error) {

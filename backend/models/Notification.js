@@ -152,7 +152,18 @@ const notificationSchema = new mongoose.Schema({
       'classroom_rescheduled',
       'classroom_ended',
       'study_room_invite',
-      'study_room_started'
+      'study_room_started',
+      'event_invite',
+      'event_registration_confirmed',
+      'event_registration_approved',
+      'event_registration_rejected',
+      'event_waitlist_promoted',
+      'event_reminder',
+      'event_postponed',
+      'event_rescheduled',
+      'event_announcement',
+      'event_attendance_confirmed',
+      'personal_reminder_due'
     ],
     required: true
   },

@@ -6,6 +6,8 @@ const Community = require('../models/Community');
 const CommunityMembership = require('../models/CommunityMembership');
 const VirtualClassroom = require('../models/VirtualClassroom');
 const ClassroomParticipant = require('../models/ClassroomParticipant');
+const Event = require('../models/Event');
+const EventRegistration = require('../models/EventRegistration');
 const User = require('../models/User');
 const notificationService = require('./notificationService');
 const emailService = require('./emailService');
@@ -37,13 +39,14 @@ async function createInvite({
   studyGroupId = null,
   communityId = null,
   classroomId = null,
+  eventId = null,
   role = 'member',
   note = '',
   expiresInDays = 7,
   maxUses = 1,
   io = null
 }) {
-  if (!['platform_friend', 'study_group', 'community', 'classroom'].includes(type)) {
+  if (!['platform_friend', 'study_group', 'community', 'classroom', 'event'].includes(type)) {
     const err = new Error('Invalid invite type');
     err.statusCode = 400;
     throw err;
@@ -52,6 +55,7 @@ async function createInvite({
   let group = null;
   let communityDoc = null;
   let classroomDoc = null;
+  let eventDoc = null;
   if (type === 'study_group') {
     if (!studyGroupId || !mongoose.Types.ObjectId.isValid(studyGroupId)) {
       const err = new Error('Valid studyGroupId is required for a study group invitation');
@@ -108,6 +112,24 @@ async function createInvite({
     const isCoHost = (classroomDoc.co_hosts || []).some((id) => toIdString(id) === String(inviterId));
     if (!isHost && !isCoHost && classroomDoc.sessionCategory !== 'study_room') {
       const err = new Error('Only the classroom host or co-hosts can send invitations');
+      err.statusCode = 403;
+      throw err;
+    }
+  } else if (type === 'event') {
+    if (!eventId || !mongoose.Types.ObjectId.isValid(eventId)) {
+      const err = new Error('Valid eventId is required for an event invitation');
+      err.statusCode = 400;
+      throw err;
+    }
+    eventDoc = await Event.findById(eventId);
+    if (!eventDoc) {
+      const err = new Error('Event not found');
+      err.statusCode = 404;
+      throw err;
+    }
+    const isOrg = toIdString(eventDoc.hostedBy) === String(inviterId) || (eventDoc.coOrganizers || []).some((id) => toIdString(id) === String(inviterId));
+    if (eventDoc.visibility === 'invite_only' && !isOrg) {
+      const err = new Error('Only organizers can send invitations for private invite-only events');
       err.statusCode = 403;
       throw err;
     }
@@ -185,6 +207,7 @@ async function createInvite({
     studyGroup: studyGroupId || null,
     community: communityId || null,
     classroom: classroomId || null,
+    event: eventId || null,
     role: assignedRole,
     note: String(note || '').trim().slice(0, 240),
     status: 'pending',
@@ -243,6 +266,20 @@ async function createInvite({
       actionUrl: `/invite/${invite.token}`,
       metadata: { inviteId: invite._id.toString(), token: invite.token, classroomId: classroomDoc._id.toString() }
     });
+  } else if (targetUser && eventDoc) {
+    const inviterUser = await User.findById(inviterId).select('full_name username').lean();
+    const inviterName = inviterUser?.full_name || inviterUser?.username || 'A student';
+    await notificationService.sendNotification({
+      userId: targetUserId,
+      actorId: inviterId,
+      type: 'event_invite',
+      relatedContentId: eventDoc._id,
+      dedupKey: `evt_invite:${eventDoc._id}:${targetUserId}`,
+      title: 'Event Invitation',
+      message: `${inviterName} invited you to "${eventDoc.title}".`,
+      actionUrl: `/invite/${invite.token}`,
+      metadata: { inviteId: invite._id.toString(), token: invite.token, eventId: eventDoc._id.toString() }
+    });
   }
 
   if (io) {
@@ -267,12 +304,13 @@ async function createInvite({
             if (isRoom && pref.toggles.phase3?.study_room_invites === false) allowEmail = false;
             if (!isRoom && pref.toggles.phase3?.classroom_invites === false) allowEmail = false;
           }
+          if (type === 'event' && pref.toggles.phase4?.event_invites === false) allowEmail = false;
         }
       }
       if (allowEmail) {
         const inviterUser = await User.findById(inviterId).select('full_name username').lean();
         const inviterName = inviterUser?.full_name || inviterUser?.username || 'A student';
-        const targetTitle = group?.name || communityDoc?.name || classroomDoc?.title || '';
+        const targetTitle = group?.name || communityDoc?.name || classroomDoc?.title || eventDoc?.title || '';
         emailService
           .sendInvitationEmail(emailRecipient, {
             inviterName,
@@ -296,7 +334,8 @@ async function getInvitePreviewByToken(token) {
     .populate('inviter', 'username full_name avatar_url university department')
     .populate('studyGroup', 'name description category privacy membership_policy member_limit memberships image_url')
     .populate('community', 'name slug description category visibility membershipPolicy memberCount spaceCount coverImage icon')
-    .populate('classroom', 'title description subject scheduled_at duration_minutes sessionCategory studyRoomType visibility participant_count max_participants status');
+    .populate('classroom', 'title description subject scheduled_at duration_minutes sessionCategory studyRoomType visibility participant_count max_participants status')
+    .populate('event', 'title description eventType eventMode isVirtual venue startDate endDate startTime endTime bannerImage status lifecycleStatus registrationCount capacity approvalRequired');
 
   if (!invite) {
     return null;
@@ -357,6 +396,28 @@ async function getInvitePreviewByToken(token) {
       }
     : null;
 
+  const eventSummary = invite.event
+    ? {
+        _id: invite.event._id,
+        title: invite.event.title,
+        description: invite.event.description,
+        eventType: invite.event.eventType,
+        eventMode: invite.event.eventMode,
+        isVirtual: invite.event.isVirtual,
+        venue: invite.event.venue,
+        startDate: invite.event.startDate,
+        endDate: invite.event.endDate,
+        startTime: invite.event.startTime,
+        endTime: invite.event.endTime,
+        bannerImage: invite.event.bannerImage,
+        status: invite.event.status,
+        lifecycleStatus: invite.event.lifecycleStatus,
+        registrationCount: invite.event.registrationCount,
+        capacity: invite.event.capacity,
+        approvalRequired: invite.event.approvalRequired
+      }
+    : null;
+
   return {
     invite: {
       _id: invite._id,
@@ -376,7 +437,8 @@ async function getInvitePreviewByToken(token) {
     inviter: invite.inviter,
     group: groupSummary,
     community: communitySummary,
-    classroom: classroomSummary
+    classroom: classroomSummary,
+    event: eventSummary
   };
 }
 
@@ -438,7 +500,32 @@ async function acceptInviteByToken({ token, userId, io = null }) {
   let joinedGroup = null;
   let joinedCommunity = null;
   let joinedClassroom = null;
-  if (invite.type === 'classroom') {
+  let joinedEvent = null;
+  if (invite.type === 'event') {
+    const evt = await Event.findById(invite.event);
+    if (!evt || evt.lifecycleStatus === 'cancelled' || evt.status === 'rejected') {
+      const err = new Error('This event is no longer available');
+      err.statusCode = 404;
+      throw err;
+    }
+    joinedEvent = { _id: evt._id, title: evt.title };
+    // Auto-create EventRegistration only when no approval/questions needed and open seat exists
+    const existingReg = await EventRegistration.findOne({ eventId: evt._id, userId });
+    if (!existingReg && evt.status === 'approved' && !evt.approvalRequired && (!evt.registrationQuestions || evt.registrationQuestions.length === 0)) {
+      let regStatus = 'registered';
+      if (evt.capacity) {
+        const reserved = await Event.findOneAndUpdate(
+          { _id: evt._id, registrationCount: { $lt: evt.capacity } },
+          { $inc: { registrationCount: 1 } },
+          { returnDocument: 'after' }
+        );
+        if (!reserved && evt.waitlistEnabled !== false) regStatus = 'waitlisted';
+      } else {
+        await Event.findByIdAndUpdate(evt._id, { $inc: { registrationCount: 1 } });
+      }
+      await EventRegistration.create({ eventId: evt._id, userId, status: regStatus }).catch(() => {});
+    }
+  } else if (invite.type === 'classroom') {
     const cls = await VirtualClassroom.findById(invite.classroom);
     if (!cls || cls.status === 'cancelled' || cls.status === 'completed') {
       const err = new Error('This classroom session is no longer active');
@@ -627,6 +714,8 @@ async function acceptInviteByToken({ token, userId, io = null }) {
     ? `/communities/${joinedCommunity.slug}`
     : joinedClassroom
     ? `/classroom/${joinedClassroom._id}`
+    : joinedEvent
+    ? `/events/${joinedEvent._id}`
     : `/profile/${toIdString(invite.inviter)}`;
 
   return {
@@ -637,6 +726,8 @@ async function acceptInviteByToken({ token, userId, io = null }) {
     community: joinedCommunity,
     classroomId: joinedClassroom ? joinedClassroom._id : null,
     classroom: joinedClassroom,
+    eventId: joinedEvent ? joinedEvent._id : null,
+    event: joinedEvent,
     redirectTo,
     inviter: inviterUser,
     connectionStatus: connState.status,
