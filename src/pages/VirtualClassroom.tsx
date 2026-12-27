@@ -10,8 +10,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Video, Users, Calendar, Clock, Plus, Loader2, ExternalLink, LogOut, CheckCircle2, MessageCircle, AlertTriangle, Trash2, Share2, UserPlus, Send, Search, Bell, BellRing, Star, Edit, PlayCircle, LayoutGrid, List, Sparkles, Radio } from "lucide-react";
-import { addDays, format, isSameDay } from "date-fns";
+import { Video, Users, Calendar, Clock, Plus, Loader2, ExternalLink, LogOut, CheckCircle2, MessageCircle, AlertTriangle, Trash2, Share2, UserPlus, Send, Search, Bell, BellRing, Star, Edit, PlayCircle, LayoutGrid, List, Sparkles, Radio, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { addDays, format, isSameDay, startOfWeek } from "date-fns";
 import { useVirtualClassroom } from "@/hooks/useVirtualClassroom";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "@/hooks/use-toast";
@@ -72,6 +72,9 @@ const VirtualClassroom = () => {
   const [verifyingHost, setVerifyingHost] = useState(false);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [selectedDay, setSelectedDay] = useState<Date | null>(null);
+  const [calendarAnchor, setCalendarAnchor] = useState<Date>(() => startOfWeek(new Date(), { weekStartsOn: 0 }));
+  const [quickFilter, setQuickFilter] = useState<'all' | 'live' | 'joined'>('all');
+  const [selectedCollectionId, setSelectedCollectionId] = useState<string | null>(null);
 
   useEffect(() => {
     fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/classrooms/collections`)
@@ -236,9 +239,31 @@ const VirtualClassroom = () => {
       toast({ title: "Failed to follow", variant: "destructive" });
     }
   };
-  const weekStrip = Array.from({ length: 7 }, (_, i) => addDays(new Date(), i));
+  const weekStrip = Array.from({ length: 7 }, (_, i) => addDays(calendarAnchor, i));
+  const currentWeekStart = startOfWeek(new Date(), { weekStartsOn: 0 });
+  const isCurrentWeek = isSameDay(calendarAnchor, currentWeekStart);
   const liveCount = classrooms.filter(isLive).length;
   const joinedCount = Object.values(joined).filter((p: any) => p && p.status !== 'left').length;
+
+  const baseSubjects = ["All", "Technology", "Design", "Business", "Math", "Science"];
+  const extraSubjects = Array.from(
+    new Set(classrooms.map((c) => c.subject).filter((s): s is string => Boolean(s && !baseSubjects.includes(s))))
+  );
+  const availableSubjects = [...baseSubjects, ...extraSubjects];
+
+  const sortedUpcoming = [...classrooms]
+    .filter((c) => c.scheduled_at && c.status !== 'cancelled')
+    .sort((a, b) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime());
+  const nextSession = sortedUpcoming.find((c) => new Date(c.scheduled_at).getTime() >= Date.now() - c.duration_minutes * 60000) || sortedUpcoming[0];
+  const nextSessionDate = nextSession?.scheduled_at ? new Date(nextSession.scheduled_at) : null;
+  const activeCollection = collections.find((col) => (col.id || col._id) === selectedCollectionId);
+  const collectionClassIds = activeCollection
+    ? new Set(
+        (activeCollection.virtual_classroom_collection_items || []).map((item: any) =>
+          String(item?.classroom_id?._id || item?.classroom_id || item)
+        )
+      )
+    : null;
 
   return (
     <div className="min-h-screen bg-[#F6F8FC] dark:bg-background">
@@ -422,18 +447,54 @@ const VirtualClassroom = () => {
             </div>
           </div>
 
-          {/* Compact KPI Tiles + Weekly Schedule Strip */}
+          {/* Interactive KPI Tiles + Navigable Weekly Schedule Strip */}
           <div className="mt-5 pt-5 border-t border-slate-100 dark:border-border grid grid-cols-1 xl:grid-cols-12 gap-4 items-center">
-            <div className="xl:col-span-7 grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="xl:col-span-6 grid grid-cols-2 sm:grid-cols-4 gap-3">
               {[
-                { label: "Sessions", value: classrooms.length, tint: "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300", icon: Video },
-                { label: "Live Now", value: liveCount, tint: "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300", icon: Radio },
-                { label: "Your RSVPs", value: joinedCount, tint: "bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300", icon: CheckCircle2 },
-                { label: "Access", value: "Free", tint: "bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300", icon: Sparkles },
+                { key: "all", label: "Sessions", value: classrooms.length, tint: "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300", icon: Video, interactive: true },
+                { key: "live", label: "Live Now", value: liveCount, tint: "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300", icon: Radio, interactive: true },
+                { key: "joined", label: "Your RSVPs", value: joinedCount, tint: "bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300", icon: CheckCircle2, interactive: true },
+                { key: "free", label: "Access", value: "Free", tint: "bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300", icon: Sparkles, interactive: false },
               ].map((stat) => {
                 const Icon = stat.icon;
+                const isSelectedTile =
+                  (stat.key === "all" && quickFilter === "all" && !selectedDay) ||
+                  (stat.key !== "all" && stat.interactive && quickFilter === stat.key);
+
+                if (!stat.interactive) {
+                  return (
+                    <div key={stat.label} className="rounded-2xl border border-slate-100 dark:border-border bg-slate-50/70 dark:bg-muted/30 px-3.5 py-2.5 flex items-center gap-2.5">
+                      <div className={cn("h-9 w-9 rounded-xl flex items-center justify-center shrink-0", stat.tint)}>
+                        <Icon className="h-4 w-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-medium text-muted-foreground truncate">{stat.label}</p>
+                        <p className="text-base font-bold text-slate-900 dark:text-foreground tabular-nums">{stat.value}</p>
+                      </div>
+                    </div>
+                  );
+                }
+
                 return (
-                  <div key={stat.label} className="rounded-2xl border border-slate-100 dark:border-border bg-slate-50/70 dark:bg-muted/30 px-3.5 py-2.5 flex items-center gap-2.5">
+                  <button
+                    key={stat.label}
+                    type="button"
+                    aria-pressed={isSelectedTile}
+                    onClick={() => {
+                      if (stat.key === "all") {
+                        setQuickFilter("all");
+                        setSelectedDay(null);
+                      } else {
+                        setQuickFilter((prev) => (prev === stat.key ? "all" : (stat.key as "live" | "joined")));
+                      }
+                    }}
+                    className={cn(
+                      "rounded-2xl border px-3.5 py-2.5 flex items-center gap-2.5 text-left transition-all",
+                      isSelectedTile
+                        ? "border-primary/40 bg-primary/5 ring-1 ring-primary/25 shadow-xs"
+                        : "border-slate-100 dark:border-border bg-slate-50/70 dark:bg-muted/30 hover:border-primary/30"
+                    )}
+                  >
                     <div className={cn("h-9 w-9 rounded-xl flex items-center justify-center shrink-0", stat.tint)}>
                       <Icon className="h-4 w-4" />
                     </div>
@@ -441,45 +502,121 @@ const VirtualClassroom = () => {
                       <p className="text-[11px] font-medium text-muted-foreground truncate">{stat.label}</p>
                       <p className="text-base font-bold text-slate-900 dark:text-foreground tabular-nums">{stat.value}</p>
                     </div>
-                  </div>
+                  </button>
                 );
               })}
             </div>
 
-            <div className="xl:col-span-5 flex items-center gap-1.5 overflow-x-auto pb-1 hide-scrollbar justify-start xl:justify-end">
-              <button
-                type="button"
-                onClick={() => setSelectedDay(null)}
-                className={cn(
-                  "px-3 py-2 rounded-2xl text-xs font-medium transition-colors shrink-0 border",
-                  !selectedDay
-                    ? "bg-slate-900 text-white border-slate-900 dark:bg-primary dark:border-primary dark:text-primary-foreground"
-                    : "bg-white dark:bg-card border-slate-200 dark:border-border text-muted-foreground hover:bg-slate-50"
-                )}
-              >
-                All Days
-              </button>
-              {weekStrip.map((day) => {
-                const hasClass = classrooms.some((cls) => isSameDay(new Date(cls.scheduled_at), day));
-                const active = selectedDay ? isSameDay(selectedDay, day) : false;
-                return (
-                  <button
-                    key={day.toISOString()}
+            <div className="xl:col-span-6 space-y-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-1.5">
+                  <Button
                     type="button"
-                    onClick={() => setSelectedDay((prev) => (prev && isSameDay(prev, day) ? null : day))}
+                    variant="outline"
+                    size="icon"
+                    className="h-7 w-7 rounded-full"
+                    aria-label="Previous week"
+                    onClick={() => setCalendarAnchor((prev) => addDays(prev, -7))}
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                  </Button>
+                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 min-w-[105px] text-center">
+                    {format(calendarAnchor, "MMM yyyy")}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="h-7 w-7 rounded-full"
+                    aria-label="Next week"
+                    onClick={() => setCalendarAnchor((prev) => addDays(prev, 7))}
+                  >
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </Button>
+                  {!isCurrentWeek && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 px-2 text-xs rounded-full"
+                      onClick={() => setCalendarAnchor(currentWeekStart)}
+                    >
+                      Today
+                    </Button>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  {nextSessionDate && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 px-2.5 text-[11px] rounded-full border-teal-300/80 text-teal-700 dark:border-teal-500/40 dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-500/10"
+                      onClick={() => {
+                        setCalendarAnchor(startOfWeek(nextSessionDate, { weekStartsOn: 0 }));
+                        setSelectedDay(nextSessionDate);
+                      }}
+                    >
+                      Next: {format(nextSessionDate, "MMM d")}
+                    </Button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDay(null)}
                     className={cn(
-                      "flex flex-col items-center justify-center min-w-[46px] px-2 py-1.5 rounded-2xl border transition-all shrink-0",
-                      active
-                        ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                        : "bg-white dark:bg-card border-slate-200/90 dark:border-border hover:border-primary/40"
+                      "px-2.5 h-7 rounded-full text-[11px] font-medium transition-colors shrink-0 border",
+                      !selectedDay
+                        ? "bg-slate-900 text-white border-slate-900 dark:bg-primary dark:border-primary dark:text-primary-foreground"
+                        : "bg-white dark:bg-card border-slate-200 dark:border-border text-muted-foreground hover:bg-slate-50"
                     )}
                   >
-                    <span className="text-[10px] opacity-75">{format(day, "EEE")}</span>
-                    <span className="text-xs font-bold tabular-nums">{format(day, "d")}</span>
-                    <span className={cn("h-1 w-1 rounded-full mt-0.5", hasClass ? (active ? "bg-white" : "bg-teal-500") : "opacity-0")} />
+                    All Days
                   </button>
-                );
-              })}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-7 gap-1.5">
+                {weekStrip.map((day) => {
+                  const dayCount = classrooms.filter((cls) => cls.scheduled_at && isSameDay(new Date(cls.scheduled_at), day)).length;
+                  const active = selectedDay ? isSameDay(selectedDay, day) : false;
+                  const isToday = isSameDay(day, new Date());
+                  return (
+                    <button
+                      key={day.toISOString()}
+                      type="button"
+                      aria-label={`${format(day, "EEEE, MMM d")}${dayCount > 0 ? `, ${dayCount} session${dayCount > 1 ? 's' : ''}` : ''}`}
+                      aria-pressed={active}
+                      onClick={() => setSelectedDay((prev) => (prev && isSameDay(prev, day) ? null : day))}
+                      className={cn(
+                        "flex flex-col items-center justify-center px-1.5 py-1.5 rounded-2xl border transition-all",
+                        active
+                          ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                          : dayCount > 0
+                          ? "bg-teal-50/70 dark:bg-teal-500/10 border-teal-200/80 dark:border-teal-500/30 hover:border-primary/50"
+                          : isToday
+                          ? "bg-slate-50 dark:bg-muted/40 border-slate-300 dark:border-border hover:border-primary/40"
+                          : "bg-white dark:bg-card border-slate-200/80 dark:border-border hover:border-primary/40"
+                      )}
+                    >
+                      <span className="text-[10px] opacity-75">{format(day, "EEE")}</span>
+                      <span className="text-xs font-bold tabular-nums">{format(day, "d")}</span>
+                      <span
+                        className={cn(
+                          "mt-0.5 text-[9px] font-bold leading-none",
+                          dayCount > 0
+                            ? active
+                              ? "text-white"
+                              : "text-teal-600 dark:text-teal-300"
+                            : "h-1 w-1 rounded-full opacity-0"
+                        )}
+                      >
+                        {dayCount > 0 ? `• ${dayCount}` : ""}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>
@@ -487,22 +624,40 @@ const VirtualClassroom = () => {
         {/* Curated Collections */}
         {collections.length > 0 && (
           <div>
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground mb-3">Curated Collections</h2>
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Curated Collections</h2>
+              {selectedCollectionId && (
+                <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setSelectedCollectionId(null)}>
+                  Clear Collection Filter
+                </Button>
+              )}
+            </div>
             <div className="flex gap-4 overflow-x-auto pb-2 hide-scrollbar">
-              {collections.map(col => (
-                <Card key={col.id} className="min-w-[270px] rounded-[20px] bg-white/95 dark:bg-card border-slate-200/80 dark:border-border shadow-xs shrink-0 hover:shadow-md transition-shadow">
-                  <CardHeader className="pb-2">
-                    <div className="flex items-center gap-2.5">
-                      <SubjectSquircle subject={col.title} size="sm" featured />
-                      <h3 className="font-bold text-sm line-clamp-1">{col.title}</h3>
-                    </div>
-                    <p className="text-xs text-muted-foreground line-clamp-2 mt-1">{col.description}</p>
-                  </CardHeader>
-                  <CardContent className="text-xs font-medium text-teal-600 dark:text-teal-400">
-                    {col.virtual_classroom_collection_items?.length || 0} Sessions included
-                  </CardContent>
-                </Card>
-              ))}
+              {collections.map(col => {
+                const colId = col.id || col._id;
+                const isSelectedCol = selectedCollectionId === colId;
+                return (
+                  <Card
+                    key={colId}
+                    onClick={() => setSelectedCollectionId((prev) => (prev === colId ? null : colId))}
+                    className={cn(
+                      "min-w-[270px] rounded-[20px] bg-white/95 dark:bg-card shadow-xs shrink-0 hover:shadow-md transition-all cursor-pointer",
+                      isSelectedCol ? "border-primary ring-1 ring-primary/30" : "border-slate-200/80 dark:border-border"
+                    )}
+                  >
+                    <CardHeader className="pb-2">
+                      <div className="flex items-center gap-2.5">
+                        <SubjectSquircle subject={col.title} size="sm" featured />
+                        <h3 className="font-bold text-sm line-clamp-1">{col.title}</h3>
+                      </div>
+                      <p className="text-xs text-muted-foreground line-clamp-2 mt-1">{col.description}</p>
+                    </CardHeader>
+                    <CardContent className="text-xs font-medium text-teal-600 dark:text-teal-400">
+                      {col.virtual_classroom_collection_items?.length || 0} Sessions included
+                    </CardContent>
+                  </Card>
+                );
+              })}
             </div>
           </div>
         )}
@@ -510,7 +665,7 @@ const VirtualClassroom = () => {
         {/* Subject Hubs, Language, View Toggle and Search */}
         <div className="flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
           <div className="flex overflow-x-auto pb-1 gap-2 hide-scrollbar flex-1">
-            {["All", "Technology", "Design", "Business", "Math", "Science"].map(subject => (
+            {availableSubjects.map(subject => (
               <Button
                 key={subject}
                 variant={subjectFilter === subject ? "default" : "outline"}
@@ -566,11 +721,24 @@ const VirtualClassroom = () => {
               <Input 
                 type="text" 
                 placeholder="Search classes..." 
-                className="pl-9 rounded-full bg-white dark:bg-card" 
+                className="pl-9 pr-8 rounded-full bg-white dark:bg-card" 
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && refetch(false, searchQuery, subjectFilter)}
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => {
+                    setSearchQuery("");
+                    refetch(false, "", subjectFilter);
+                  }}
+                  className="absolute right-14 top-2.5 text-muted-foreground hover:text-foreground"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
               <Button size="sm" variant="secondary" className="rounded-full shrink-0" onClick={() => refetch(false, searchQuery, subjectFilter)}>
                 Go
               </Button>
@@ -578,12 +746,51 @@ const VirtualClassroom = () => {
           </div>
         </div>
 
+        {(selectedDay || quickFilter !== 'all' || selectedCollectionId) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-primary/20 bg-primary/5 px-4 py-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2 font-medium text-foreground">
+              <span>Active filters:</span>
+              {selectedDay && <Badge variant="secondary">Date: {format(selectedDay, "EEE, MMM d, yyyy")}</Badge>}
+              {quickFilter === 'live' && <Badge variant="destructive">Live Now</Badge>}
+              {quickFilter === 'joined' && <Badge variant="secondary">Your RSVPs</Badge>}
+              {activeCollection && <Badge variant="secondary">Collection: {activeCollection.title}</Badge>}
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2.5 text-xs"
+              onClick={() => {
+                setSelectedDay(null);
+                setQuickFilter('all');
+                setSelectedCollectionId(null);
+              }}
+            >
+              Reset filters
+            </Button>
+          </div>
+        )}
+
         {(() => {
-          const filteredClassrooms = classrooms.filter(c => 
-            (subjectFilter === "All" || c.subject === subjectFilter) &&
-            (languageFilter === "All" || c.language === languageFilter) &&
-            (!selectedDay || isSameDay(new Date(c.scheduled_at), selectedDay))
-          );
+          const qLower = searchQuery.trim().toLowerCase();
+          const filteredClassrooms = classrooms.filter(c => {
+            if (subjectFilter !== "All" && c.subject !== subjectFilter) return false;
+            if (languageFilter !== "All" && c.language !== languageFilter) return false;
+            if (selectedDay && (!c.scheduled_at || !isSameDay(new Date(c.scheduled_at), selectedDay))) return false;
+            if (quickFilter === 'live' && !isLive(c)) return false;
+            if (quickFilter === 'joined') {
+              const p = joined[c.id];
+              if (!p || p.status === 'left') return false;
+            }
+            if (collectionClassIds && !collectionClassIds.has(String(c.id || c._id))) return false;
+            if (qLower) {
+              const hostObj = typeof c.host_id === 'object' ? c.host_id : null;
+              const hostText = `${hostObj?.full_name || ''} ${hostObj?.first_name || ''} ${hostObj?.last_name || ''}`;
+              const hay = `${c.title || ''} ${c.description || ''} ${c.subject || ''} ${(c.tags || []).join(' ')} ${hostText}`.toLowerCase();
+              if (!hay.includes(qLower)) return false;
+            }
+            return true;
+          });
 
           if (error) {
             return (
@@ -743,7 +950,13 @@ const VirtualClassroom = () => {
                               </div>
                             </div>
                             <h3 className="font-bold text-[15px] leading-snug text-slate-900 dark:text-foreground line-clamp-2">
-                              {c.title}
+                              {c.visibility !== 'invite-only' ? (
+                                <Link to={`/class-preview/${c.id}`} className="hover:text-primary transition-colors">
+                                  {c.title}
+                                </Link>
+                              ) : (
+                                c.title
+                              )}
                             </h3>
                           </div>
                         </div>

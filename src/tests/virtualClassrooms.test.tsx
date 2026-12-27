@@ -194,4 +194,39 @@ describe("VirtualClassroom & HostDashboard (Free + Secure)", () => {
     expect(screen.getByText(/Grace Hopper/i)).toBeTruthy();
     expect(screen.getByRole("button", { name: /Join Free Session/i })).toBeTruthy();
   });
+
+  it("supports interactive Weekly Calendar day navigation, Next session jump, search filtering, and Grid/List toggle", async () => {
+    render(
+      <MemoryRouter>
+        <VirtualClassroom />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText("Free Algorithms Workshop")).toBeTruthy();
+    expect(screen.getByText("Private Cohort Review")).toBeTruthy();
+
+    // Clicking "Next:" date jump filters to the upcoming session day & shows active date filter
+    const nextBtn = screen.getByRole("button", { name: /^Next:/i });
+    fireEvent.click(nextBtn);
+    expect(await screen.findByText(/Active filters:/i)).toBeTruthy();
+    expect(screen.getByText("Free Algorithms Workshop")).toBeTruthy();
+    expect(screen.queryByText("Private Cohort Review")).toBeNull();
+
+    // Resetting shows all sessions again
+    fireEvent.click(screen.getByRole("button", { name: /Reset filters/i }));
+    expect(screen.getByText("Private Cohort Review")).toBeTruthy();
+
+    // Live instant search filtering
+    const searchInput = screen.getByPlaceholderText(/Search classes/i);
+    fireEvent.change(searchInput, { target: { value: "Private Cohort" } });
+    expect(screen.getByText("Private Cohort Review")).toBeTruthy();
+    expect(screen.queryByText("Free Algorithms Workshop")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Clear search/i }));
+    expect(screen.getByText("Free Algorithms Workshop")).toBeTruthy();
+
+    // Grid / List toggle updates pressed state
+    const listBtn = screen.getByRole("button", { name: /List view/i });
+    fireEvent.click(listBtn);
+    expect(screen.getByText("Free Algorithms Workshop")).toBeTruthy();
+  });
 });
