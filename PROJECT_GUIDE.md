@@ -7,7 +7,7 @@ This guide is designed so you can **explain StudentHub clearly** (in demos, inte
 ## 1. How to Explain StudentHub (Elevator Pitch -> Deep Dive)
 
 ### 30-Second Explanation
-> **StudentHub** is a full-stack university ecosystem built with React 18, TypeScript, Express 5, MongoDB/Mongoose, and Socket.IO. Instead of scattering campus life across separate apps, students get one unified workspace covering **People & 1:1 Messaging**, **Subject Communities & Role-Gated Spaces**, **Free Jitsi-Backed Virtual Classrooms**, **Hackathon Team Hunt**, **AI ATS Resume Prep (Google Gemini)**, and **Concurrency-Safe Campus Services**.
+> **StudentHub** is a full-stack university ecosystem built with React 18, TypeScript, Express 5, MongoDB/Mongoose, WebRTC, and Socket.IO. Instead of scattering campus life across separate apps, students get one unified workspace covering **People & 1:1 Messaging**, **Subject Communities & Role-Gated Spaces**, **Free WebRTC & Jitsi Virtual Classrooms + Live Study Rooms**, **Hackathon Team Hunt**, **AI ATS Resume Prep (Google Gemini)**, **Welcome & Transactional Email Services**, and **Concurrency-Safe Campus Services**.
 
 ### Core Product Boundaries (Easy Interview Summary)
 | Concept | Role in StudentHub | Key Implementation |
@@ -17,8 +17,9 @@ This guide is designed so you can **explain StudentHub clearly** (in demos, inte
 | **Discussion / Q&A** | Threaded posts (`discussion`, `question`, `announcement`, `showcase`, `poll`) with `@mentions`, reactions, bookmarks, and accepted Q&A answers. | `CommunityPost`, `CommunityComment` |
 | **Study Group** | Smaller peer group with shared learning goal, resources, and group sessions. | `StudyGroup`, `/study-groups` |
 | **Team (Team Hunt)** | Project/hackathon squad recruiting members by skill match. | `Team`, `/team-hunt` |
-| **Virtual Classroom** | Live interactive classroom/meeting room powered by Jitsi + Socket.IO chat/polls/Q&A/recap (no paid video lock-in). | `VirtualClassroom`, `/classrooms` |
-| **People & Connections** | Student discovery, connection requests, mutual friends, 1:1 direct messages, and tokenized friend/group/community invites. | `Connection`, `DirectMessage`, `Invite` |
+| **Virtual Classroom & Study Room** | Pre-join camera/mic lobby, peer WebRTC mesh + screen share + Jitsi stage option, collaborative HTML5 Whiteboard, shared Markdown notes, waiting room admission, shared Pomodoro timer, chat/polls/Q&A/recap (`/classrooms`, `/study-rooms`, `/classroom/:id`). | `VirtualClassroom`, `useWebRTCRoom`, `PreJoinLobby`, `WhiteboardStage` |
+| **Email Services** | StudentHub welcome email on signup/OAuth, verification + resend flow, invite emails, 15-min classroom reminders, job/connection alerts, and XSS-safe templates over SMTP, Resend API, or Gmail OAuth2/App Password. | `emailService.js`, `VerifyEmail.tsx`, `/api/admin/email-status` |
+| **People & Connections** | Student discovery, connection requests, mutual friends, 1:1 direct messages, and tokenized friend/group/community/classroom invites. | `Connection`, `DirectMessage`, `Invite` |
 
 ### Key Architecture Decisions You Should Highlight
 1. **Decoupled Hosting (`Vercel` SPA + `Render` Stateful Node Backend):**  
@@ -43,7 +44,7 @@ platform-blueprint/
 │   ├── config/navigation.ts    # Centralized role-aware navigation & routes
 │   ├── hooks/                  # API hooks (useAuth, useCommandCenterData, usePhase1Social, usePhase2Communities, ...)
 │   ├── pages/                  # 168 route-level page modules
-│   └── tests/                  # Vitest + React Testing Library suites (13 test files, 55 tests)
+│   └── tests/                  # Vitest + React Testing Library suites (14 test files, 62 tests)
 ├── backend/                    # Express 5 + Mongoose 9 + Socket.IO server
 │   ├── config/secrets.js       # Production secret validation
 │   ├── controllers/            # Domain request handlers
@@ -51,8 +52,8 @@ platform-blueprint/
 │   ├── middleware/             # auth, optionalAuth, roleAuth, sanitize, rate limiters
 │   ├── models/                 # 277 Mongoose schemas
 │   ├── routes/                 # 170 Express route modules (server.js mounts all /api/* routes)
-│   ├── services/               # 37 domain services (RBAC, notifications, invites, Gemini, payments)
-│   └── tests/                  # Jest + Supertest + MongoMemoryServer suites (16 suites, 66 tests)
+│   ├── services/               # 37 domain services (RBAC, notifications, invites, email, Gemini, payments)
+│   └── tests/                  # Jest + Supertest + MongoMemoryServer suites (18 suites, 73 tests)
 ├── docs/                       # Architecture, DB, API, security, and audit runbooks
 ├── .github/workflows/ci.yml    # Automated lint, typecheck, test, syntax, and build CI gate
 ├── DEPLOYMENT_GUIDE.md         # Vercel + Render + MongoDB Atlas checklist
@@ -84,10 +85,10 @@ npm run verify
 What `npm run verify` runs in order:
 1. `npm run typecheck` — `tsc -p tsconfig.app.json --noEmit` (catches missing types, broken imports, prop mismatches)
 2. `npm run lint` — `eslint .` (catches hook/lint issues across `src/`, ignoring `dist/` and `coverage/`)
-3. `npm test` — `vitest run` (runs all `13` frontend test suites / `55` tests)
+3. `npm test` — `vitest run` (runs all `14` frontend test suites / `62` tests)
 4. `npm run check:backend` — validates JS syntax (`node --check`) on every `.js` file under `backend/`
 5. `npm run build` — compiles production Vite bundle + PWA service worker (`dist/` + `dist/sw.js`)
-6. `cd backend && npm test` — runs all `16` backend Jest integration & security suites (`66` tests) against `MongoMemoryServer`
+6. `cd backend && npm test` — runs all `18` backend Jest integration & security suites (`73` tests) against `MongoMemoryServer`
 
 ---
 
@@ -121,4 +122,5 @@ Follow this order whenever you build a new module so frontend, backend, permissi
 | Production startup crashes: `Missing or weak JWT_SECRET` | `backend/config/secrets.js` requires high-entropy env vars (`JWT_SECRET`, `JWT_REFRESH_SECRET`, `SESSION_SECRET`, `ENCRYPTION_KEY`) in Render/host Environment settings when `NODE_ENV=production`. |
 | Guest visitors see `401` spam on `/api/auth/me` or `/api/direct-messages/unread-count` | Fixed: use `/api/auth/session` (optional session check) and gate authenticated polling/Socket.IO on confirmed `user` state. |
 | Cross-origin CORS error on deployed site | Ensure `FRONTEND_URL` and `CORS_ALLOWED_ORIGINS` on the backend match the exact deployed Vercel URL (`https://...vercel.app`). |
+| `[EMAIL UNCONFIGURED]` in backend logs | Configure `SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS`, `RESEND_API_KEY`, or `EMAIL_USER`/`EMAIL_PASS` + `EMAIL_FROM` in `backend/.env` or Render Environment. Check status via `GET /api/admin/email-status`. |
 | ESLint complains about `coverage/` files | Already ignored in `eslint.config.js` (`dist`, `coverage`, `backend/coverage`, `node_modules`). |

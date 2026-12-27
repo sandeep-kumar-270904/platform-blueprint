@@ -2,15 +2,17 @@ import React, { useState, useEffect } from "react";
 import { Header } from "@/components/layout/Header";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { Loader2, Download, AlertTriangle } from "lucide-react";
+import { Loader2, Download, AlertTriangle, CheckCircle2, Mail } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { SettingsLayout } from "./SettingsLayout";
 
 export default function AccountSettings() {
   const { user } = useAuth();
   const [exportLoading, setExportLoading] = useState(false);
+  const [resendLoading, setResendLoading] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [deleteEmail, setDeleteEmail] = useState("");
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -172,16 +174,66 @@ export default function AccountSettings() {
     }
   };
 
+  const handleResendVerification = async () => {
+    setResendLoading(true);
+    try {
+      const token = localStorage.getItem('token') || localStorage.getItem('accessToken');
+      const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/auth/resend-verification`, {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        credentials: 'include',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.message || "Failed to resend verification email");
+      toast.success(data.message || "Verification email sent!");
+    } catch (e: any) {
+      toast.error(e?.message || "Failed to send verification email");
+    } finally {
+      setResendLoading(false);
+    }
+  };
+
   return (
     <SettingsLayout>
       <div className="space-y-6">
         <div>
           <h3 className="text-lg font-medium">Account Settings</h3>
           <p className="text-sm text-muted-foreground">
-            Manage your account security and data.
+            Manage your account security, email verification, and data.
           </p>
         </div>
         <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="flex items-center gap-2"><Mail className="h-4 w-4 text-primary" /> Email Verification</span>
+                {user?.isEmailVerified ? (
+                  <Badge variant="secondary" className="gap-1 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                    <CheckCircle2 className="h-3.5 w-3.5" /> Verified
+                  </Badge>
+                ) : (
+                  <Badge variant="outline" className="text-amber-600 border-amber-400">
+                    Pending Verification
+                  </Badge>
+                )}
+              </CardTitle>
+              <CardDescription>
+                Primary account email: <span className="font-medium text-foreground">{user?.email || "—"}</span>
+              </CardDescription>
+            </CardHeader>
+            {!user?.isEmailVerified && (
+              <CardContent>
+                <p className="text-xs text-muted-foreground mb-3">
+                  Confirm your email address to receive session reminders, classroom invitations, and security alerts.
+                </p>
+                <Button variant="outline" size="sm" onClick={handleResendVerification} disabled={resendLoading}>
+                  {resendLoading && <Loader2 className="h-3.5 w-3.5 mr-2 animate-spin" />}
+                  Resend Verification Email
+                </Button>
+              </CardContent>
+            )}
+          </Card>
+
           <Card>
             <CardHeader>
               <CardTitle>Data Export</CardTitle>
