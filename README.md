@@ -16,7 +16,7 @@
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3.4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=for-the-badge)](https://opensource.org/licenses/MIT)
 
-[Live Demo](https://platform-blueprint.vercel.app/) · [Repository](https://github.com/sandeep-kumar-270904/platform-blueprint) · [Deployment Guide](./DEPLOYMENT_GUIDE.md)
+[Live Demo](https://platform-blueprint.vercel.app/) · [Repository](https://github.com/sandeep-kumar-270904/platform-blueprint) · [Project Walkthrough & Maintainer Guide](./PROJECT_GUIDE.md) · [Deployment Guide](./DEPLOYMENT_GUIDE.md)
 
 </div>
 
@@ -57,12 +57,13 @@ StudentHub unifies these workflows in a single React + Express + MongoDB platfor
 - **Verified Campus Services**: Combines hostel/roommate matching with concurrency-safe repair slot reservations backed by MongoDB unique partial indexes.
 
 ## 7. Key Features
-- **Authentication & Role-Based Access Control**: JWT access/refresh tokens, Passport OAuth 2.0 (Google, GitHub, LinkedIn), device tracking, and role guards (`user`, `student`, `recruiter`, `admin`, plus verified host permissions).
-- **AI Career & Placement Suite**: Gemini-backed ATS resume scoring, learning path generation, offer analysis, and DSA/Company Prep tracking.
+- **People, Connections & 1:1 Direct Messaging**: Student discovery (`/people`), connection requests, 1:1 Socket.IO direct messaging (`/messages`), tokenized friend & community/study-group invitations (`/invite/:token`), privacy controls, and notification preferences.
+- **Communities, Spaces & Collaborative Workspaces**: Subject communities (`/communities`, `/communities/:idOrSlug`) with role-gated spaces (`announcements`, `general`, `qa`, `resources`, `showcase`, `events`), threaded discussions with `@mentions`, Q&A accepted answers, curated resources, linked live sessions, and moderator audit logs.
+- **Unified Command Center Dashboard**: Single dashboard aggregating learning stats, peer suggestions, direct chats, study groups, community discussions, open Q&A, schedule calendar, and cross-module activity feed.
 - **Events, Hackathons & Team Matchmaking**: Multi-step event creation with admin moderation, waitlist/registration flows, and skill-matched team discovery (`Team Hunt`).
-- **Real-Time Virtual Classrooms & Tournaments**: Live Socket.IO rooms for interactive whiteboards, quiz buzzers, team messaging, and live notifications.
-- **Concurrency-Safe Service Reservations**: Atomic MongoDB slot holds (`RepairSlotHold`) with background expiration cleanup (`slotExpirationWorker`) to prevent double-booking.
-- **Community, Notes & Campus Living**: Peer Q&A, study groups, notes sharing, verified college/hostel reviews, roommate matching, and Stripe-backed payment/webhook flows.
+- **Real-Time Virtual Classrooms & Tournaments**: Live Socket.IO rooms for interactive whiteboards, quiz buzzers, team messaging, and free Jitsi-backed virtual classrooms.
+- **AI Career & Placement Suite**: Gemini-backed ATS resume scoring, learning path generation, offer analysis, and DSA/Company Prep tracking.
+- **Concurrency-Safe Service Reservations & Living**: Atomic MongoDB slot holds (`RepairSlotHold`) with background expiration cleanup (`slotExpirationWorker`), verified college/hostel reviews, roommate matching, and Stripe webhook flows.
 
 ## 8. Architecture
 
@@ -71,7 +72,7 @@ StudentHub unifies these workflows in a single React + Express + MongoDB platfor
 ```mermaid
 graph TB
     subgraph Client_Tier ["Client Presentation Layer (React 18 + Vite)"]
-        SPA["172 Page Views / Responsive SPA"]
+        SPA["168 Page Views / 349 Components SPA"]
         State["TanStack React Query + Auth Context + i18next"]
         PWA["Vite PWA Service Worker"]
     end
@@ -82,8 +83,8 @@ graph TB
     end
 
     subgraph Service_Tier ["Application & Real-Time Engine (Express 5 + Node.js)"]
-        API["167 Express Route Modules"]
-        Services["34 Domain & Integration Services"]
+        API["170 Express Route Modules"]
+        Services["37 Domain & Integration Services"]
         AuthSvc["JWT + Passport OAuth + Role Guards"]
         SocketServer["Socket.IO Real-Time Server"]
         Workers["Background Cron & Expiration Workers"]
@@ -95,7 +96,7 @@ graph TB
     end
 
     subgraph Data_Tier ["Persistence Layer"]
-        Mongoose["Mongoose 9 ODM (267 Models)"]
+        Mongoose["Mongoose 9 ODM (277 Models)"]
         MongoDB[("MongoDB Atlas")]
     end
 
@@ -125,10 +126,10 @@ graph LR
     D --> DB[("MongoDB Atlas")]
 ```
 
-- **Routes (`backend/routes/`)**: 167 modular route files mapping REST endpoints, upload handling (`multer`), and webhook raw-body parsing (`/api/webhooks`).
+- **Routes (`backend/routes/`)**: 170 modular route files mapping REST endpoints, upload handling (`multer`), and webhook raw-body parsing (`/api/webhooks`).
 - **Middleware (`backend/middleware/`)**: Request rate limiting (`authLimiter`, `globalLimiter`), recursive DOMPurify input sanitization (`sanitize.js`), JWT verification, and role-based guards (`roleAuth.js`).
-- **Controllers & Services (`backend/controllers/`, `backend/services/`)**: Domain logic across 34 service modules covering Gemini AI orchestration, review fraud checks, college review aggregation, notifications, and gamification.
-- **Mongoose Models (`backend/models/`)**: 267 schema definitions enforcing validation rules, enums, compound indexes, and MongoDB relationship references.
+- **Controllers & Services (`backend/controllers/`, `backend/services/`)**: Domain logic across 37 service modules covering Gemini AI orchestration, community RBAC permissions (`communityPermissionService`), social privacy, review fraud checks, college review aggregation, notifications, and gamification.
+- **Mongoose Models (`backend/models/`)**: 277 schema definitions enforcing validation rules, enums, compound indexes, and MongoDB relationship references.
 
 ### 8.3 AI & Resume Scoring Pipeline
 
@@ -195,11 +196,11 @@ erDiagram
 
 | Layer | Technologies | Role in Codebase |
 |:---|:---|:---|
-| **Frontend UI** | React 18.3, TypeScript 5.8, Vite 5.4 | Component SPA (`172` pages), fast Vite bundling, PWA support (`vite-plugin-pwa`) |
+| **Frontend UI** | React 18.3, TypeScript 5.8, Vite 5.4 | Component SPA (`168` pages, `349` components), fast Vite bundling, PWA support (`vite-plugin-pwa`) |
 | **Styling & Components** | Tailwind CSS 3.4, Radix UI, Shadcn UI, Recharts, Leaflet | Accessible primitives, responsive dashboards, charts, and campus maps |
 | **Client State & i18n** | TanStack React Query 5, React Router 6, i18next | Server-state caching, routing, and English/Telugu (`en`/`te`) localization |
-| **Backend Runtime** | Node.js, Express 5.2 | REST API gateway (`167` route modules, `34` services) |
-| **Database & ODM** | MongoDB Atlas, Mongoose 9.7 | Persistence across `267` schemas, aggregation pipelines, and partial unique indexes |
+| **Backend Runtime** | Node.js, Express 5.2 | REST API gateway (`170` route modules, `37` services) |
+| **Database & ODM** | MongoDB Atlas, Mongoose 9.7 | Persistence across `277` schemas, aggregation pipelines, and partial unique indexes |
 | **Real-Time & Video** | Socket.IO 4.8, Jitsi React SDK | Low-latency rooms, quiz buzzers, notifications, and video classrooms |
 | **AI & Payments** | Google Generative AI (`@google/generative-ai`), Stripe | ATS resume scoring, AI learning paths, and verified webhook payments |
 | **Security & Auth** | JWT, bcryptjs, Passport (Google/GitHub/LinkedIn), DOMPurify, Rate Limit, Turnstile | Multi-provider auth, sanitization, bot protection, and endpoint rate limits |
@@ -235,11 +236,12 @@ cd backend && npm install && cd ..
 cp backend/.env.example backend/.env
 
 # 5. Start both Vite frontend (:8080) and Express backend (:5000)
-npm run start:all
+npm run dev
 ```
 
 - **Frontend URL**: `http://localhost:8080`
 - **Backend API & Health Check**: `http://localhost:5000/api/health`
+- **Full Walkthrough & Maintainer Handbook**: See [`PROJECT_GUIDE.md`](./PROJECT_GUIDE.md).
 
 ## 12. Environment Variables
 
@@ -249,46 +251,62 @@ PORT=5000
 NODE_ENV=development
 MONGO_URI=mongodb+srv://<username>:<password>@cluster.mongodb.net/database?retryWrites=true&w=majority
 JWT_SECRET=your_super_secret_jwt_key
+JWT_REFRESH_SECRET=your_refresh_secret_key
 SESSION_SECRET=your_session_secret
 FRONTEND_URL=http://localhost:8080
 GEMINI_API_KEY=your_gemini_api_key_here
 ```
 
 ### Frontend (optional `.env` in root for production/custom backend)
+> Set `VITE_API_URL` as the **origin only** (no trailing `/api` or `/`), because client API calls already prepend `/api/...`.
 ```env
-VITE_API_URL=https://your-backend-service.onrender.com/api
+VITE_API_URL=https://your-backend-service.onrender.com
 ```
 
 ## 13. Testing
-Automated test suites and CI configuration live in:
+Automated test suites (`16` backend Jest suites / `66` tests and `13` frontend Vitest suites / `55` tests) and CI configuration live in:
 
 ```text
 platform-blueprint/
 ├── backend/tests/
-│   ├── auth.test.js           # Authentication route & token assertions
-│   ├── events.test.js         # Event listing & lifecycle tests
-│   ├── teams.test.js          # Team workflows
-│   ├── reservations.test.js   # Slot reservation checks
-│   ├── resume.test.js         # Resume & ATS endpoints
-│   └── health.test.js         # /api/health readiness check
+│   ├── auth.test.js                    # Authentication, tokens & session security
+│   ├── classrooms.test.js              # Virtual classroom permissions & flows
+│   ├── events.test.js                  # Event listing & lifecycle tests
+│   ├── phase1Ecosystem.test.js         # People, connections, DMs & invites
+│   ├── phase1Security.test.js          # Social privacy & negative security cases
+│   ├── phase2Communities.test.js       # Communities, spaces, Q&A & moderation
+│   ├── phase3BackendRepairs.test.js    # Backend hardening & concurrency checks
+│   ├── phase4SecurityAudit.test.js     # Security controls & RBAC regression
+│   ├── reservations.test.js            # Slot reservation checks
+│   ├── resume.test.js                  # Resume & ATS endpoints
+│   ├── teams.test.js                   # Team workflows
+│   └── integration/                    # Phase 6 integrations & reliability tests
 ├── src/tests/
-│   ├── auth.test.tsx          # Frontend auth component tests
-│   └── events.test.tsx        # Frontend event UI tests
+│   ├── auth.test.tsx                   # Frontend auth component tests
+│   ├── careerPlacement.test.tsx        # Career & placement workflows
+│   ├── componentSystem.test.tsx        # UI design system checks
+│   ├── events.test.tsx                 # Frontend event UI tests
+│   ├── phase1SocialEcosystem.test.tsx  # People, messaging, invites & notifications
+│   ├── phase2Communities.test.tsx      # Communities, spaces, Q&A & search
+│   ├── shellNavigation.test.tsx        # Navigation & Command Center dashboard
+│   ├── virtualClassrooms.test.tsx      # Virtual classroom UI tests
+│   └── xssSelfXssProtection.test.tsx   # DOMPurify & XSS guards
 ├── cypress/
 │   └── e2e/innovation-dashboard.cy.ts
-└── .github/workflows/ci.yml   # GitHub Actions CI workflow
+└── .github/workflows/ci.yml            # GitHub Actions CI workflow
 ```
 
-**Running Tests Locally:**
+**Running Tests & Full Build Verification Locally:**
 ```bash
-# Frontend component tests (Vitest)
-npx vitest run
+# Single pre-push check (typecheck + lint + Vitest + backend syntax + Vite build + Jest)
+npm run verify
 
-# Backend tests (Jest)
-cd backend && npm test
-
-# Lint check
-npm run lint
+# Or run individual gates:
+npm run typecheck           # TypeScript strict check
+npm run lint                # ESLint check
+npm test                    # Frontend Vitest suite
+npm run build               # Production Vite build + PWA service worker
+cd backend && npm test      # Backend Jest + MongoMemoryServer suite
 ```
 
 ## 14. Deployment
@@ -308,22 +326,20 @@ Security measures implemented across [`backend/server.js`](./backend/server.js) 
 ## 16. Limitations
 - **In-Process Background Jobs & Workers**: Scheduled jobs and expiration workers run inside the Express Node process; horizontal scaling across multiple backend instances requires moving jobs to a dedicated queue (e.g., BullMQ + Redis) to avoid duplicate execution.
 - **Single-Instance Socket.IO State**: Socket.IO rooms rely on single-node memory unless paired with `@socket.io/redis-adapter`.
-- **Expanding Automated Test Depth**: The core Jest/Vitest test files and CI workflow are established, and deeper end-to-end coverage with an isolated MongoDB memory test harness is ongoing.
-- **External Service Dependencies**: Live AI scoring depends on `GEMINI_API_KEY` availability (falling back to mock output locally when omitted), and live database features require reachable MongoDB Atlas/local DNS.
+- **External Service Dependencies**: Live AI scoring depends on `GEMINI_API_KEY` availability (falling back to deterministic output locally when omitted), email delivery depends on SMTP/Resend configuration, and live persistence requires reachable MongoDB.
 
 ## 17. Future Work
 - **Distributed Real-Time & Job Queues**: Add Redis + `@socket.io/redis-adapter` and BullMQ for multi-instance backend scaling.
-- **Expanded Integration & E2E Coverage**: Wire `mongodb-memory-server` across all backend Jest suites and add a root `test` script matching the CI workflow.
-- **Security Hardening**: Add `helmet` HTTP security headers and explicit `express-mongo-sanitize` key filtering alongside the existing DOMPurify sanitizer.
-- **Mobile Experience**: Package responsive workflows into a dedicated mobile client or enhanced offline-first PWA experience.
+- **Live Browser E2E Coverage**: Expand Cypress/Playwright E2E tests covering full multi-user real-time classroom and community flows against staging databases.
+- **Additional Compliance Hardening**: Ongoing periodic dependency patching (`npm audit`) and persistent object storage (S3/R2) for user uploads.
 
 ## 18. My Role
 
 **Full-Stack Developer**
 
 Designed and built the application end-to-end:
-- **Frontend**: Implemented the React 18 + TypeScript + Tailwind/Shadcn UI experience across `172` pages, localized UI (`en`/`te`), and PWA setup.
-- **Backend & APIs**: Engineered the Express 5 REST API (`167` route modules, `34` service modules), JWT + OAuth 2.0 auth, and role-based access control.
-- **Database Modeling**: Modeled `267` Mongoose schemas with compound, sparse, and partial unique indexes on MongoDB.
-- **Real-Time & AI**: Built Socket.IO virtual classroom/quiz workflows and Gemini AI resume/career pipelines with retry and quota controls.
-- **Quality & Deployment**: Set up Vitest/Jest/Cypress foundations, GitHub Actions CI, and decoupled Vercel + persistent backend deployment guides.
+- **Frontend**: Implemented the React 18 + TypeScript + Tailwind/Shadcn UI experience across `168` pages and `349` components, localized UI (`en`/`te`), and PWA setup.
+- **Backend & APIs**: Engineered the Express 5 REST API (`170` route modules, `37` service modules), JWT + OAuth 2.0 auth, community RBAC, and role-based access control.
+- **Database Modeling**: Modeled `277` Mongoose schemas with compound, sparse, and partial unique indexes on MongoDB.
+- **Real-Time & AI**: Built Socket.IO virtual classroom/community/messaging workflows and Gemini AI resume/career pipelines with retry and quota controls.
+- **Quality & Deployment**: Established automated `mongodb-memory-server` Jest (`16` suites) and Vitest (`13` suites) pipelines, `npm run verify`, GitHub Actions CI, and decoupled Vercel + Render deployment guides.

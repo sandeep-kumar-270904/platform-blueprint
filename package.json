@@ -7,10 +7,13 @@
     "dev": "concurrently -k -n \"API,WEB\" -c \"cyan,green\" \"cd backend && npm start\" \"vite\"",
     "dev:web": "vite",
     "dev:api": "cd backend && npm run dev",
+    "typecheck": "tsc -p tsconfig.app.json --noEmit",
+    "check:backend": "node -e \"const fs=require('fs'),path=require('path'),{execFileSync}=require('child_process');(function w(d){for(const e of fs.readdirSync(d,{withFileTypes:true})){if(['node_modules','coverage','logs','uploads','private_uploads'].includes(e.name))continue;const p=path.join(d,e.name);if(e.isDirectory())w(p);else if(e.name.endsWith('.js'))execFileSync(process.execPath,['--check',p],{stdio:'inherit'});}})('backend');\"",
     "build": "vite build",
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
     "test": "vitest run",
+    "verify": "npm run typecheck && npm run lint && npm test && npm run check:backend && npm run build && cd backend && npm test",
     "preview": "vite preview",
     "start:all": "concurrently \"npm run dev:web\" \"cd backend && npm start\""
   },

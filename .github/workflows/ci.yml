@@ -30,10 +30,10 @@ jobs:
         run: npm run lint
 
       - name: Run Frontend TypeScript Gate
-        run: npx tsc -p tsconfig.app.json --noEmit
+        run: npm run typecheck
 
       - name: Validate Backend JavaScript Syntax
-        run: node -e "const fs=require('fs'),path=require('path'),{execFileSync}=require('child_process');(function w(d){for(const e of fs.readdirSync(d,{withFileTypes:true})){if(['node_modules','coverage','logs','uploads'].includes(e.name))continue;const p=path.join(d,e.name);if(e.isDirectory())w(p);else if(e.name.endsWith('.js'))execFileSync(process.execPath,['--check',p],{stdio:'inherit'});}})('backend');"
+        run: npm run check:backend
 
       - name: Run Frontend Unit & Integration Tests (Vitest)
         run: npm run test
