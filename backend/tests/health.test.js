@@ -35,17 +35,99 @@ describe('Backend Health, Readiness, Production Config & Security Headers', () =
     expect(res.headers['x-content-type-options']).toBe('nosniff');
   });
 
-  test('validateDeploymentSecrets enforces JWT_SECRET, JWT_REFRESH_SECRET, SESSION_SECRET & ENCRYPTION_KEY in production', () => {
+  test('validateDeploymentSecrets enforces JWT_SECRET, JWT_REFRESH_SECRET, SESSION_SECRET & ENCRYPTION_KEY and reports all invalid keys at once', () => {
+    const keys = ['NODE_ENV', 'JWT_SECRET', 'JWT_REFRESH_SECRET', 'SESSION_SECRET', 'ENCRYPTION_KEY'];
+    const backup = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+
+    try {
+      process.env.NODE_ENV = 'production';
+      delete process.env.JWT_SECRET;
+      process.env.JWT_REFRESH_SECRET = 'replace_with_secret';
+      process.env.SESSION_SECRET = 'short';
+      delete process.env.ENCRYPTION_KEY;
+
+      const { validateDeploymentSecrets, getJwtSecret } = require('../config/secrets');
+      let caught;
+      try {
+        validateDeploymentSecrets();
+      } catch (err) {
+        caught = err;
+      }
+      expect(caught).toBeTruthy();
+      expect(caught.message).toMatch(/JWT_SECRET/);
+      expect(caught.message).toMatch(/JWT_REFRESH_SECRET/);
+      expect(caught.message).toMatch(/SESSION_SECRET/);
+      expect(caught.message).toMatch(/ENCRYPTION_KEY/);
+
+      process.env.JWT_SECRET = 'a'.repeat(64);
+      process.env.JWT_REFRESH_SECRET = 'b'.repeat(64);
+      process.env.SESSION_SECRET = 'c'.repeat(64);
+      process.env.ENCRYPTION_KEY = 'd'.repeat(64);
+      expect(() => validateDeploymentSecrets()).not.toThrow();
+      expect(getJwtSecret()).toBe('a'.repeat(64));
+    } finally {
+      for (const k of keys) {
+        if (backup[k] !== undefined) process.env[k] = backup[k];
+        else delete process.env[k];
+      }
+    }
+  });
+
+  test('JWT signing & authMiddleware verify tokens using getJwtSecret() in production mode', async () => {
+    const jwt = require('jsonwebtoken');
+    const User = require('../models/User');
+    const authMiddleware = require('../middleware/auth');
     const prevEnv = process.env.NODE_ENV;
-    const prevEnc = process.env.ENCRYPTION_KEY;
-    process.env.NODE_ENV = 'production';
-    delete process.env.ENCRYPTION_KEY;
+    const prevSecret = process.env.JWT_SECRET;
+    const spy = jest.spyOn(User, 'findById').mockResolvedValue({
+      _id: '507f1f77bcf86cd799439011',
+      role: 'student',
+      banned: false,
+      quizBanned: false,
+      community_suspended: false,
+      deletedAt: null,
+      adminRole: null
+    });
 
-    const { validateDeploymentSecrets } = require('../config/secrets');
-    expect(() => validateDeploymentSecrets()).toThrow(/Missing or weak/);
+    try {
+      process.env.NODE_ENV = 'production';
+      process.env.JWT_SECRET = 'prod_verified_jwt_secret_64_chars_minimum_entropy_0123456789abcd';
+      const { getJwtSecret } = require('../config/secrets');
+      const token = jwt.sign({ id: '507f1f77bcf86cd799439011', role: 'student' }, getJwtSecret(), { expiresIn: '15m' });
 
-    process.env.NODE_ENV = prevEnv;
-    if (prevEnc) process.env.ENCRYPTION_KEY = prevEnc;
+      const app = express();
+      app.get('/protected', authMiddleware, (req, res) => res.json({ ok: true, userId: req.user.id }));
+
+      const okRes = await request(app).get('/protected').set('Authorization', `Bearer ${token}`);
+      expect(okRes.statusCode).toBe(200);
+      expect(okRes.body.userId).toBe('507f1f77bcf86cd799439011');
+
+      const badRes = await request(app).get('/protected').set('Authorization', 'Bearer invalid.jwt.token');
+      expect(badRes.statusCode).toBe(401);
+    } finally {
+      spy.mockRestore();
+      process.env.NODE_ENV = prevEnv;
+      if (prevSecret !== undefined) process.env.JWT_SECRET = prevSecret;
+      else delete process.env.JWT_SECRET;
+    }
+  });
+
+  test('server.js subprocess refuses production startup when secrets are missing and reports all missing keys', () => {
+    const { spawnSync } = require('child_process');
+    const cleanEnv = { ...process.env, NODE_ENV: 'production' };
+    delete cleanEnv.JWT_SECRET;
+    delete cleanEnv.JWT_REFRESH_SECRET;
+    delete cleanEnv.SESSION_SECRET;
+    delete cleanEnv.ENCRYPTION_KEY;
+
+    const result = spawnSync(process.execPath, ['server.js'], {
+      cwd: path.join(__dirname, '..'),
+      env: cleanEnv,
+      encoding: 'utf8',
+      timeout: 15000
+    });
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('[SECURITY] Missing or weak JWT_SECRET, JWT_REFRESH_SECRET, SESSION_SECRET, ENCRYPTION_KEY');
   });
 
   test('cors.js restricts origins strictly to FRONTEND_URL / CORS_ALLOWED_ORIGINS when NODE_ENV=production', () => {

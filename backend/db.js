@@ -3,7 +3,12 @@ const path = require('path');
 const mongoose = require('mongoose');
 const dotenv = require('dotenv');
 
-dotenv.config();
+const envFile = process.env.NODE_ENV === 'production' ? '.env.production' :
+                process.env.NODE_ENV === 'staging' ? '.env.staging' : '.env';
+const envPath = path.resolve(__dirname, envFile);
+if (fs.existsSync(envPath)) {
+  dotenv.config({ path: envPath, quiet: true });
+}
 
 const attachConnectionListeners = () => {
   mongoose.connection.on('error', err => {
@@ -15,12 +20,24 @@ const attachConnectionListeners = () => {
   });
 };
 
+const isPlaceholderMongoUri = (uri) => {
+  if (!uri || typeof uri !== 'string') return true;
+  const trimmed = uri.trim();
+  if (!trimmed) return true;
+  return /<[^>]+>|replace_with_/i.test(trimmed);
+};
+
 const connectDB = async () => {
   try {
     let mongoUri = process.env.MONGO_URI;
+    const isProd = process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'staging';
 
-    if (mongoUri) {
-      const isProd = process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'staging';
+    if (isProd && isPlaceholderMongoUri(mongoUri)) {
+      console.error('MONGO_URI is missing or contains placeholder values in deployed environment.');
+      process.exit(1);
+    }
+
+    if (mongoUri && !isPlaceholderMongoUri(mongoUri)) {
       const allowLocalDevFallback = !isProd && process.env.ALLOW_LOCAL_DEV_DB !== 'false';
       try {
         console.log('Attempting to connect to MongoDB...');

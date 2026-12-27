@@ -18,12 +18,21 @@ function isDeployedEnv() {
   return env === 'production' || env === 'staging';
 }
 
+const PLACEHOLDER_PREFIXES = ['replace_with_', 'your-', 'example_'];
+
+function isWeakOrMissingSecret(trimmed) {
+  if (!trimmed || WEAK_SECRETS.has(trimmed) || trimmed.length < 16) return true;
+  const lower = trimmed.toLowerCase();
+  if (lower.includes('<') && lower.includes('>')) return true;
+  return PLACEHOLDER_PREFIXES.some((prefix) => lower.startsWith(prefix));
+}
+
 function getOrValidateSecret(envKey) {
   const raw = process.env[envKey];
   const trimmed = typeof raw === 'string' ? raw.trim() : '';
 
   if (isDeployedEnv()) {
-    if (!trimmed || WEAK_SECRETS.has(trimmed) || trimmed.length < 16) {
+    if (isWeakOrMissingSecret(trimmed)) {
       throw new Error(
         `[SECURITY] Missing or weak ${envKey} in ${process.env.NODE_ENV} environment. Refusing to start.`
       );
@@ -31,7 +40,7 @@ function getOrValidateSecret(envKey) {
     return trimmed;
   }
 
-  if (trimmed && !WEAK_SECRETS.has(trimmed)) {
+  if (!isWeakOrMissingSecret(trimmed)) {
     return trimmed;
   }
 
@@ -62,11 +71,22 @@ function getEncryptionKey() {
 }
 
 function validateDeploymentSecrets() {
-  if (isDeployedEnv()) {
-    getJwtSecret();
-    getJwtRefreshSecret();
-    getSessionSecret();
-    getEncryptionKey();
+  if (!isDeployedEnv()) return;
+
+  const requiredKeys = ['JWT_SECRET', 'JWT_REFRESH_SECRET', 'SESSION_SECRET', 'ENCRYPTION_KEY'];
+  const invalid = [];
+  for (const key of requiredKeys) {
+    try {
+      getOrValidateSecret(key);
+    } catch {
+      invalid.push(key);
+    }
+  }
+
+  if (invalid.length > 0) {
+    throw new Error(
+      `[SECURITY] Missing or weak ${invalid.join(', ')} in ${process.env.NODE_ENV} environment. Refusing to start. Set these variables in your host Environment settings (e.g., Render Dashboard -> Environment).`
+    );
   }
 }
 

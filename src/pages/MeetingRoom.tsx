@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { JitsiMeeting } from "@jitsi/react-sdk";
 import { useAuth } from "@/hooks/useAuth";
@@ -7,8 +7,10 @@ import { Loader2, AlertTriangle } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { MeetingSidebar } from "@/components/virtual-classroom/MeetingSidebar";
 import { io, Socket } from "socket.io-client";
+import { API_ORIGIN } from "@/lib/api";
+import { safeHref } from "@/lib/safeUrl";
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+const API_URL = API_ORIGIN;
 const JITSI_DOMAIN = import.meta.env.VITE_JITSI_DOMAIN || 'meet.jit.si';
 
 const MeetingRoom = () => {
@@ -23,6 +25,7 @@ const MeetingRoom = () => {
   const [startWithVideo, setStartWithVideo] = useState(false);
   const [duplicateConnection, setDuplicateConnection] = useState(false);
   const [jitsiApi, setJitsiApi] = useState<any>(null);
+  const jitsiApiRef = useRef<any>(null);
   const [focusMode, setFocusMode] = useState(() => localStorage.getItem("focusMode") === "true");
   const [lowBandwidth, setLowBandwidth] = useState(false);
   const [manualLowBandwidth, setManualLowBandwidth] = useState(false);
@@ -124,11 +127,12 @@ const MeetingRoom = () => {
 
     newSocket.on('settings_updated', (newSettings: any) => {
       try {
-        if (jitsiApi && newSettings.mute_all && isHost) {
-          jitsiApi.executeCommand('muteEveryone');
+        const api = jitsiApiRef.current;
+        if (api && newSettings.mute_all && isHost) {
+          api.executeCommand('muteEveryone');
         }
-        if (jitsiApi && newSettings.is_locked !== undefined && isHost) {
-          jitsiApi.executeCommand('toggleLobby', newSettings.is_locked);
+        if (api && newSettings.is_locked !== undefined && isHost) {
+          api.executeCommand('toggleLobby', newSettings.is_locked);
         }
       } catch (e) {
         console.error("Error executing Jitsi synced command", e);
@@ -141,7 +145,7 @@ const MeetingRoom = () => {
       newSocket.disconnect();
       setSocket(null);
     };
-  }, [id, classroom, consentGiven, duplicateConnection, isSandbox, jitsiApi, isHost]);
+  }, [id, classroom, consentGiven, duplicateConnection, isSandbox, isHost]);
 
   if (loading || !classroom) {
     return (
@@ -205,8 +209,17 @@ const MeetingRoom = () => {
             startWithAudioMuted: !isHost,
             startWithVideoMuted: !startWithVideo || lowBandwidth || manualLowBandwidth,
             prejoinPageEnabled: false,
+            prejoinConfig: { enabled: false },
             disableDeepLinking: true,
-            transcribingEnabled: true,
+            disableThirdPartyRequests: true,
+            analytics: { disabled: true },
+            gravatar: { disabled: true },
+            transcribingEnabled: false,
+            faceLandmarks: {
+              enableFaceCentering: false,
+              enableFaceExpressionsDetection: false,
+              enableDisplayFaceExpressions: false
+            },
             resolution: (lowBandwidth || manualLowBandwidth) ? 180 : 720,
             constraints: {
               video: {
@@ -232,9 +245,20 @@ const MeetingRoom = () => {
             email: userEmail
           }}
           onApiReady={(externalApi) => {
+            jitsiApiRef.current = externalApi;
             setJitsiApi(externalApi);
             externalApi.addListener('videoConferenceLeft', async () => {
               navigate(`/classroom/${id}/recap`);
+            });
+            externalApi.addListener('conferenceFailed', (err: any) => {
+              if (err?.error === 'conference.connectionError.membersOnly') {
+                toast({
+                  title: "Lobby / Moderator Authentication",
+                  description: isHost
+                    ? "Sign in on Jitsi if prompted to unlock moderator access for this room."
+                    : "Waiting for the classroom host to open the room."
+                });
+              }
             });
             externalApi.addListener('cameraError', () => {
               toast({ title: "Camera Blocked", description: "Your camera is denied or unavailable. Joining in audio-only mode.", variant: "destructive" });
@@ -244,6 +268,7 @@ const MeetingRoom = () => {
             });
           }}
           getIFrameRef={(iframeRef) => {
+            iframeRef.removeAttribute('allowfullscreen');
             iframeRef.style.height = '100%';
             iframeRef.style.width = '100%';
           }}
@@ -268,7 +293,7 @@ const MeetingRoom = () => {
           </button>
           {consentGiven && (
             <a
-              href={classroom.external_video_url && /^https?:\/\//i.test(classroom.external_video_url) ? classroom.external_video_url : `https://${JITSI_DOMAIN}/${jitsiRoomName}`}
+              href={safeHref(classroom.external_video_url && /^https?:\/\//i.test(classroom.external_video_url) ? classroom.external_video_url : `https://${JITSI_DOMAIN}/${jitsiRoomName}`, { allowRelative: false })}
               target="_blank"
               rel="noopener noreferrer"
               className="bg-black/60 hover:bg-black/85 text-white px-3 py-1.5 rounded text-xs sm:text-sm backdrop-blur transition border border-white/10"

@@ -5,6 +5,7 @@ import { Loader2, AlertCircle } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Shield } from "lucide-react";
+import { API_ORIGIN } from "@/lib/api";
 
 export default function VideoRoomPage() {
   const { id } = useParams();
@@ -29,7 +30,7 @@ export default function VideoRoomPage() {
           ? `/api/video/join/ama/${id}` 
           : `/api/video/join/booking/${id}`;
 
-        const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}${endpoint}`, {
+        const res = await fetch(`${API_ORIGIN}${endpoint}`, {
           headers: { Authorization: `Bearer ${authToken}` }
         });
 

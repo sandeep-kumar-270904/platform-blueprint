@@ -29,10 +29,13 @@ const {
   attachSocketRateLimiter
 } = require('./sockets/socketSecurity');
 
-// Determine environment
+// Determine environment and load local env file only when present (hosts like Render inject process.env directly)
 const envFile = process.env.NODE_ENV === 'production' ? '.env.production' : 
                 process.env.NODE_ENV === 'staging' ? '.env.staging' : '.env';
-dotenv.config({ path: envFile });
+const envPath = path.resolve(__dirname, envFile);
+if (fs.existsSync(envPath)) {
+  dotenv.config({ path: envPath, quiet: true });
+}
 
 // Fail fast in deployed environments if required secrets are missing or weak
 validateDeploymentSecrets();
@@ -557,7 +560,7 @@ app.use(session({
   saveUninitialized: false,
   cookie: {
     httpOnly: true,
-    sameSite: 'lax',
+    sameSite: process.env.COOKIE_SAMESITE || 'lax',
     secure: process.env.NODE_ENV === 'production'
   }
 }));
@@ -1277,7 +1280,7 @@ app.use((err, req, res, next) => {
   }
 });
 
-const PORT = process.env.PORT || 5000;
+const PORT = Number(process.env.PORT) || 5000;
 
 const serverInstance = server.listen(PORT, () => {
   logger.info(`Server started on port ${PORT} in ${process.env.NODE_ENV || 'development'} mode`);
