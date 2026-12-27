@@ -1426,6 +1426,199 @@ export const DashboardOverview = ({
               )}
             </div>
           </motion.div>
+
+          {/* Phase 2: Communities, Spaces, Q&A & Sessions */}
+          <motion.div variants={itemVariants} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* My Communities & Recommended */}
+            <div className={cn(cardSurface, "p-5 space-y-3.5")}>
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-[15px] font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                    <Layers className="h-4 w-4 text-[#7C5CFC]" aria-hidden="true" />
+                    Communities &amp; Spaces
+                    {(cmdData.social?.communities?.pendingJoinRequestsCount ?? 0) > 0 && (
+                      <Badge className="h-5 px-1.5 text-[10px]">
+                        {cmdData.social!.communities!.pendingJoinRequestsCount} join reqs
+                      </Badge>
+                    )}
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Subject hubs, role spaces &amp; upcoming community sessions
+                  </p>
+                </div>
+                <Link to="/communities" className="text-xs font-medium text-[#7C5CFC] hover:underline shrink-0">
+                  Discover
+                </Link>
+              </div>
+
+              {cmdLoading ? (
+                <SkeletonList rows={3} />
+              ) : (cmdData.social?.communities?.myCommunities?.length ?? 0) > 0 ? (
+                <div className="space-y-2">
+                  {cmdData.social!.communities!.myCommunities.slice(0, 3).map((comm: any) => (
+                    <Link
+                      key={comm._id}
+                      to={`/communities/${comm.slug}`}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 dark:border-white/10 px-3 py-2.5 hover:bg-slate-50/70 dark:hover:bg-white/[0.04] transition-colors"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold truncate text-slate-900 dark:text-white">
+                          {comm.name}
+                        </p>
+                        <p className="text-[11px] text-slate-500 truncate">
+                          {comm.category} · {comm.spaceCount || 0} spaces · {comm.memberCount || 0} members
+                        </p>
+                      </div>
+                      <Badge variant="outline" className="text-[10px] capitalize shrink-0">
+                        {comm.myRole}
+                      </Badge>
+                    </Link>
+                  ))}
+                </div>
+              ) : (cmdData.social?.communities?.recommended?.length ?? 0) > 0 ? (
+                <div className="space-y-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    Recommended Communities
+                  </p>
+                  {cmdData.social!.communities!.recommended.slice(0, 3).map((comm: any) => (
+                    <Link
+                      key={comm._id}
+                      to={`/communities/${comm.slug}`}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 dark:border-white/10 px-3 py-2 hover:bg-slate-50/70 dark:hover:bg-white/[0.04] transition-colors"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold truncate text-slate-900 dark:text-white">
+                          {comm.name}
+                        </p>
+                        <p className="text-[11px] text-slate-500 truncate">
+                          {comm.category} · {comm.memberCount || 0} members
+                        </p>
+                      </div>
+                      <ChevronRight className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                    </Link>
+                  ))}
+                </div>
+              ) : (
+                <EmptyState
+                  icon={Layers}
+                  title="Join a subject community"
+                  description="Explore subject communities with organized spaces for Q&A, resources, and workshops."
+                  actionLabel="Explore Communities"
+                  onAction={() => navigate("/communities")}
+                />
+              )}
+
+              {(cmdData.social?.communities?.invitations?.length ?? 0) > 0 && (
+                <div className="pt-2 border-t border-slate-100 dark:border-white/10 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                      <Mail className="h-3 w-3" /> Community Invitations
+                    </span>
+                    <Link to="/communities?tab=invitations" className="text-[11px] text-[#7C5CFC] hover:underline">
+                      Review ({cmdData.social!.communities!.invitations.length})
+                    </Link>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Community Discussions, Q&A & Sessions */}
+            <div className={cn(cardSurface, "p-5 space-y-3.5")}>
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-[15px] font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                    <MessageSquare className="h-4 w-4 text-[#00C4B8]" aria-hidden="true" />
+                    Community Discussions &amp; Q&amp;A
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Recent threads, open questions &amp; sessions across your spaces
+                  </p>
+                </div>
+                <Link to="/communities?tab=mine" className="text-xs font-medium text-[#7C5CFC] hover:underline shrink-0">
+                  Spaces
+                </Link>
+              </div>
+
+              {cmdLoading ? (
+                <SkeletonList rows={3} />
+              ) : (cmdData.social?.communities?.recentDiscussions?.length ?? 0) === 0 &&
+                (cmdData.social?.communities?.unansweredQuestions?.length ?? 0) === 0 &&
+                (cmdData.social?.communities?.upcomingSessions?.length ?? 0) === 0 ? (
+                <EmptyState
+                  icon={MessageSquare}
+                  title="No community threads yet"
+                  description="Join a community space to follow discussions, answer peer questions, and attend live sessions."
+                  actionLabel="Browse Communities"
+                  onAction={() => navigate("/communities")}
+                />
+              ) : (
+                <div className="space-y-2">
+                  {(cmdData.social?.communities?.unansweredQuestions || []).slice(0, 2).map((q: any) => (
+                    <Link
+                      key={`q-${q._id}`}
+                      to={
+                        q.communityId?.slug
+                          ? `/communities/${q.communityId.slug}?space=${q.spaceId?.slug || ''}&post=${q._id}`
+                          : '/communities'
+                      }
+                      className="flex items-center justify-between gap-2 rounded-xl border border-amber-200/70 dark:border-amber-500/20 bg-amber-50/40 dark:bg-amber-500/5 px-3 py-2 hover:bg-amber-50/80 transition-colors"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold truncate text-slate-900 dark:text-white">
+                          {q.title || q.content}
+                        </p>
+                        <p className="text-[11px] text-slate-500 truncate">
+                          Open Q&amp;A · {q.communityId?.name || 'Community'}
+                        </p>
+                      </div>
+                      <Badge variant="outline" className="text-[10px] border-amber-300 text-amber-700 dark:text-amber-300 shrink-0">
+                        Needs Answer
+                      </Badge>
+                    </Link>
+                  ))}
+                  {(cmdData.social?.communities?.recentDiscussions || []).slice(0, 2).map((d: any) => (
+                    <Link
+                      key={`d-${d._id}`}
+                      to={
+                        d.communityId?.slug
+                          ? `/communities/${d.communityId.slug}?space=${d.spaceId?.slug || ''}&post=${d._id}`
+                          : '/communities'
+                      }
+                      className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 dark:border-white/10 px-3 py-2 hover:bg-slate-50/70 dark:hover:bg-white/[0.04] transition-colors"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold truncate text-slate-900 dark:text-white">
+                          {d.title || d.content}
+                        </p>
+                        <p className="text-[11px] text-slate-500 truncate">
+                          {d.spaceId?.name || 'Discussion'} · {d.communityId?.name || 'Community'}
+                        </p>
+                      </div>
+                      <ChevronRight className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                    </Link>
+                  ))}
+                  {(cmdData.social?.communities?.upcomingSessions || []).slice(0, 1).map((sess: any) => (
+                    <Link
+                      key={`s-${sess.kind}-${sess._id}`}
+                      to={sess.kind === 'classroom' ? `/classrooms/${sess._id}` : `/events/${sess._id}`}
+                      className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 dark:border-white/10 px-3 py-2 hover:bg-slate-50/70 dark:hover:bg-white/[0.04] transition-colors"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Calendar className="h-3.5 w-3.5 text-[#7C5CFC] shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold truncate">{sess.title}</p>
+                          <p className="text-[11px] text-slate-500 truncate">
+                            {sess.kind === 'classroom' ? 'Classroom' : 'Event'} · {sess.communityId?.name || 'Community'}
+                          </p>
+                        </div>
+                      </div>
+                      <ChevronRight className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
+          </motion.div>
         </div>
 
         {/* ============================================================

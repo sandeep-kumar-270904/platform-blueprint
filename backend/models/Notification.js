@@ -135,7 +135,16 @@ const notificationSchema = new mongoose.Schema({
       'invitation_accepted',
       'study_group_invite',
       'group_role_updated',
-      'group_member_joined'
+      'group_member_joined',
+      'community_invite',
+      'community_join_request',
+      'community_join_approved',
+      'community_join_rejected',
+      'community_announcement',
+      'community_question_answered',
+      'community_moderation_action',
+      'community_role_updated',
+      'community_reply'
     ],
     required: true
   },

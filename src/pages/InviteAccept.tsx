@@ -27,6 +27,7 @@ const InviteAccept = () => {
   const [meta, setMeta] = useState<any>(null);
   const [inviter, setInviter] = useState<any>(null);
   const [group, setGroup] = useState<any>(null);
+  const [community, setCommunity] = useState<any>(null);
   const [state, setState] = useState<"loading" | "ready" | "invalid" | "redeeming" | "done">("loading");
   const [error, setError] = useState<string | null>(null);
   const [acceptResult, setAcceptResult] = useState<any>(null);
@@ -67,6 +68,7 @@ const InviteAccept = () => {
         setMeta(inv);
         setInviter(data.inviter);
         setGroup(data.group);
+        setCommunity(data.community);
         setState("ready");
       } catch {
         setState("invalid");
@@ -88,6 +90,8 @@ const InviteAccept = () => {
       setState("done");
       if (res.type === "study_group" && res.groupId) {
         setTimeout(() => navigate(`/study-groups/${res.groupId}`), 1200);
+      } else if (res.type === "community" && (res as any).community?.slug) {
+        setTimeout(() => navigate(`/communities/${(res as any).community.slug}`), 1200);
       }
     } else {
       setState("ready");
@@ -111,6 +115,7 @@ const InviteAccept = () => {
 
   const inviterName = inviter?.full_name || inviter?.username || "A fellow student";
   const isGroupInvite = meta?.type === "study_group" && group;
+  const isCommunityInvite = meta?.type === "community" && community;
 
   return (
     <div className="min-h-screen bg-[#F6F8FC] dark:bg-background">
@@ -119,12 +124,16 @@ const InviteAccept = () => {
         <Card className="bg-white dark:bg-card border-slate-200 shadow-sm">
           <CardHeader className="pb-3">
             <CardTitle className="flex items-center gap-2 text-xl">
-              {isGroupInvite ? (
+              {isGroupInvite || isCommunityInvite ? (
                 <Users className="h-5 w-5 text-primary" />
               ) : (
                 <Sparkles className="h-5 w-5 text-primary" />
               )}
-              {isGroupInvite ? "Study Group Invitation" : "You're Invited to StudentHub"}
+              {isGroupInvite
+                ? "Study Group Invitation"
+                : isCommunityInvite
+                ? "Community Invitation"
+                : "You're Invited to StudentHub"}
             </CardTitle>
             {inviter && (
               <CardDescription>
@@ -161,6 +170,11 @@ const InviteAccept = () => {
                   <>
                     <p className="font-semibold text-lg">You joined {group?.name}!</p>
                     <p className="text-sm text-muted-foreground">Opening your study group workspace...</p>
+                  </>
+                ) : isCommunityInvite ? (
+                  <>
+                    <p className="font-semibold text-lg">Welcome to {community?.name}!</p>
+                    <p className="text-sm text-muted-foreground">Opening the community workspace...</p>
                   </>
                 ) : (
                   <>
@@ -229,6 +243,16 @@ const InviteAccept = () => {
                       {group?.member_count}/{group?.member_limit} members
                     </p>
                   </div>
+                ) : isCommunityInvite ? (
+                  <div className="rounded-xl border bg-muted/30 p-4 text-center space-y-2">
+                    <h3 className="text-lg font-bold">{community?.name}</h3>
+                    <Badge variant="outline">{community?.category}</Badge>
+                    <p className="text-sm text-muted-foreground">{community?.description}</p>
+                    <p className="text-xs text-muted-foreground pt-1">
+                      Joining as <span className="font-semibold capitalize">{meta?.role || "member"}</span> ·{" "}
+                      {community?.memberCount} members · {community?.spaceCount} spaces
+                    </p>
+                  </div>
                 ) : (
                   <div className="rounded-xl border bg-muted/30 p-4 flex items-center gap-3.5">
                     <Avatar className="h-12 w-12 border">
@@ -255,6 +279,8 @@ const InviteAccept = () => {
                   {user
                     ? isGroupInvite
                       ? "Accept & Join Study Group"
+                      : isCommunityInvite
+                      ? "Accept & Join Community"
                       : "Accept Invitation"
                     : "Sign In or Create Account to Accept"}
                 </Button>

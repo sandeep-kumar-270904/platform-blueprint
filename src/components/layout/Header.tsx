@@ -31,6 +31,7 @@ import {
   Settings,
   User,
   UsersRound,
+  Layers,
   LayoutDashboard,
   ShieldCheck,
   Radio,
@@ -113,6 +114,7 @@ const TOP_NAV_GROUPS: TopNavGroup[] = [
     variant: "rich",
     footerLink: { label: "Ask or answer on the Q&A Board", href: "/qa-board", icon: BookOpen },
     items: [
+      { title: "Communities & Spaces", href: "/communities", desc: "Subject hubs, spaces, Q&A & resources", icon: Layers, featured: true },
       { title: "Events & Hackathons", href: "/events", desc: "Competitions, workshops & calendars", icon: Calendar, featured: true },
       { title: "People & Connections", href: "/people", desc: "Discover peers, requests & friend invites", icon: Users, featured: true, requiresAuth: true },
       { title: "Direct Messages", href: "/messages", desc: "1:1 real-time student conversations", icon: MessageSquare, featured: true, requiresAuth: true },

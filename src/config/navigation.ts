@@ -37,6 +37,7 @@ import {
   Award,
   TrendingUp,
   Bell,
+  Layers,
 } from "lucide-react";
 import type { User as AuthUser } from "@/hooks/useAuth";
 
@@ -307,6 +308,15 @@ export const APP_NAV_GROUPS: NavGroupConfig[] = [
         description: "Peer skill exchange & circles",
         groupId: "community",
         matchPrefixes: ["/skill-swap"],
+      },
+      {
+        id: "communities",
+        label: "Communities & Spaces",
+        href: "/communities",
+        icon: Layers,
+        description: "Subject communities, spaces, Q&A & resources",
+        groupId: "community",
+        matchPrefixes: ["/communities"],
       },
       {
         id: "community-feed",

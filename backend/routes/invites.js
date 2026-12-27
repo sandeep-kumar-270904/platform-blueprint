@@ -26,6 +26,7 @@ router.post('/', auth, async (req, res) => {
       inviteeEmail = null,
       targetUserId = null,
       studyGroupId = null,
+      communityId = null,
       role = 'member',
       note = '',
       expiresInDays = 7,
@@ -38,6 +39,7 @@ router.post('/', auth, async (req, res) => {
       inviteeEmail,
       targetUserId,
       studyGroupId,
+      communityId,
       role,
       note,
       expiresInDays,
@@ -61,6 +63,7 @@ router.get('/sent', auth, async (req, res) => {
       .sort({ createdAt: -1 })
       .limit(50)
       .populate('studyGroup', 'name category privacy')
+      .populate('community', 'name slug category visibility')
       .populate('targetUser', 'username full_name avatar_url')
       .populate('acceptedBy.user', 'username full_name avatar_url')
       .lean();
@@ -88,6 +91,7 @@ router.get('/received', auth, async (req, res) => {
       .sort({ createdAt: -1 })
       .populate('inviter', 'username full_name avatar_url university')
       .populate('studyGroup', 'name description category privacy member_limit')
+      .populate('community', 'name slug description category visibility memberCount spaceCount')
       .lean();
 
     res.json({ invites });
@@ -134,6 +138,16 @@ router.post('/:id/revoke', auth, async (req, res) => {
     if (!authorized && invite.studyGroup) {
       const group = await StudyGroup.findById(invite.studyGroup).lean();
       authorized = isGroupOwnerOrAdmin(group, req.user.id);
+    }
+    if (!authorized && invite.community) {
+      const CommunityMembership = require('../models/CommunityMembership');
+      const mem = await CommunityMembership.findOne({
+        community: invite.community,
+        user: req.user.id,
+        status: 'active',
+        role: { $in: ['owner', 'admin', 'moderator'] }
+      }).lean();
+      authorized = Boolean(mem);
     }
 
     if (!authorized) {

@@ -40,9 +40,9 @@ export interface ConnectionRequestRecord {
 export interface InviteRecord {
   _id: string;
   token: string;
-  type: 'platform_friend' | 'study_group';
+  type: 'platform_friend' | 'study_group' | 'community';
   inviteeEmail?: string | null;
-  role?: 'member' | 'admin';
+  role?: 'member' | 'moderator' | 'admin';
   note?: string;
   status: 'pending' | 'accepted' | 'expired' | 'revoked';
   uses: number;
@@ -69,6 +69,16 @@ export interface InviteRecord {
     category?: string;
     privacy?: string;
     member_limit?: number;
+  } | null;
+  community?: {
+    _id: string;
+    name: string;
+    slug?: string;
+    category?: string;
+    visibility?: string;
+    membershipPolicy?: string;
+    description?: string;
+    memberCount?: number;
   } | null;
   acceptedBy?: Array<{
     user?: { _id: string; username?: string; full_name?: string; avatar_url?: string };

@@ -5,7 +5,18 @@ import { CollegeCard } from "@/components/colleges/CollegeCard";
 import { EventCard } from "@/components/events/EventCard";
 import { SkeletonCollegeCard } from "@/components/colleges/SkeletonCollegeCard";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { Search as SearchIcon, Calendar, ArrowRight, BookOpen, UserPlus, UsersRound } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Search as SearchIcon, ArrowRight, BookOpen, UserPlus, UsersRound, Layers, MessageSquare, HelpCircle, FolderOpen } from "lucide-react";
+
+const safeExternalHref = (url?: string) => {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+};
 
 const Search = () => {
   const [searchParams] = useSearchParams();
@@ -13,17 +24,33 @@ const Search = () => {
   const navigate = useNavigate();
   
   const [loading, setLoading] = useState(true);
-  const [results, setResults] = useState<{ colleges: any[]; events: any[]; courses: any[]; providers?: any[]; roommateProfiles?: any[]; roommateGroups?: any[] }>({ colleges: [], events: [], courses: [] });
+  const [results, setResults] = useState<{
+    colleges: any[];
+    events: any[];
+    courses: any[];
+    providers?: any[];
+    roommateProfiles?: any[];
+    roommateGroups?: any[];
+    communities?: any[];
+    spaces?: any[];
+    discussions?: any[];
+    questions?: any[];
+    resources?: any[];
+  }>({ colleges: [], events: [], courses: [] });
   
   useEffect(() => {
     if (!query) {
-      setResults({ colleges: [], events: [], courses: [] });
+      setResults({ colleges: [], events: [], courses: [], communities: [], spaces: [], discussions: [], questions: [], resources: [] });
       setLoading(false);
       return;
     }
 
     setLoading(true);
-    fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/search?q=${encodeURIComponent(query)}`)
+    const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+    fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/search?q=${encodeURIComponent(query)}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      credentials: 'include',
+    })
       .then(res => res.json())
       .then(data => {
         setResults({ 
@@ -32,7 +59,12 @@ const Search = () => {
           courses: data.courses || [], 
           providers: data.providers || [],
           roommateProfiles: data.roommateProfiles || [],
-          roommateGroups: data.roommateGroups || []
+          roommateGroups: data.roommateGroups || [],
+          communities: data.communities || [],
+          spaces: data.spaces || [],
+          discussions: data.discussions || [],
+          questions: data.questions || [],
+          resources: data.resources || [],
         });
       })
       .catch(console.error)
@@ -130,7 +162,19 @@ const Search = () => {
             <SearchIcon className="h-12 w-12 mx-auto mb-4 opacity-20" />
             <p>Ready to search.</p>
           </div>
-        ) : (results.colleges.length === 0 && results.events.length === 0 && results.courses.length === 0 && (!results.providers || results.providers.length === 0) && (!results.roommateProfiles || results.roommateProfiles.length === 0) && (!results.roommateGroups || results.roommateGroups.length === 0)) ? (
+        ) : (
+          results.colleges.length === 0 &&
+          results.events.length === 0 &&
+          results.courses.length === 0 &&
+          (!results.providers || results.providers.length === 0) &&
+          (!results.roommateProfiles || results.roommateProfiles.length === 0) &&
+          (!results.roommateGroups || results.roommateGroups.length === 0) &&
+          (!results.communities || results.communities.length === 0) &&
+          (!results.spaces || results.spaces.length === 0) &&
+          (!results.discussions || results.discussions.length === 0) &&
+          (!results.questions || results.questions.length === 0) &&
+          (!results.resources || results.resources.length === 0)
+        ) ? (
           <div className="text-center py-24 text-muted-foreground border rounded-lg border-dashed">
             <SearchIcon className="h-12 w-12 mx-auto mb-4 opacity-50" />
             <h3 className="text-xl font-semibold mb-2">No results for "{query}"</h3>
@@ -316,6 +360,190 @@ const Search = () => {
                       </CardContent>
                     </Card>
                   ))}
+                </div>
+              </div>
+            )}
+
+            {results.communities && results.communities.length > 0 && (
+              <div>
+                <div className="flex items-center justify-between mb-6">
+                  <h2 className="text-2xl font-bold flex items-center gap-2">
+                    <Layers className="h-5 w-5 text-primary" />
+                    Communities
+                  </h2>
+                  <span className="text-sm text-muted-foreground font-medium bg-muted px-2 py-1 rounded-md">{results.communities.length} found</span>
+                </div>
+                <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                  {results.communities.map(comm => (
+                    <Card key={comm._id} className="hover:shadow-md transition-shadow cursor-pointer flex flex-col h-full" onClick={() => navigate(`/communities/${comm.slug}`)}>
+                      <CardContent className="p-5 flex flex-col flex-1 gap-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <Badge variant="secondary">{comm.category}</Badge>
+                          <Badge variant="outline" className="capitalize">{comm.visibility}</Badge>
+                        </div>
+                        <h3 className="font-semibold text-lg line-clamp-1">{comm.name}</h3>
+                        <p className="text-sm text-muted-foreground line-clamp-2 flex-1">{comm.description || 'Subject community & collaborative spaces'}</p>
+                        <div className="pt-3 border-t flex items-center justify-between text-xs text-muted-foreground">
+                          <span>{comm.memberCount || 0} members · {comm.spaceCount || 0} spaces</span>
+                          <span className="text-primary font-medium inline-flex items-center gap-1">Open <ArrowRight className="h-3.5 w-3.5" /></span>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {results.spaces && results.spaces.length > 0 && (
+              <div>
+                <div className="flex items-center justify-between mb-6">
+                  <h2 className="text-2xl font-bold">Community Spaces</h2>
+                  <span className="text-sm text-muted-foreground font-medium bg-muted px-2 py-1 rounded-md">{results.spaces.length} found</span>
+                </div>
+                <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                  {results.spaces.map(sp => (
+                    <Card
+                      key={sp._id}
+                      className="hover:shadow-md transition-shadow cursor-pointer flex flex-col h-full"
+                      onClick={() => navigate(`/communities/${sp.communityId?.slug || sp.communityId?._id}?space=${sp.slug}`)}
+                    >
+                      <CardContent className="p-5 flex flex-col flex-1 gap-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <Badge variant="outline" className="capitalize">{sp.type}</Badge>
+                          <span className="text-xs text-muted-foreground truncate">{sp.communityId?.name}</span>
+                        </div>
+                        <h3 className="font-semibold text-base line-clamp-1"># {sp.name}</h3>
+                        <p className="text-sm text-muted-foreground line-clamp-2 flex-1">{sp.description || 'Community space'}</p>
+                        <div className="pt-3 border-t flex items-center justify-end text-xs text-primary font-medium">
+                          Enter Space <ArrowRight className="h-3.5 w-3.5 ml-1" />
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {results.questions && results.questions.length > 0 && (
+              <div>
+                <div className="flex items-center justify-between mb-6">
+                  <h2 className="text-2xl font-bold flex items-center gap-2">
+                    <HelpCircle className="h-5 w-5 text-amber-500" />
+                    Community Q&amp;A
+                  </h2>
+                  <span className="text-sm text-muted-foreground font-medium bg-muted px-2 py-1 rounded-md">{results.questions.length} found</span>
+                </div>
+                <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                  {results.questions.map(q => (
+                    <Card
+                      key={q._id}
+                      className="hover:shadow-md transition-shadow cursor-pointer flex flex-col h-full"
+                      onClick={() => navigate(`/communities/${q.communityId?.slug || q.communityId?._id}?space=${q.spaceId?.slug || ''}&post=${q._id}`)}
+                    >
+                      <CardContent className="p-5 flex flex-col flex-1 gap-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <Badge variant={q.isAnswered ? 'default' : 'outline'}>
+                            {q.isAnswered ? 'Answered' : 'Open Question'}
+                          </Badge>
+                          <span className="text-xs text-muted-foreground truncate">{q.communityId?.name}</span>
+                        </div>
+                        <h3 className="font-semibold text-base line-clamp-2">{q.title || q.content}</h3>
+                        <p className="text-sm text-muted-foreground line-clamp-2 flex-1">{q.content}</p>
+                        <div className="pt-3 border-t flex items-center justify-end text-xs text-primary font-medium">
+                          View Thread <ArrowRight className="h-3.5 w-3.5 ml-1" />
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {results.discussions && results.discussions.length > 0 && (
+              <div>
+                <div className="flex items-center justify-between mb-6">
+                  <h2 className="text-2xl font-bold flex items-center gap-2">
+                    <MessageSquare className="h-5 w-5 text-primary" />
+                    Community Discussions
+                  </h2>
+                  <span className="text-sm text-muted-foreground font-medium bg-muted px-2 py-1 rounded-md">{results.discussions.length} found</span>
+                </div>
+                <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                  {results.discussions.map(disc => (
+                    <Card
+                      key={disc._id}
+                      className="hover:shadow-md transition-shadow cursor-pointer flex flex-col h-full"
+                      onClick={() => navigate(`/communities/${disc.communityId?.slug || disc.communityId?._id}?space=${disc.spaceId?.slug || ''}&post=${disc._id}`)}
+                    >
+                      <CardContent className="p-5 flex flex-col flex-1 gap-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <Badge variant="secondary" className="capitalize">{disc.postType || 'discussion'}</Badge>
+                          <span className="text-xs text-muted-foreground truncate">{disc.communityId?.name}</span>
+                        </div>
+                        <h3 className="font-semibold text-base line-clamp-2">{disc.title || disc.content}</h3>
+                        <p className="text-sm text-muted-foreground line-clamp-2 flex-1">{disc.content}</p>
+                        <div className="pt-3 border-t flex items-center justify-between text-xs text-muted-foreground">
+                          <span>By {disc.author?.name || disc.author?.full_name || 'Student'}</span>
+                          <span className="text-primary font-medium inline-flex items-center gap-1">Read <ArrowRight className="h-3.5 w-3.5" /></span>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {results.resources && results.resources.length > 0 && (
+              <div>
+                <div className="flex items-center justify-between mb-6">
+                  <h2 className="text-2xl font-bold flex items-center gap-2">
+                    <FolderOpen className="h-5 w-5 text-emerald-600" />
+                    Community Resources
+                  </h2>
+                  <span className="text-sm text-muted-foreground font-medium bg-muted px-2 py-1 rounded-md">{results.resources.length} found</span>
+                </div>
+                <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                  {results.resources.map(res => {
+                    const extHref = safeExternalHref(res.url);
+                    return (
+                      <Card
+                        key={res._id}
+                        className="hover:shadow-md transition-shadow cursor-pointer flex flex-col h-full"
+                        onClick={() => {
+                          if (res.learningResourceId?._id) {
+                            navigate(`/learning-resources/${res.learningResourceId._id}`);
+                          } else if (res.communityId?.slug) {
+                            navigate(`/communities/${res.communityId.slug}?tab=resources`);
+                          }
+                        }}
+                      >
+                        <CardContent className="p-5 flex flex-col flex-1 gap-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <Badge variant="outline" className="capitalize">{res.resourceType || 'resource'}</Badge>
+                            <span className="text-xs text-muted-foreground truncate">{res.communityId?.name}</span>
+                          </div>
+                          <h3 className="font-semibold text-base line-clamp-1">{res.title}</h3>
+                          <p className="text-sm text-muted-foreground line-clamp-2 flex-1">{res.description || 'Shared community resource'}</p>
+                          <div className="pt-3 border-t flex items-center justify-between text-xs">
+                            {extHref ? (
+                              <a
+                                href={extHref}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                className="text-primary font-medium hover:underline"
+                              >
+                                Open External Link
+                              </a>
+                            ) : (
+                              <span className="text-muted-foreground">Shared in workspace</span>
+                            )}
+                            <span className="text-primary font-medium inline-flex items-center gap-1">Open <ArrowRight className="h-3.5 w-3.5" /></span>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    );
+                  })}
                 </div>
               </div>
             )}

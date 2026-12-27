@@ -701,6 +701,7 @@ app.use('/api/cover-letters', require('./routes/coverLetters'));
 app.use('/api/events', require('./routes/events'));
 app.use('/api/search', require('./routes/search'));
 app.use('/api/community', require('./routes/community'));
+app.use('/api/communities', require('./routes/communities'));
 app.use('/api/mentors', mentorsRoutes);
 app.use('/api/resumes', require('./routes/resumes'));
 app.use('/api/testimonials', require('./routes/testimonials'));
@@ -986,6 +987,37 @@ io.on('connection', (socket) => {
   socket.on('leave_community_post', (postId) => {
     if (!isValidObjectId(postId)) return;
     socket.leave(`community_post_${postId}`);
+  });
+
+  socket.on('join_community_room', async (data) => {
+    const communityId = typeof data === 'string' ? data : data?.communityId;
+    if (!isValidObjectId(communityId)) {
+      return socket.emit('socket_error', { message: 'Invalid community identifier' });
+    }
+    try {
+      const Community = require('./models/Community');
+      const CommunityMembership = require('./models/CommunityMembership');
+      const comm = await Community.findById(communityId).select('visibility owner').lean();
+      if (!comm) return socket.emit('socket_error', { message: 'Community not found' });
+
+      const mem = await CommunityMembership.findOne({ community: communityId, user: verifiedUserId }).lean();
+      if (mem?.status === 'banned') {
+        return socket.emit('socket_error', { message: 'Access denied to community room' });
+      }
+      const isOwner = comm.owner?.toString() === verifiedUserId;
+      const isActiveMember = mem && mem.status === 'active';
+      if (comm.visibility !== 'public' && !isOwner && !isActiveMember && socket.authUser.role !== 'admin') {
+        return socket.emit('socket_error', { message: 'Join this community before connecting to live updates' });
+      }
+      socket.join(`community_${communityId}`);
+    } catch {
+      socket.emit('socket_error', { message: 'Failed to verify community membership' });
+    }
+  });
+
+  socket.on('leave_community_room', (communityId) => {
+    if (!isValidObjectId(communityId)) return;
+    socket.leave(`community_${communityId}`);
   });
 
   socket.on('join_group_room', async (data) => {

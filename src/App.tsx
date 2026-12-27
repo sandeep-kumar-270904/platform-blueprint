@@ -137,6 +137,8 @@ const AccountSettings = lazy(() => import("./pages/AccountSettings"));
 const ProfileSettings = lazy(() => import("./pages/ProfileSettings"));
 const UserProfile = lazy(() => import("./pages/UserProfile"));
 const People = lazy(() => import("./pages/People"));
+const Communities = lazy(() => import("./pages/Communities"));
+const CommunityWorkspace = lazy(() => import("./pages/CommunityWorkspace"));
 const NotificationsPage = lazy(() => import("./pages/NotificationsPage"));
 const LiveQuizHost = lazy(() => import("./pages/LiveQuizHost"));
 const LiveQuizJoin = lazy(() => import("./pages/LiveQuizJoin"));
@@ -256,6 +258,8 @@ const App = () => (
             <Route path="/placement/oa/results/:id" element={<ProtectedRoute><OAResults /></ProtectedRoute>} />
             <Route path="/placement/resources" element={<ProtectedRoute><PlacementResources /></ProtectedRoute>} />
             <Route path="/community" element={<ProtectedRoute><Community /></ProtectedRoute>} />
+            <Route path="/communities" element={<Communities />} />
+            <Route path="/communities/:idOrSlug" element={<CommunityWorkspace />} />
             <Route path="/community/post/:id" element={<PostDetail />} />
             {/* Public or Auth-free routes could be outside ProtectedRoute if needed, but App.tsx structure has them in a wrapper. SharedResumeView should probably be outside ProtectedRoute so recruiters can view without account. */}
           <Route path="/resume/shared/:linkId" element={<SharedResumeView />} />

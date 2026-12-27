@@ -149,7 +149,18 @@ const classroomSchema = new mongoose.Schema({
     upvotes: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     is_answered: { type: Boolean, default: false },
     created_at: { type: Date, default: Date.now }
-  }]
+  }],
+  communityId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Community',
+    default: null,
+    index: true
+  },
+  spaceId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Space',
+    default: null
+  }
 }, { timestamps: true });
 
 module.exports = mongoose.model('VirtualClassroom', classroomSchema);

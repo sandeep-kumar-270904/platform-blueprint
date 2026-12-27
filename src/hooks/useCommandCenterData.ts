@@ -65,6 +65,15 @@ export interface CommandCenterData {
     };
     studyGroups: Array<any>;
     upcomingGroupSessions: Array<any>;
+    communities?: {
+      myCommunities: Array<any>;
+      recommended: Array<any>;
+      recentDiscussions: Array<any>;
+      unansweredQuestions: Array<any>;
+      invitations: Array<any>;
+      pendingJoinRequestsCount: number;
+      upcomingSessions: Array<any>;
+    };
   } | null;
   activityFeed: Array<{
     id: string;

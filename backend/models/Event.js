@@ -32,6 +32,17 @@ const eventSchema = new mongoose.Schema({
     required: false,
     default: null
   },
+  communityId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Community',
+    default: null,
+    index: true
+  },
+  spaceId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Space',
+    default: null
+  },
 
   hostedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   hostName: { type: String, required: true }, // e.g. "Computer Science Club"

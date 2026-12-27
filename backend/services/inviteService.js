@@ -2,6 +2,8 @@ const crypto = require('crypto');
 const mongoose = require('mongoose');
 const Invite = require('../models/Invite');
 const StudyGroup = require('../models/StudyGroup');
+const Community = require('../models/Community');
+const CommunityMembership = require('../models/CommunityMembership');
 const User = require('../models/User');
 const notificationService = require('./notificationService');
 const { getConnectionState, isEitherBlocked, toIdString } = require('./socialPrivacyService');
@@ -29,19 +31,21 @@ async function createInvite({
   inviteeEmail = null,
   targetUserId = null,
   studyGroupId = null,
+  communityId = null,
   role = 'member',
   note = '',
   expiresInDays = 7,
   maxUses = 1,
   io = null
 }) {
-  if (!['platform_friend', 'study_group'].includes(type)) {
+  if (!['platform_friend', 'study_group', 'community'].includes(type)) {
     const err = new Error('Invalid invite type');
     err.statusCode = 400;
     throw err;
   }
 
   let group = null;
+  let communityDoc = null;
   if (type === 'study_group') {
     if (!studyGroupId || !mongoose.Types.ObjectId.isValid(studyGroupId)) {
       const err = new Error('Valid studyGroupId is required for a study group invitation');
@@ -56,6 +60,29 @@ async function createInvite({
     }
     if (!isGroupOwnerOrAdmin(group, inviterId)) {
       const err = new Error('Only group owners and admins can send group invitations');
+      err.statusCode = 403;
+      throw err;
+    }
+  } else if (type === 'community') {
+    if (!communityId || !mongoose.Types.ObjectId.isValid(communityId)) {
+      const err = new Error('Valid communityId is required for a community invitation');
+      err.statusCode = 400;
+      throw err;
+    }
+    communityDoc = await Community.findById(communityId);
+    if (!communityDoc) {
+      const err = new Error('Community not found');
+      err.statusCode = 404;
+      throw err;
+    }
+    const inviterMembership = await CommunityMembership.findOne({
+      community: communityDoc._id,
+      user: inviterId,
+      status: 'active'
+    }).lean();
+    const isOwner = toIdString(communityDoc.owner) === String(inviterId);
+    if (!isOwner && (!inviterMembership || !['owner', 'admin', 'moderator'].includes(inviterMembership.role))) {
+      const err = new Error('Only community owners, admins, and moderators can invite members');
       err.statusCode = 403;
       throw err;
     }
@@ -111,9 +138,16 @@ async function createInvite({
 
   const normalizedEmail = inviteeEmail ? String(inviteeEmail).trim().toLowerCase() : null;
   const clampedDays = Math.min(Math.max(Number(expiresInDays) || 7, 1), 30);
-  const clampedMaxUses = targetUser ? 1 : Math.min(Math.max(Number(maxUses) || (group ? 25 : 5), 1), 100);
+  const clampedMaxUses = targetUser ? 1 : Math.min(Math.max(Number(maxUses) || (group || communityDoc ? 25 : 5), 1), 100);
   const token = crypto.randomBytes(18).toString('hex');
   const expiresAt = new Date(Date.now() + clampedDays * 24 * 60 * 60 * 1000);
+
+  let assignedRole = 'member';
+  if (group && role === 'admin' && toIdString(group.owner_id) === String(inviterId)) {
+    assignedRole = 'admin';
+  } else if (communityDoc && ['member', 'moderator', 'admin'].includes(role) && toIdString(communityDoc.owner) === String(inviterId)) {
+    assignedRole = role;
+  }
 
   const invite = await Invite.create({
     token,
@@ -122,7 +156,8 @@ async function createInvite({
     inviteeEmail: normalizedEmail,
     targetUser: targetUserId || null,
     studyGroup: studyGroupId || null,
-    role: role === 'admin' && toIdString(group?.owner_id) === String(inviterId) ? 'admin' : 'member',
+    community: communityId || null,
+    role: assignedRole,
     note: String(note || '').trim().slice(0, 240),
     status: 'pending',
     maxUses: clampedMaxUses,
@@ -144,6 +179,26 @@ async function createInvite({
       actionUrl: `/invite/${invite.token}`,
       metadata: { inviteId: invite._id.toString(), token: invite.token, groupId: group._id.toString() }
     });
+  } else if (targetUser && communityDoc) {
+    const inviterUser = await User.findById(inviterId).select('full_name username').lean();
+    const inviterName = inviterUser?.full_name || inviterUser?.username || 'A student';
+    await notificationService.sendNotification({
+      userId: targetUserId,
+      actorId: inviterId,
+      type: 'community_invite',
+      relatedContentId: communityDoc._id,
+      dedupKey: `comm_invite:${communityDoc._id}:${targetUserId}`,
+      title: 'Community Invitation',
+      message: `${inviterName} invited you to join "${communityDoc.name}" community.`,
+      actionUrl: `/invite/${invite.token}`,
+      metadata: { inviteId: invite._id.toString(), token: invite.token, communityId: communityDoc._id.toString() }
+    });
+    if (io) {
+      io.to(`user:${targetUserId}`).emit('community:invitation-created', {
+        inviteId: invite._id.toString(),
+        communityId: communityDoc._id.toString()
+      });
+    }
   }
 
   if (io) {
@@ -159,7 +214,8 @@ async function createInvite({
 async function getInvitePreviewByToken(token) {
   const invite = await Invite.findOne({ token })
     .populate('inviter', 'username full_name avatar_url university department')
-    .populate('studyGroup', 'name description category privacy membership_policy member_limit memberships image_url');
+    .populate('studyGroup', 'name description category privacy membership_policy member_limit memberships image_url')
+    .populate('community', 'name slug description category visibility membershipPolicy memberCount spaceCount coverImage icon');
 
   if (!invite) {
     return null;
@@ -187,6 +243,22 @@ async function getInvitePreviewByToken(token) {
     };
   }
 
+  const communitySummary = invite.community
+    ? {
+        _id: invite.community._id,
+        name: invite.community.name,
+        slug: invite.community.slug,
+        description: invite.community.description,
+        category: invite.community.category,
+        visibility: invite.community.visibility,
+        membershipPolicy: invite.community.membershipPolicy,
+        memberCount: invite.community.memberCount,
+        spaceCount: invite.community.spaceCount,
+        coverImage: invite.community.coverImage || '',
+        icon: invite.community.icon || 'sparkles'
+      }
+    : null;
+
   return {
     invite: {
       _id: invite._id,
@@ -204,7 +276,8 @@ async function getInvitePreviewByToken(token) {
       createdAt: invite.createdAt
     },
     inviter: invite.inviter,
-    group: groupSummary
+    group: groupSummary,
+    community: communitySummary
   };
 }
 
@@ -264,7 +337,46 @@ async function acceptInviteByToken({ token, userId, io = null }) {
   }
 
   let joinedGroup = null;
-  if (invite.type === 'study_group') {
+  let joinedCommunity = null;
+  if (invite.type === 'community') {
+    const comm = await Community.findById(invite.community);
+    if (!comm) {
+      const err = new Error('Community no longer exists');
+      err.statusCode = 404;
+      throw err;
+    }
+    const existingMem = await CommunityMembership.findOne({ community: comm._id, user: userId });
+    if (existingMem && existingMem.status === 'banned') {
+      const err = new Error('You cannot join this community');
+      err.statusCode = 403;
+      throw err;
+    }
+    if (!existingMem || existingMem.status !== 'active') {
+      await CommunityMembership.findOneAndUpdate(
+        { community: comm._id, user: userId },
+        {
+          $set: {
+            role: invite.role || 'member',
+            status: 'active',
+            joinedAt: new Date(),
+            approvedBy: invite.inviter
+          }
+        },
+        { upsert: true, returnDocument: 'after' }
+      );
+      const count = await CommunityMembership.countDocuments({ community: comm._id, status: 'active' });
+      comm.memberCount = count;
+      comm.lastActivityAt = new Date();
+      await comm.save();
+    }
+    joinedCommunity = { _id: comm._id, name: comm.name, slug: comm.slug };
+    if (io) {
+      io.to(`community_${comm._id}`).emit('community:member-joined', {
+        communityId: comm._id.toString(),
+        userId
+      });
+    }
+  } else if (invite.type === 'study_group') {
     const group = await StudyGroup.findById(invite.studyGroup);
     if (!group) {
       const err = new Error('Study group no longer exists');
@@ -335,12 +447,18 @@ async function acceptInviteByToken({ token, userId, io = null }) {
     userId: invite.inviter,
     actorId: userId,
     type: 'invitation_accepted',
-    relatedContentId: joinedGroup ? joinedGroup._id : invite._id,
+    relatedContentId: joinedGroup ? joinedGroup._id : joinedCommunity ? joinedCommunity._id : invite._id,
     title: 'Invitation Accepted',
     message: joinedGroup
       ? `${acceptorName} accepted your invitation and joined "${joinedGroup.name}".`
+      : joinedCommunity
+      ? `${acceptorName} accepted your invitation and joined "${joinedCommunity.name}" community.`
       : `${acceptorName} joined StudentHub via your invitation.`,
-    actionUrl: joinedGroup ? `/study-groups/${joinedGroup._id}` : `/profile/${userId}`,
+    actionUrl: joinedGroup
+      ? `/study-groups/${joinedGroup._id}`
+      : joinedCommunity
+      ? `/communities/${joinedCommunity.slug}`
+      : `/profile/${userId}`,
     metadata: {
       inviteId: invite._id.toString(),
       type: invite.type,
@@ -353,7 +471,8 @@ async function acceptInviteByToken({ token, userId, io = null }) {
       inviteId: invite._id.toString(),
       type: invite.type,
       userId,
-      groupId: joinedGroup ? joinedGroup._id.toString() : null
+      groupId: joinedGroup ? joinedGroup._id.toString() : null,
+      communityId: joinedCommunity ? joinedCommunity._id.toString() : null
     });
   }
 
@@ -364,11 +483,15 @@ async function acceptInviteByToken({ token, userId, io = null }) {
     type: invite.type,
     groupId: joinedGroup ? joinedGroup._id : null,
     group: joinedGroup,
+    communityId: joinedCommunity ? joinedCommunity._id : null,
+    community: joinedCommunity,
     inviter: inviterUser,
     connectionStatus: connState.status,
     autoConnected: false,
     message: joinedGroup
       ? `Successfully joined ${joinedGroup.name}!`
+      : joinedCommunity
+      ? `Successfully joined ${joinedCommunity.name}!`
       : 'Invitation accepted! Send a connection request whenever you would like to connect.'
   };
 }

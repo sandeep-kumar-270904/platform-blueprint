@@ -31,7 +31,13 @@ const DirectMessage = require('../models/DirectMessage');
 const DirectMessageItem = require('../models/DirectMessageItem');
 const Invite = require('../models/Invite');
 const GroupSession = require('../models/GroupSession');
+const Community = require('../models/Community');
+const CommunityMembership = require('../models/CommunityMembership');
+const Space = require('../models/Space');
+const CommunityPost = require('../models/CommunityPost');
+const Event = require('../models/Event');
 const { toIdString, getBlockedIdSet, formatDiscoverableUser } = require('../services/socialPrivacyService');
+const { canAccessSpace } = require('../services/communityPermissionService');
 const { dashboardCache, notifyDashboardUpdate } = require('../services/dashboardCache');
 
 
@@ -845,6 +851,124 @@ router.get('/social-overview', authMiddleware, async (req, res) => {
       };
     });
 
+    // Phase 2 Communities Dashboard Aggregation
+    const [myCommMemberships, communityInvites] = await Promise.all([
+      CommunityMembership.find({ user: userId, status: { $in: ['active', 'pending'] } })
+        .populate('community', 'name slug description category visibility memberCount spaceCount discussionCount lastActivityAt coverImage icon owner')
+        .sort({ updatedAt: -1 })
+        .lean(),
+      Invite.find({
+        type: 'community',
+        targetUser: userId,
+        status: 'pending',
+        expiresAt: { $gt: new Date() }
+      })
+        .populate('community', 'name slug category')
+        .populate('inviter', 'username full_name')
+        .limit(4)
+        .lean()
+    ]);
+
+    const activeCommMems = myCommMemsSafe(myCommMemberships);
+    function myCommMemsSafe(list) {
+      return (list || []).filter((m) => m.status === 'active' && m.community);
+    }
+
+    const joinedCommIds = activeCommMems.map((m) => m.community._id);
+    const activeCommMemMap = new Map(activeCommMems.map((m) => [toIdString(m.community._id), m]));
+
+    const commSpaces = joinedCommIds.length
+      ? await Space.find({ community: { $in: joinedCommIds }, isArchived: false }).lean()
+      : [];
+
+    const accessibleSpaces = commSpaces.filter((sp) => {
+      const mem = activeCommMemMap.get(toIdString(sp.community));
+      return canAccessSpace(sp, mem?.community, mem, userId);
+    });
+
+    const myCommunities = activeCommMems.slice(0, 5).map((m) => {
+      const cid = toIdString(m.community._id);
+      const spList = accessibleSpaces.filter((s) => toIdString(s.community) === cid);
+      const visitMap = m.spaceLastVisited || {};
+      const unreadSpacesCount = spList.filter((sp) => {
+        const lastVisit = visitMap[sp._id.toString()];
+        return sp.postCount > 0 && (!lastVisit || new Date(sp.lastPostAt) > new Date(lastVisit));
+      }).length;
+      return {
+        ...m.community,
+        myRole: toIdString(m.community.owner) === userId ? 'owner' : m.role,
+        unreadSpacesCount
+      };
+    });
+
+    const staffCommIds = activeCommMems
+      .filter((m) => ['owner', 'admin', 'moderator'].includes(m.role) || toIdString(m.community.owner) === userId)
+      .map((m) => m.community._id);
+
+    const [
+      recommendedCommunities,
+      recentCommDiscussions,
+      unansweredCommQuestions,
+      pendingJoinRequestsCount,
+      upcomingCommEvents,
+      upcomingCommClassrooms
+    ] = await Promise.all([
+      Community.find({
+        _id: { $nin: joinedCommIds },
+        visibility: 'public'
+      })
+        .sort({ memberCount: -1, lastActivityAt: -1 })
+        .limit(4)
+        .select('name slug description category visibility membershipPolicy memberCount spaceCount lastActivityAt coverImage icon tags')
+        .lean(),
+      accessibleSpaces.length
+        ? CommunityPost.find({
+            communityId: { $in: joinedCommIds },
+            spaceId: { $in: accessibleSpaces.map((s) => s._id) },
+            status: 'active'
+          })
+            .sort({ createdAt: -1 })
+            .limit(4)
+            .populate('user_id', 'username full_name avatar_url')
+            .populate('communityId', 'name slug')
+            .populate('spaceId', 'name')
+            .lean()
+        : Promise.resolve([]),
+      accessibleSpaces.length
+        ? CommunityPost.find({
+            communityId: { $in: joinedCommIds },
+            spaceId: { $in: accessibleSpaces.map((s) => s._id) },
+            postType: 'question',
+            isAnswered: { $ne: true },
+            status: 'active'
+          })
+            .sort({ createdAt: -1 })
+            .limit(3)
+            .populate('communityId', 'name slug')
+            .populate('spaceId', 'name')
+            .lean()
+        : Promise.resolve([]),
+      staffCommIds.length
+        ? CommunityMembership.countDocuments({ community: { $in: staffCommIds }, status: 'pending' })
+        : Promise.resolve(0),
+      joinedCommIds.length
+        ? Event.find({ communityId: { $in: joinedCommIds }, status: 'approved', endDate: { $gte: new Date() } })
+            .sort({ startDate: 1 })
+            .limit(3)
+            .populate('communityId', 'name slug')
+            .select('title startDate startTime eventType communityId')
+            .lean()
+        : Promise.resolve([]),
+      joinedCommIds.length
+        ? VirtualClassroom.find({ communityId: { $in: joinedCommIds }, status: { $in: ['scheduled', 'live'] } })
+            .sort({ scheduled_at: 1 })
+            .limit(3)
+            .populate('communityId', 'name slug')
+            .select('title subject scheduled_at status communityId')
+            .lean()
+        : Promise.resolve([])
+    ]);
+
     res.json({
       suggestions,
       connectionStats: {
@@ -863,7 +987,33 @@ router.get('/social-overview', authMiddleware, async (req, res) => {
         sentRecent: sentInvites
       },
       studyGroups: formattedGroups,
-      upcomingGroupSessions: upcomingSessions
+      upcomingGroupSessions: upcomingSessions,
+      communities: {
+        myCommunities,
+        recommended: recommendedCommunities,
+        recentDiscussions: recentCommDiscussions,
+        unansweredQuestions: unansweredCommQuestions,
+        invitations: communityInvites,
+        pendingJoinRequestsCount,
+        upcomingSessions: [
+          ...upcomingCommEvents.map((e) => ({
+            _id: e._id,
+            kind: 'event',
+            title: e.title,
+            date: e.startDate,
+            community: e.communityId,
+            href: `/events/${e._id}`
+          })),
+          ...upcomingCommClassrooms.map((c) => ({
+            _id: c._id,
+            kind: 'classroom',
+            title: c.title,
+            date: c.scheduled_at,
+            community: c.communityId,
+            href: `/class-preview/${c._id}`
+          }))
+        ].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+      }
     });
   } catch (error) {
     console.error('Social overview error:', error);
@@ -877,7 +1027,7 @@ router.get('/activity-feed', authMiddleware, async (req, res) => {
     const userId = req.user.id;
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 12, 1), 30);
 
-    const [recentNotifs, myGroups, recentConns, recentInvites] = await Promise.all([
+    const [recentNotifs, myGroups, recentConns, recentInvites, myCommJoins, myCommSpaces] = await Promise.all([
       Notification.find({
         userId,
         type: { $ne: 'direct_message' } // Never place private DM text inside general activity stream
@@ -899,13 +1049,27 @@ router.get('/activity-feed', authMiddleware, async (req, res) => {
         .sort({ updatedAt: -1 })
         .limit(3)
         .populate('studyGroup', 'name')
-        .lean()
+        .populate('community', 'name slug')
+        .lean(),
+      CommunityMembership.find({ user: userId, status: 'active' })
+        .sort({ joinedAt: -1 })
+        .limit(5)
+        .populate('community', 'name slug category owner')
+        .lean(),
+      Space.find({}).limit(0).lean() // placeholder for destructuring
     ]);
 
     const items = [];
+    const seenIds = new Set();
+    const pushItem = (entry) => {
+      if (!seenIds.has(entry.id)) {
+        seenIds.add(entry.id);
+        items.push(entry);
+      }
+    };
 
     for (const n of recentNotifs) {
-      items.push({
+      pushItem({
         id: `notif_${n._id}`,
         kind: n.type,
         title: n.message,
@@ -915,10 +1079,61 @@ router.get('/activity-feed', authMiddleware, async (req, res) => {
       });
     }
 
+    // Add real community discussions/announcements from user's authorized spaces
+    const activeCommDocs = myCommJoins.filter((m) => m.community);
+    if (activeCommDocs.length > 0) {
+      const activeIds = activeIdsFrom(activeCommDocs);
+      function activeIdsFrom(arr) {
+        return arr.map((m) => m.community._id);
+      }
+      const memByComm = new Map(activeCommDocs.map((m) => [toIdString(m.community._id), m]));
+      const spaces = await Space.find({ community: { $in: activeIds }, isArchived: false }).lean();
+      const allowedSpaces = spaces.filter((sp) => {
+        const mem = memByComm.get(toIdString(sp.community));
+        return canAccessSpace(sp, mem?.community, mem, userId);
+      });
+      if (allowedSpaces.length > 0) {
+        const commPosts = await CommunityPost.find({
+          communityId: { $in: activeIds },
+          spaceId: { $in: allowedSpaces.map((s) => s._id) },
+          status: 'active'
+        })
+          .sort({ createdAt: -1 })
+          .limit(5)
+          .populate('communityId', 'name slug')
+          .populate('spaceId', 'name')
+          .populate('user_id', 'full_name username')
+          .lean();
+
+        for (const p of commPosts) {
+          const author = p.user_id?.full_name || p.user_id?.username || 'Member';
+          pushItem({
+            id: `commpost_${p._id}`,
+            kind: p.postType === 'announcement' ? 'community_announcement' : 'community_discussion',
+            title: p.title || `${author} posted in ${p.communityId?.name || 'Community'}`,
+            subtitle: `${p.communityId?.name || 'Community'} · ${p.spaceId?.name || 'Space'}`,
+            href: `/communities/${p.communityId?.slug}?space=${p.spaceId?._id}&post=${p._id}`,
+            timestamp: p.createdAt
+          });
+        }
+      }
+
+      for (const m of activeCommDocs.slice(0, 3)) {
+        pushItem({
+          id: `commjoin_${m._id}`,
+          kind: 'community_joined',
+          title: `Member of ${m.community.name}`,
+          subtitle: m.community.category || 'Community',
+          href: `/communities/${m.community.slug}`,
+          timestamp: m.joinedAt || m.createdAt
+        });
+      }
+    }
+
     for (const c of recentConns) {
       const peer = toIdString(c.userA) === userId ? c.userB : c.userA;
       if (!peer) continue;
-      items.push({
+      pushItem({
         id: `conn_${c._id}`,
         kind: 'connection',
         title: `Connected with ${peer.full_name || peer.username}`,
@@ -929,7 +1144,7 @@ router.get('/activity-feed', authMiddleware, async (req, res) => {
     }
 
     for (const g of myGroups) {
-      items.push({
+      pushItem({
         id: `group_${g._id}`,
         kind: 'study_group',
         title: `Active in ${g.name}`,
@@ -940,14 +1155,16 @@ router.get('/activity-feed', authMiddleware, async (req, res) => {
     }
 
     for (const inv of recentInvites) {
-      items.push({
+      pushItem({
         id: `inv_${inv._id}`,
         kind: 'invitation',
         title: inv.studyGroup
           ? `Invitation accepted for ${inv.studyGroup.name}`
+          : inv.community
+          ? `Invitation accepted for ${inv.community.name}`
           : 'Friend invitation accepted',
         subtitle: 'Invitations',
-        href: '/people?tab=invitations',
+        href: inv.community ? `/communities/${inv.community.slug}` : '/people?tab=invitations',
         timestamp: inv.updatedAt
       });
     }

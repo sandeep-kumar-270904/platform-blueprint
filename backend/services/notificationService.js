@@ -102,6 +102,22 @@ const sendNotification = async (data) => {
       if (phase1Mapped && pref.toggles?.phase1 && pref.toggles.phase1[phase1Mapped] === false) {
         return null;
       }
+
+      const phase2TypeMap = {
+        'community_invite': 'community_invites',
+        'community_join_request': 'join_decisions',
+        'community_join_approved': 'join_decisions',
+        'community_join_rejected': 'join_decisions',
+        'community_announcement': 'announcements',
+        'community_question_answered': 'qa_answers',
+        'community_reply': 'replies',
+        'community_moderation_action': 'moderation_updates',
+        'community_role_updated': 'moderation_updates'
+      };
+      const phase2Mapped = phase2TypeMap[type];
+      if (phase2Mapped && pref.toggles?.phase2 && pref.toggles.phase2[phase2Mapped] === false) {
+        return null;
+      }
       
       // --- Connections Hub Email Preferences & Queuing ---
       const alumniEmailTypeMap = {
@@ -343,7 +359,7 @@ const sendNotification = async (data) => {
       } else if (t.startsWith('event_') || t === 'waitlist_confirmed') {
         url = created.relatedContentId ? `/events/${created.relatedContentId}` : '/events';
       } else if (t.startsWith('community_')) {
-        url = '/community';
+        url = created.actionUrl || '/communities';
       } else if (t.startsWith('placement_') || t === 'placement_referral') {
         url = '/placement-dashboard';
       } else if (t.startsWith('roommate_')) {

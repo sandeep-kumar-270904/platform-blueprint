@@ -2,16 +2,32 @@ const express = require('express');
 const router = express.Router();
 const College = require('../models/College');
 const Event = require('../models/Event');
+const auth = require('../middleware/auth');
+const Community = require('../models/Community');
+const CommunityMembership = require('../models/CommunityMembership');
+const Space = require('../models/Space');
+const CommunityResource = require('../models/CommunityResource');
+const { toIdString, getBlockedIdSet } = require('../services/socialPrivacyService');
+const { canAccessSpace, getMemberRole } = require('../services/communityPermissionService');
 
 // GET /api/search?q=query
-router.get('/', async (req, res) => {
+router.get('/', auth.optionalAuth, async (req, res) => {
   try {
     const query = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 100) : '';
     if (!query) {
-      return res.json({ colleges: [], events: [] });
+      return res.json({
+        colleges: [],
+        events: [],
+        courses: [],
+        communities: [],
+        spaces: [],
+        discussions: [],
+        questions: [],
+        resources: [],
+      });
     }
 
-    // Escape regex
+    const userId = req.user?.id || null;
     const safeQuery = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const regex = new RegExp(safeQuery, 'i');
 
@@ -27,7 +43,90 @@ router.get('/', async (req, res) => {
     const RoommateProfile = require('../models/RoommateProfile');
     const RoommateGroup = require('../models/RoommateGroup');
 
-    const [colleges, events, courses, paths, ideas, brainstorms, ideaCircles, users, posts, matchedTags, providers, roommateProfiles, roommateGroups, roomRentals] = await Promise.all([
+    // Determine user's active community memberships & blocked users for permission-aware search
+    let myMemberships = [];
+    let blockedIds = new Set();
+    if (userId) {
+      const [mems, me] = await Promise.all([
+        CommunityMembership.find({ user: userId, status: 'active' }).lean(),
+        User.findById(userId).select('blocked_users blockedUsers').lean()
+      ]);
+      myMemberships = mems;
+      blockedIds = getBlockedIdSet(me);
+    }
+    const activeMembershipMap = new Map(myMemberships.map((m) => [toIdString(m.community), m]));
+    const activeCommunityIds = myMemberships.map((m) => m.community);
+
+    // Search communities (public OR active member)
+    const matchedCommunities = await Community.find({
+      $and: [
+        {
+          $or: [
+            { visibility: 'public' },
+            ...(activeCommunityIds.length ? [{ _id: { $in: activeCommunityIds } }] : [])
+          ]
+        },
+        {
+          $or: [
+            { name: regex },
+            { description: regex },
+            { category: regex },
+            { subject: regex },
+            { tags: regex }
+          ]
+        }
+      ]
+    })
+      .select('name slug description category visibility memberCount spaceCount coverImage icon owner')
+      .limit(8)
+      .lean();
+
+    // Load accessible spaces across public + member communities for permission-aware Space/Discussion/Resource search
+    const publicCommIds = (
+      await Community.find({ visibility: 'public' }).select('_id owner').lean()
+    ).map((c) => c._id);
+    const searchableCommIds = [...new Set([...publicCommIds, ...activeCommunityIds].map(String))];
+
+    const candidateCommunities = searchableCommIds.length
+      ? await Community.find({ _id: { $in: searchableCommIds } }).select('_id visibility owner name slug').lean()
+      : [];
+    const commMap = new Map(candidateCommunities.map((c) => [toIdString(c._id), c]));
+
+    const candidateSpaces = searchableCommIds.length
+      ? await Space.find({ community: { $in: searchableCommIds }, isArchived: false }).lean()
+      : [];
+    const accessibleSpaces = candidateSpaces.filter((sp) => {
+      const comm = commMap.get(toIdString(sp.community));
+      const mem = activeMembershipMap.get(toIdString(sp.community)) || null;
+      return canAccessSpace(sp, comm, mem, userId);
+    });
+    const accessibleSpaceIds = accessibleSpaces.map((s) => s._id);
+    const matchedSpaces = accessibleSpaces
+      .filter((sp) => regex.test(sp.name) || regex.test(sp.description || ''))
+      .slice(0, 6)
+      .map((sp) => ({
+        ...sp,
+        communityInfo: commMap.get(toIdString(sp.community)) || null
+      }));
+
+    const [
+      colleges,
+      events,
+      courses,
+      paths,
+      ideas,
+      brainstorms,
+      ideaCircles,
+      users,
+      posts,
+      questions,
+      communityResources,
+      matchedTags,
+      providers,
+      roommateProfiles,
+      roommateGroups,
+      roomRentals
+    ] = await Promise.all([
       College.find({
         $or: [
           { name: regex },
@@ -106,28 +205,95 @@ router.get('/', async (req, res) => {
       User.find({
         banned: { $ne: true },
         deletedAt: null,
+        'privacySettings.profileVisibility': { $ne: 'private' },
+        ...(blockedIds.size > 0 ? { _id: { $nin: Array.from(blockedIds) } } : {}),
         $or: [
           { username: regex },
-          { full_name: regex }
+          { full_name: regex },
+          { university: regex },
+          { department: regex }
         ]
       })
-      .select('username full_name avatar_url role')
-      .limit(5),
-      
+      .select('username full_name avatar_url role university department')
+      .limit(6),
+
+      // Permission-aware community + public posts
       CommunityPost.find({
         status: { $nin: ['hidden', 'deleted', 'pending_review'] },
-        $or: [
-          { content: regex },
-          { tags: regex }
+        $and: [
+          {
+            $or: [
+              { communityId: null, privacy: 'public' },
+              ...(accessibleSpaceIds.length ? [{ spaceId: { $in: accessibleSpaceIds } }] : [])
+            ]
+          },
+          {
+            $or: [
+              { title: regex },
+              { content: regex },
+              { tags: regex }
+            ]
+          }
         ]
       })
-      .select('content tags like_count user_id createdAt')
+      .select('title content tags postType like_count comment_count user_id communityId spaceId createdAt isAnswered')
       .populate('user_id', 'full_name username avatar_url')
+      .populate('communityId', 'name slug')
+      .populate('spaceId', 'name slug')
       .sort({ createdAt: -1 })
-      .limit(5),
-      
+      .limit(8)
+      .lean(),
+
+      // Dedicated Q&A Questions search
+      CommunityPost.find({
+        status: { $nin: ['hidden', 'deleted', 'pending_review'] },
+        postType: 'question',
+        $and: [
+          {
+            $or: [
+              { communityId: null, privacy: 'public' },
+              ...(accessibleSpaceIds.length ? [{ spaceId: { $in: accessibleSpaceIds } }] : [])
+            ]
+          },
+          {
+            $or: [
+              { title: regex },
+              { content: regex },
+              { tags: regex }
+            ]
+          }
+        ]
+      })
+      .select('title content tags comment_count isAnswered user_id communityId spaceId createdAt')
+      .populate('user_id', 'full_name username avatar_url')
+      .populate('communityId', 'name slug')
+      .sort({ isAnswered: 1, createdAt: -1 })
+      .limit(6)
+      .lean(),
+
+      // Permission-aware Community Resources
+      searchableCommIds.length
+        ? CommunityResource.find({
+            community: { $in: searchableCommIds },
+            status: 'active',
+            $or: [
+              { space: null },
+              ...(accessibleSpaceIds.length ? [{ space: { $in: accessibleSpaceIds } }] : [])
+            ],
+            $and: [
+              {
+                $or: [{ title: regex }, { description: regex }, { category: regex }, { tags: regex }]
+              }
+            ]
+          })
+            .populate('community', 'name slug')
+            .populate('space', 'name')
+            .limit(6)
+            .lean()
+        : Promise.resolve([]),
+
       CommunityPost.distinct('tags', { tags: regex, status: { $nin: ['hidden', 'deleted', 'pending_review'] } }),
-      
+
       RepairProvider.find({
         isActive: true,
         $or: [
@@ -149,7 +315,7 @@ router.get('/', async (req, res) => {
         match: { banned: { $ne: true }, deletedAt: null, $or: [{ name: regex }, { full_name: regex }] },
         select: 'name full_name avatar_url profilePicture'
       })
-      .limit(10), // Will filter out null users in JS
+      .limit(10),
 
       RoommateGroup.find({
         status: 'open',
@@ -175,26 +341,37 @@ router.get('/', async (req, res) => {
       .limit(5)
     ]);
 
-    // Clean up populated profiles
     const filteredProfiles = roommateProfiles
-      .filter(p => p.user != null) // Keep only those where the user matched
-      .slice(0, 5) // Limit to 5
-      .map(p => ({
+      .filter((p) => p.user != null)
+      .slice(0, 5)
+      .map((p) => ({
         _id: p._id,
         bio: p.bio,
         budgetRange: p.budgetRange,
         user: p.user
       }));
 
-    // Combine courses and paths into one results array for the frontend "Courses" section
     const combinedCourses = [
-      ...courses.map(c => ({ ...c.toObject(), searchType: 'course' })),
-      ...paths.map(p => ({ ...p.toObject(), searchType: 'path' }))
+      ...courses.map((c) => ({ ...c.toObject(), searchType: 'course' })),
+      ...paths.map((p) => ({ ...p.toObject(), searchType: 'path' }))
     ];
 
-    res.json({ 
-      colleges, events, courses: combinedCourses, ideas, brainstorms, 
-      ideaCircles, users, posts, tags: matchedTags.slice(0, 5), providers,
+    res.json({
+      colleges,
+      events,
+      courses: combinedCourses,
+      ideas,
+      brainstorms,
+      ideaCircles,
+      users,
+      posts,
+      discussions: posts,
+      questions,
+      communities: matchedCommunities,
+      spaces: matchedSpaces,
+      resources: communityResources,
+      tags: matchedTags.slice(0, 5),
+      providers,
       roommateProfiles: filteredProfiles,
       roommateGroups,
       roomRentals

@@ -39,6 +39,15 @@ const NotificationPreferenceSchema = new mongoose.Schema({
       group_invites: { type: Boolean, default: true },
       group_updates: { type: Boolean, default: true },
       invitation_accepted: { type: Boolean, default: true }
+    },
+    phase2: {
+      community_invites: { type: Boolean, default: true },
+      join_decisions: { type: Boolean, default: true },
+      announcements: { type: Boolean, default: true },
+      mentions: { type: Boolean, default: true },
+      replies: { type: Boolean, default: true },
+      qa_answers: { type: Boolean, default: true },
+      moderation_updates: { type: Boolean, default: true }
     }
   },
   

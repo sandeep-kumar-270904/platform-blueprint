@@ -182,6 +182,15 @@ export const NotificationBell = () => {
     if (n.type === 'study_group_invite') {
       return n.metadata?.token ? `/invite/${n.metadata.token}` : '/people?tab=invitations';
     }
+    if (n.type === 'community_invite') {
+      return n.metadata?.token ? `/invite/${n.metadata.token}` : '/communities?tab=invitations';
+    }
+    if (n.type.startsWith('community_')) {
+      if (n.type === 'community_join_request' && n.relatedContentId) {
+        return `/communities/${n.relatedContentId}?tab=members`;
+      }
+      return n.relatedContentId ? `/communities/${n.relatedContentId}` : '/communities';
+    }
     if (n.type.startsWith('team_')) {
       return n.relatedContentId ? `/team-hunt/${n.relatedContentId}` : '/team-hunt/dashboard';
     }
