@@ -28,7 +28,7 @@ export function MorningBriefWidget() {
         
         if (res.ok) {
           const data = await res.json();
-          setArticles(data);
+          setArticles(Array.isArray(data) ? data : Array.isArray(data?.articles) ? data.articles : []);
         }
       } catch (err) {
         console.error('Failed to fetch morning brief', err);
@@ -61,7 +61,7 @@ export function MorningBriefWidget() {
       </p>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {articles.slice(0, 3).map(article => (
+        {(Array.isArray(articles) ? articles : []).slice(0, 3).map(article => (
           <a 
             key={article._id}
             href={safeHref(article.sourceLink, { allowRelative: false })}

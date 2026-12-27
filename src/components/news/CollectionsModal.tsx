@@ -22,7 +22,7 @@ export function CollectionsModal({
   isSaved: boolean,
   onSimpleBookmark: () => void 
 }) {
-  const { collections, fetchCollections } = useCollections();
+  const { collections, fetchCollections } = useCollections(false);
   const [newColName, setNewColName] = useState('');
   const [creating, setCreating] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -34,7 +34,7 @@ export function CollectionsModal({
 
   useEffect(() => {
     if (open) fetchCollections();
-  }, [open]);
+  }, [open, fetchCollections]);
 
   const handleCreate = async () => {
     if (!newColName.trim()) return;

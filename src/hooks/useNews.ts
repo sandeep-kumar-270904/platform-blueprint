@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { io, Socket } from 'socket.io-client';
 import api from '@/lib/api';
 
@@ -31,35 +31,42 @@ export interface NewsArticle {
 }
 
 // MAIN FEED HOOK
-export function useNews(category: string = 'All', tags: string[] = [], forYou: boolean = false, searchQuery: string = '') {
+const EMPTY_TAGS: string[] = [];
+
+export function useNews(category: string = 'All', tags: string[] = EMPTY_TAGS, forYou: boolean = false, searchQuery: string = '') {
   const [articles, setArticles] = useState<NewsArticle[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
-  
-  // Real-time updates
+  const tagsKey = tags.join(',');
+
+  const filtersRef = useRef({ category, tags, forYou, searchQuery });
+  filtersRef.current = { category, tags, forYou, searchQuery };
+
+  // Single persistent Socket.IO connection for live articles (no reconnect storm on filter/render)
   useEffect(() => {
-    const socket: Socket = io(API_URL);
-    
+    const socket: Socket = io(API_URL, {
+      transports: ['websocket', 'polling'],
+    });
+
     socket.on('new_article', (newArticle: NewsArticle) => {
-      // Don't eagerly prepend in forYou mode (since we don't sync client prefs here perfectly)
-      if (forYou) return;
-      
-      // Simple filter check
-      if (category === 'All' || newArticle.category === category) {
-        if (tags.length > 0 && !tags.some(t => newArticle.tags?.includes(t))) return;
-        
-        if (searchQuery) {
-          const q = searchQuery.toLowerCase();
+      const { category: cat, tags: curTags, forYou: curForYou, searchQuery: qStr } = filtersRef.current;
+      if (curForYou) return;
+
+      if (cat === 'All' || newArticle.category === cat) {
+        if (curTags.length > 0 && !curTags.some(t => newArticle.tags?.includes(t))) return;
+
+        if (qStr) {
+          const q = qStr.toLowerCase();
           if (!newArticle.title.toLowerCase().includes(q) && !newArticle.summary.toLowerCase().includes(q)) {
-            return; 
+            return;
           }
         }
-        
+
         setArticles(prev => {
           if (prev.some(a => a._id === newArticle._id)) return prev;
-          return [{...newArticle, isNew: true}, ...prev];
+          return [{ ...newArticle, isNew: true }, ...prev];
         });
       }
     });
@@ -67,19 +74,19 @@ export function useNews(category: string = 'All', tags: string[] = [], forYou: b
     return () => {
       socket.disconnect();
     };
-  }, [category, tags, forYou, searchQuery]);
+  }, []);
 
   const fetchNews = useCallback(async (pageNum: number = 1, append: boolean = false) => {
     if (pageNum === 1) setLoading(true);
     else setLoadingMore(true);
-    
+
     try {
       const queryParams = new URLSearchParams({
         page: pageNum.toString(),
         limit: '15'
       });
       if (category !== 'All') queryParams.append('category', category);
-      if (tags.length > 0) queryParams.append('tags', tags.join(','));
+      if (tagsKey) queryParams.append('tags', tagsKey);
       if (searchQuery) queryParams.append('search', searchQuery);
       if (forYou) queryParams.append('forYou', 'true');
 
@@ -90,13 +97,13 @@ export function useNews(category: string = 'All', tags: string[] = [], forYou: b
       const res = await fetch(`${API_URL}/api/news?${queryParams.toString()}`, { headers });
       if (res.ok) {
         const data = await res.json();
-        
+
         if (append) {
           setArticles(prev => [...prev, ...data.articles]);
         } else {
           setArticles(data.articles);
         }
-        
+
         setHasMore(data.currentPage < data.totalPages);
         setPage(data.currentPage);
       }
@@ -106,20 +113,22 @@ export function useNews(category: string = 'All', tags: string[] = [], forYou: b
       setLoading(false);
       setLoadingMore(false);
     }
-  }, [category, tags, forYou, searchQuery]);
+  }, [category, tagsKey, forYou, searchQuery]);
 
   useEffect(() => {
     setPage(1);
     fetchNews(1, false);
   }, [fetchNews]);
 
-  const loadMore = () => {
+  const loadMore = useCallback(() => {
     if (!loadingMore && hasMore) {
       fetchNews(page + 1, true);
     }
-  };
+  }, [loadingMore, hasMore, page, fetchNews]);
 
-  return { articles, loading, loadingMore, hasMore, loadMore, refetch: () => fetchNews(1, false) };
+  const refetch = useCallback(() => fetchNews(1, false), [fetchNews]);
+
+  return { articles, loading, loadingMore, hasMore, loadMore, refetch };
 }
 
 // TRENDING NEWS HOOK
@@ -245,14 +254,22 @@ export async function updateNewsPreferences(
 
 
 // ADMIN/SUBMIT HOOKS
-export function useAdminNews(status: string = 'all', page: number = 1) {
+export function useAdminNews(status: string = 'all', page: number = 1, enabled: boolean = true) {
   const [articles, setArticles] = useState<NewsArticle[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(enabled);
 
   const fetchAdminNews = useCallback(async () => {
+    if (!enabled) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const token = localStorage.getItem('token');
+      if (!token) {
+        setLoading(false);
+        return;
+      }
       const res = await fetch(`${API_URL}/api/news/admin?status=${status}&page=${page}&limit=50`, {
         headers: { Authorization: `Bearer ${token}` }
       });
@@ -265,7 +282,7 @@ export function useAdminNews(status: string = 'all', page: number = 1) {
     } finally {
       setLoading(false);
     }
-  }, [status, page]);
+  }, [status, page, enabled]);
 
   useEffect(() => {
     fetchAdminNews();
@@ -465,7 +482,7 @@ export const useTrendingTags = () => {
   useEffect(() => {
     const fetchTags = async () => {
       try {
-        const res = await api.get('/api/news/trending-tags');
+        const res = await api.get('/news/trending-tags');
         setTags(res.data);
       } catch (err) {
         console.error('Error fetching trending tags', err);
@@ -479,21 +496,23 @@ export const useTrendingTags = () => {
   return { tags, loading };
 };
 
-export const useCollections = () => {
+export const useCollections = (autoFetch: boolean = true) => {
   const [collections, setCollections] = useState<any[]>([]);
 
-  const fetchCollections = async () => {
+  const fetchCollections = useCallback(async () => {
+    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('token') : null;
+    if (!token) return;
     try {
-      const res = await api.get('/api/news/collections');
-      setCollections(res.data);
+      const res = await api.get('/news/collections');
+      setCollections(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
       console.error('Error fetching collections', err);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchCollections();
-  }, []);
+    if (autoFetch) fetchCollections();
+  }, [autoFetch, fetchCollections]);
 
   return { collections, fetchCollections };
 };
@@ -505,7 +524,7 @@ export const useComments = (articleId: string) => {
   const fetchComments = async (sort = 'top') => {
     setLoading(true);
     try {
-      const res = await api.get(`/api/news/${articleId}/comments?sort=${sort}`);
+      const res = await api.get(`/news/${articleId}/comments?sort=${sort}`);
       setComments(res.data);
     } catch (err) {
       console.error('Error fetching comments', err);
@@ -522,31 +541,31 @@ export const useComments = (articleId: string) => {
 };
 
 export const submitComment = async (articleId: string, text: string, parentCommentId?: string) => {
-  const res = await api.post(`/api/news/${articleId}/comments`, { text, parentCommentId });
+  const res = await api.post(`/news/${articleId}/comments`, { text, parentCommentId });
   return res.data;
 };
 
 export const voteComment = async (commentId: string, action: 'upvote' | 'downvote') => {
-  const res = await api.put(`/api/news/comments/${commentId}/vote`, { action });
+  const res = await api.put(`/news/comments/${commentId}/vote`, { action });
   return res.data;
 };
 
 export const reportComment = async (commentId: string, reason: string) => {
-  const res = await api.post(`/api/news/comments/${commentId}/report`, { reason });
+  const res = await api.post(`/news/comments/${commentId}/report`, { reason });
   return res.data;
 };
 
 export const createCollection = async (name: string) => {
-  const res = await api.post('/api/news/collections', { name });
+  const res = await api.post('/news/collections', { name });
   return res.data;
 };
 
 export const deleteCollection = async (id: string) => {
-  const res = await api.delete(`/api/news/collections/${id}`);
+  const res = await api.delete(`/news/collections/${id}`);
   return res.data;
 };
 
 export const saveToCollection = async (articleId: string, collectionId: string) => {
-  const res = await api.post(`/api/news/${articleId}/bookmark`, { collectionId });
+  const res = await api.post(`/news/${articleId}/bookmark`, { collectionId });
   return res.data;
 };

@@ -92,6 +92,8 @@ const TrendingTagsWidget = ({ onSelectTag }: { onSelectTag: (tag: string) => voi
   );
 };
 
+const EMPTY_TAGS: string[] = [];
+
 const TechNews = () => {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
@@ -120,9 +122,9 @@ const TechNews = () => {
     hasMore,
     loadMore,
     refetch: refetchLive 
-  } = useNews(activeCategory, [], forYou, debouncedSearch);
+  } = useNews(activeCategory, EMPTY_TAGS, forYou, debouncedSearch);
 
-  const { articles: adminArticles, loading: adminLoading, refetch: refetchAdmin } = useAdminNews(adminStatusFilter);
+  const { articles: adminArticles, loading: adminLoading, refetch: refetchAdmin } = useAdminNews(adminStatusFilter, 1, isAdmin);
 
   const articles = adminMode ? adminArticles : liveArticles;
   const loading = adminMode ? adminLoading : liveLoading;

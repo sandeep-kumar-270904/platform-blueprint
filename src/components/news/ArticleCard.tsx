@@ -176,13 +176,15 @@ export function ArticleCard({ article, isAdminMode, savedIds, toggleLocalSavedId
                 <Bookmark className={`h-4 w-4 ${isSaved ? 'fill-primary text-primary' : ''}`} />
               </button>
               
-              <CollectionsModal 
-                open={collectionsOpen} 
-                onOpenChange={setCollectionsOpen} 
-                articleId={article._id} 
-                isSaved={isSaved}
-                onSimpleBookmark={handleSimpleBookmark}
-              />
+              {collectionsOpen && (
+                <CollectionsModal 
+                  open={collectionsOpen} 
+                  onOpenChange={setCollectionsOpen} 
+                  articleId={article._id} 
+                  isSaved={isSaved}
+                  onSimpleBookmark={handleSimpleBookmark}
+                />
+              )}
 
               <Dialog open={reportOpen} onOpenChange={setReportOpen}>
                 <DialogTrigger asChild>
