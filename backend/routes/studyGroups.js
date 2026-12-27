@@ -5,8 +5,13 @@ const GroupMessage = require('../models/GroupMessage');
 const GroupSession = require('../models/GroupSession');
 const Notification = require('../models/Notification');
 const DSAProblem = require('../models/DSAProblem');
+const Invite = require('../models/Invite');
 const authMiddleware = require('../middleware/auth');
 const { notifyDashboardUpdate } = require('../services/dashboardCache');
+const inviteService = require('../services/inviteService');
+const { isGroupOwnerOrAdmin } = inviteService;
+const notificationService = require('../services/notificationService');
+const { toIdString } = require('../services/socialPrivacyService');
 
 // Helper: Count active members
 const getActiveMemberCount = (group) => {
@@ -346,17 +351,24 @@ router.get('/my-memberships', authMiddleware, async (req, res) => {
 // POST /api/study-groups - Create a new group
 router.post('/', authMiddleware, async (req, res) => {
   try {
-    const { name, description, category, privacy, member_limit } = req.body;
+    const { name, description, category, privacy, membership_policy, image_url, member_limit } = req.body;
     
     if (!name || !description || !category) {
       return res.status(400).json({ message: 'Name, description, and focus area are required.' });
     }
 
+    const resolvedPolicy = ['open', 'approval', 'invite_only'].includes(membership_policy)
+      ? membership_policy
+      : (privacy === 'private' ? 'approval' : 'open');
+    const resolvedPrivacy = resolvedPolicy === 'open' ? 'public' : (privacy || 'private');
+
     const newGroup = new StudyGroup({
       name,
       description,
       category,
-      privacy: privacy || 'public',
+      privacy: resolvedPrivacy,
+      membership_policy: resolvedPolicy,
+      image_url: typeof image_url === 'string' ? image_url.trim() : '',
       member_limit: member_limit || 50,
       owner_id: req.user.id,
       memberships: [{
@@ -384,13 +396,17 @@ router.post('/:id/join', authMiddleware, async (req, res) => {
     const group = await StudyGroup.findById(req.params.id);
     if (!group) return res.status(404).json({ message: 'Group not found.' });
 
+    if (group.membership_policy === 'invite_only') {
+      return res.status(403).json({ message: 'This study group is invite-only.' });
+    }
+
     // Check if already a member or pending
     const existingMembership = group.memberships.find(m => m.user.toString() === req.user.id);
     if (existingMembership) {
       if (existingMembership.status === 'active') {
         return res.status(400).json({ message: 'Already a member.' });
       } else {
-        return res.status(400).json({ message: 'Join request already pending.' });
+        return res.status(409).json({ message: 'Join request already pending.' });
       }
     }
 
@@ -400,33 +416,49 @@ router.post('/:id/join', authMiddleware, async (req, res) => {
     }
 
     // Add membership
-    const status = group.privacy === 'public' ? 'active' : 'pending';
+    const status = (group.privacy === 'public' && group.membership_policy !== 'approval') ? 'active' : 'pending';
     group.memberships.push({
       user: req.user.id,
       role: 'member',
       status
     });
+    group.last_activity = new Date();
 
     await group.save();
 
     if (status === 'active') {
       const populatedGroup = await StudyGroup.findById(group._id).populate('memberships.user', 'username avatar_url learningStreak quizStreak full_name');
       const io = req.app.get('io');
-      if (io) io.to('group_' + group._id).emit('membership_updated', { groupId: group._id, memberships: populatedGroup.memberships });
+      if (io) {
+        io.to('group_' + group._id).emit('membership_updated', { groupId: group._id, memberships: populatedGroup.memberships });
+        io.to('group_' + group._id).emit('studygroup:member-joined', { groupId: group._id.toString(), userId: req.user.id });
+      }
       notifyDashboardUpdate(req, req.user.id);
     }
 
-    // Notify Owner if pending request
+    // Notify Owner and Admins if pending request
     if (status === 'pending') {
-      await Notification.create({
-        userId: group.owner_id,
-        type: 'group_join_request',
-        relatedContentId: group._id,
-        message: `Someone requested to join your group: ${group.name}`
-      });
+      const managers = [
+        toIdString(group.owner_id),
+        ...group.memberships
+          .filter(m => m.status === 'active' && m.role === 'admin')
+          .map(m => toIdString(m.user))
+      ];
+      const uniqueManagers = [...new Set(managers.filter(Boolean))];
+      for (const managerId of uniqueManagers) {
+        await notificationService.sendNotification({
+          userId: managerId,
+          actorId: req.user.id,
+          type: 'group_join_request',
+          relatedContentId: group._id,
+          dedupKey: `group_join:${group._id}:${req.user.id}`,
+          message: `Someone requested to join your group: ${group.name}`,
+          actionUrl: `/study-groups/${group._id}`
+        });
+      }
     }
 
-    res.json({ message: status === 'active' ? 'Joined successfully.' : 'Join request sent.' });
+    res.json({ message: status === 'active' ? 'Joined successfully.' : 'Join request sent.', status });
   } catch (error) {
     console.error('Join study group error:', error);
     res.status(500).json({ message: 'Server error joining group.' });
@@ -457,19 +489,22 @@ router.get('/:id', authMiddleware, async (req, res) => {
     if (!group) return res.status(404).json({ message: 'Group not found.' });
 
     const isOwner = group.owner_id.toString() === req.user.id;
+    const isAdminOrOwner = isGroupOwnerOrAdmin(group, req.user.id);
     const isActiveMember = group.memberships.some(m => m.user._id.toString() === req.user.id && m.status === 'active');
     
-    // Access control: Only owner or active member can view detail
+    // Access control: Only owner/admin or active member can view detail
     if (!isOwner && !isActiveMember) {
       return res.status(403).json({ message: 'Not authorized to view this group.' });
     }
     
     const obj = group.toObject();
     obj.member_count = getActiveMemberCount(group);
-        // Data Masking: Only owner sees pending requests
-      if (!isOwner) {
-        obj.memberships = obj.memberships.filter(m => m.status === 'active');
-      }
+    const myMembership = group.memberships.find(m => toIdString(m.user) === req.user.id);
+    obj.myRole = isOwner ? 'owner' : (myMembership?.role || 'member');
+    // Data Masking: Only owner and active admins see pending requests
+    if (!isAdminOrOwner) {
+      obj.memberships = obj.memberships.filter(m => m.status === 'active');
+    }
 
       // Cross-Module Data Links: Dynamically inject read-only context without copying schema
       if (['Data Structures', 'System Design'].includes(group.category)) {
@@ -493,19 +528,58 @@ router.get('/:id', authMiddleware, async (req, res) => {
   }
 });
 
-// PUT /api/study-groups/:id/memberships/:userId - Approve/Deny
+// PUT /api/study-groups/:id/memberships/:userId - Approve/Deny/Remove/Promote/Demote
 router.put('/:id/memberships/:userId', authMiddleware, async (req, res) => {
   try {
-    const { status, action } = req.body; // 'active' or 'rejected', action: 'remove'
+    const { status, action, role } = req.body; // 'active' or 'rejected', action: 'remove' | 'promote' | 'demote'
     const group = await StudyGroup.findById(req.params.id);
     if (!group) return res.status(404).json({ message: 'Group not found.' });
     
-    if (group.owner_id.toString() !== req.user.id) {
-      return res.status(403).json({ message: 'Only the owner can manage memberships.' });
+    const isOwner = group.owner_id.toString() === req.user.id;
+    const isAdminOrOwner = isGroupOwnerOrAdmin(group, req.user.id);
+    if (!isAdminOrOwner) {
+      return res.status(403).json({ message: 'Only group owners and admins can manage memberships.' });
     }
 
     const membershipIndex = group.memberships.findIndex(m => m.user.toString() === req.params.userId);
     if (membershipIndex === -1) return res.status(404).json({ message: 'Membership not found.' });
+
+    const targetMembership = group.memberships[membershipIndex];
+    const targetIsOwner = group.owner_id.toString() === req.params.userId;
+
+    if (targetIsOwner && (action === 'remove' || status === 'rejected' || action === 'demote')) {
+      return res.status(400).json({ message: 'Cannot remove or demote the group owner.' });
+    }
+
+    if (action === 'promote' || action === 'demote' || role) {
+      if (!isOwner) {
+        return res.status(403).json({ message: 'Only the group owner can change admin roles.' });
+      }
+      if (targetMembership.status !== 'active') {
+        return res.status(400).json({ message: 'Only active members can be assigned roles.' });
+      }
+      const nextRole = action === 'promote' ? 'admin' : action === 'demote' ? 'member' : (['admin', 'member'].includes(role) ? role : 'member');
+      targetMembership.role = nextRole;
+      await group.save();
+
+      await notificationService.sendNotification({
+        userId: req.params.userId,
+        actorId: req.user.id,
+        type: 'group_role_updated',
+        relatedContentId: group._id,
+        message: `Your role in "${group.name}" was updated to ${nextRole}.`,
+        actionUrl: `/study-groups/${group._id}`
+      });
+
+      const populatedGroup = await StudyGroup.findById(group._id).populate('memberships.user', 'username avatar_url learningStreak quizStreak full_name');
+      const io = req.app.get('io');
+      if (io) io.to('group_' + group._id).emit('membership_updated', { groupId: group._id, memberships: populatedGroup.memberships });
+      return res.json(populatedGroup);
+    }
+
+    if (!isOwner && targetMembership.role === 'admin' && action === 'remove') {
+      return res.status(403).json({ message: 'Admins cannot remove other admins.' });
+    }
 
     if (status === 'active') {
       if (getActiveMemberCount(group) >= group.member_limit) {
@@ -515,11 +589,18 @@ router.put('/:id/memberships/:userId', authMiddleware, async (req, res) => {
     } else if (status === 'rejected' || action === 'remove') {
       group.memberships.splice(membershipIndex, 1);
     }
-        await group.save();
+    await group.save();
 
-        const populatedGroup = await StudyGroup.findById(group._id).populate('memberships.user', 'username avatar_url learningStreak quizStreak full_name');
-        const io = req.app.get('io');
-        if (io) io.to('group_' + group._id).emit('membership_updated', { groupId: group._id, memberships: populatedGroup.memberships });
+    const populatedGroup = await StudyGroup.findById(group._id).populate('memberships.user', 'username avatar_url learningStreak quizStreak full_name');
+    const io = req.app.get('io');
+    if (io) {
+      io.to('group_' + group._id).emit('membership_updated', { groupId: group._id, memberships: populatedGroup.memberships });
+      if (action === 'remove') {
+        io.to('group_' + group._id).emit('studygroup:member-left', { groupId: group._id.toString(), userId: req.params.userId });
+      } else if (status === 'active') {
+        io.to('group_' + group._id).emit('studygroup:member-joined', { groupId: group._id.toString(), userId: req.params.userId });
+      }
+    }
 
         // If member was removed or rejected, clean up future RSVPs and Notifications
         if (action === 'remove' || status === 'rejected') {
@@ -594,12 +675,12 @@ router.post('/:id/leave', authMiddleware, async (req, res) => {
 // PUT /api/study-groups/:id - Update group settings
 router.put('/:id', authMiddleware, async (req, res) => {
   try {
-    const { name, description, category, privacy, member_limit } = req.body;
+    const { name, description, category, privacy, membership_policy, image_url, member_limit } = req.body;
     const group = await StudyGroup.findById(req.params.id);
     if (!group) return res.status(404).json({ message: 'Group not found.' });
 
-    if (group.owner_id.toString() !== req.user.id) {
-      return res.status(403).json({ message: 'Only the owner can update group settings.' });
+    if (!isGroupOwnerOrAdmin(group, req.user.id)) {
+      return res.status(403).json({ message: 'Only the group owner or admin can update group settings.' });
     }
 
     if (member_limit) {
@@ -613,7 +694,14 @@ router.put('/:id', authMiddleware, async (req, res) => {
     if (name) group.name = name;
     if (description) group.description = description;
     if (category) group.category = category;
-    if (privacy) group.privacy = privacy;
+    if (typeof image_url === 'string') group.image_url = image_url.trim();
+    if (['open', 'approval', 'invite_only'].includes(membership_policy)) {
+      group.membership_policy = membership_policy;
+      group.privacy = membership_policy === 'open' ? 'public' : 'private';
+    } else if (privacy) {
+      group.privacy = privacy;
+      group.membership_policy = privacy === 'public' ? 'open' : 'approval';
+    }
 
     await group.save();
     res.json(group);
@@ -1130,6 +1218,73 @@ router.post('/:id/sessions/:sessionId/rsvp', authMiddleware, async (req, res) =>
   } catch (error) {
     console.error('RSVP error:', error);
     res.status(500).json({ message: 'Server error with RSVP.' });
+  }
+});
+
+// Study Group Invitations (Shared Invite Service)
+// GET /api/study-groups/invites/info/:token - Public metadata lookup used by InviteAccept.tsx
+router.get('/invites/info/:token', async (req, res) => {
+  try {
+    const preview = await inviteService.getInvitePreviewByToken(req.params.token);
+    if (!preview) return res.status(404).json({ message: 'Invite not found' });
+    res.json(preview);
+  } catch (error) {
+    res.status(500).json({ message: 'Failed to inspect invite', error: error.message });
+  }
+});
+
+// POST /api/study-groups/invites/redeem/:token - Redeem invite link
+router.post('/invites/redeem/:token', authMiddleware, async (req, res) => {
+  try {
+    const result = await inviteService.acceptInviteByToken({
+      token: req.params.token,
+      userId: req.user.id,
+      io: req.app.get('io')
+    });
+    res.json(result);
+  } catch (error) {
+    res.status(error.statusCode || 500).json({ message: error.message || 'Failed to redeem invite' });
+  }
+});
+
+// GET /api/study-groups/:id/invites - List group invites (owner/admin only)
+router.get('/:id/invites', authMiddleware, async (req, res) => {
+  try {
+    const group = await StudyGroup.findById(req.params.id);
+    if (!group) return res.status(404).json({ message: 'Group not found.' });
+    if (!isGroupOwnerOrAdmin(group, req.user.id)) {
+      return res.status(403).json({ message: 'Only group owners and admins can view invites.' });
+    }
+    const invites = await Invite.find({ type: 'study_group', studyGroup: group._id })
+      .sort({ createdAt: -1 })
+      .populate('inviter', 'username full_name avatar_url')
+      .populate('targetUser', 'username full_name avatar_url')
+      .lean();
+    res.json({ invites });
+  } catch (error) {
+    res.status(500).json({ message: 'Failed to load group invites', error: error.message });
+  }
+});
+
+// POST /api/study-groups/:id/invites - Create direct user or shareable group invite
+router.post('/:id/invites', authMiddleware, async (req, res) => {
+  try {
+    const { targetUserId = null, inviteeEmail = null, role = 'member', note = '', expiresInDays = 7, maxUses = 25 } = req.body;
+    const invite = await inviteService.createInvite({
+      inviterId: req.user.id,
+      type: 'study_group',
+      studyGroupId: req.params.id,
+      targetUserId,
+      inviteeEmail,
+      role,
+      note,
+      expiresInDays,
+      maxUses,
+      io: req.app.get('io')
+    });
+    res.status(201).json({ invite, inviteUrl: `/invite/${invite.token}` });
+  } catch (error) {
+    res.status(error.statusCode || 500).json({ message: error.message || 'Failed to create group invite' });
   }
 });
 

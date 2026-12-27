@@ -126,10 +126,20 @@ const notificationSchema = new mongoose.Schema({
       'repair_slot_expired',
       'annual_reflection',
       'alert',
-      'alumni_invitation'
+      'alumni_invitation',
+      'connection_request',
+      'new_connection_request',
+      'connection_accepted',
+      'connection_declined',
+      'direct_message',
+      'invitation_accepted',
+      'study_group_invite',
+      'group_role_updated',
+      'group_member_joined'
     ],
     required: true
   },
+  dedupKey: { type: String, index: true, sparse: true },
   relatedCollegeId: { type: mongoose.Schema.Types.ObjectId, ref: 'College', default: null },
   relatedJob: { type: mongoose.Schema.Types.ObjectId, ref: 'Job', default: null },
   relatedApplication: { type: mongoose.Schema.Types.ObjectId, ref: 'JobApplication', default: null },

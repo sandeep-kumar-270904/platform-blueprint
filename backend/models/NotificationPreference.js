@@ -31,6 +31,14 @@ const NotificationPreferenceSchema = new mongoose.Schema({
       session_reminders: { type: Boolean, default: true },
       qa_responses: { type: Boolean, default: false },
       mentorship_updates: { type: Boolean, default: true }
+    },
+    phase1: {
+      connection_requests: { type: Boolean, default: true },
+      connection_accepted: { type: Boolean, default: true },
+      direct_messages: { type: Boolean, default: true },
+      group_invites: { type: Boolean, default: true },
+      group_updates: { type: Boolean, default: true },
+      invitation_accepted: { type: Boolean, default: true }
     }
   },
   

@@ -26,6 +26,12 @@ const QuizAttempt = require('../models/QuizAttempt');
 const RoommateConnection = require('../models/RoommateConnection');
 const RoommateProfile = require('../models/RoommateProfile');
 const EventRSVP = require('../models/EventRegistration');
+const Connection = require('../models/Connection');
+const DirectMessage = require('../models/DirectMessage');
+const DirectMessageItem = require('../models/DirectMessageItem');
+const Invite = require('../models/Invite');
+const GroupSession = require('../models/GroupSession');
+const { toIdString, getBlockedIdSet, formatDiscoverableUser } = require('../services/socialPrivacyService');
 const { dashboardCache, notifyDashboardUpdate } = require('../services/dashboardCache');
 
 
@@ -661,6 +667,296 @@ router.get('/placement-summary', authMiddleware, async (req, res) => {
       error: 'Temporarily unavailable',
       message: 'Failed to aggregate placement data'
     });
+  }
+});
+
+// GET /api/dashboard/social-overview - Real Phase 1 People, Connections, Messages, Invites & Study Groups summary
+router.get('/social-overview', authMiddleware, async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const mongoose = require('mongoose');
+    const onlineUsers = req.app.get('onlineUsers');
+
+    const me = await User.findById(userId)
+      .select('university department skills interestTags blocked_users blockedUsers')
+      .lean();
+    const myBlocked = getBlockedIdSet(me);
+
+    const [allConns, receivedInvites, sentInvites, myGroups, convs] = await Promise.all([
+      Connection.find({
+        $or: [{ userA: userId }, { userB: userId }],
+        status: { $in: ['pending', 'accepted'] }
+      })
+        .sort({ updatedAt: -1 })
+        .populate('userA userB requestedBy recipient', 'username full_name avatar_url university department graduation_year privacySettings lastActiveAt blocked_users blockedUsers')
+        .lean(),
+      Invite.find({ targetUser: userId, status: 'pending', expiresAt: { $gt: new Date() } })
+        .sort({ createdAt: -1 })
+        .limit(5)
+        .populate('inviter', 'username full_name avatar_url')
+        .populate('studyGroup', 'name category')
+        .lean(),
+      Invite.find({ inviter: userId })
+        .sort({ createdAt: -1 })
+        .limit(5)
+        .populate('studyGroup', 'name')
+        .lean(),
+      StudyGroup.find({ memberships: { $elemMatch: { user: userId, status: 'active' } } })
+        .sort({ last_activity: -1 })
+        .limit(4)
+        .select('name description category privacy membership_policy member_limit memberships last_activity owner_id')
+        .lean(),
+      DirectMessage.find({ participants: userId })
+        .sort({ 'lastMessage.sentAt': -1, updated_at: -1 })
+        .limit(5)
+        .populate('participants', 'username full_name avatar_url privacySettings lastActiveAt blocked_users blockedUsers')
+        .lean()
+    ]);
+
+    const acceptedConnections = [];
+    const incomingRequests = [];
+    const outgoingRequests = [];
+    const excludedIds = new Set([userId, ...myBlocked]);
+
+    for (const c of allConns) {
+      const aId = toIdString(c.userA);
+      const peer = aId === userId ? c.userB : c.userA;
+      if (!peer) continue;
+      const peerId = toIdString(peer);
+      excludedIds.add(peerId);
+      if (myBlocked.has(peerId) || getBlockedIdSet(peer).has(userId)) continue;
+
+      if (c.status === 'accepted') {
+        acceptedConnections.push({
+          _id: c._id.toString(),
+          connectedAt: c.respondedAt || c.updatedAt,
+          user: formatDiscoverableUser(peer, { connectionState: { status: 'connected', connectionId: c._id.toString() }, onlineUsers })
+        });
+      } else {
+        const reqBy = toIdString(c.requestedBy || c.userA);
+        const item = {
+          _id: c._id.toString(),
+          createdAt: c.createdAt,
+          note: c.note || '',
+          user: formatDiscoverableUser(peer, {
+            connectionState: { status: reqBy === userId ? 'pending_sent' : 'pending_received', connectionId: c._id.toString() },
+            onlineUsers
+          })
+        };
+        if (reqBy === userId) outgoingRequests.push(item);
+        else incomingRequests.push(item);
+      }
+    }
+
+    // Real suggested students (top 4)
+    const candidates = await User.find({
+      _id: { $nin: Array.from(excludedIds) },
+      banned: { $ne: true },
+      deletedAt: null,
+      'privacySettings.profileVisibility': { $ne: 'private' }
+    })
+      .select('username full_name avatar_url university department graduation_year skills interestTags privacySettings lastActiveAt blocked_users blockedUsers')
+      .sort({ lastActiveAt: -1 })
+      .limit(24)
+      .lean();
+
+    const suggestions = [];
+    for (const cand of candidates) {
+      if (getBlockedIdSet(cand).has(userId)) continue;
+      const reason =
+        me?.university && cand.university && me.university.toLowerCase() === cand.university.toLowerCase()
+          ? 'Same college'
+          : me?.department && cand.department && me.department.toLowerCase() === cand.department.toLowerCase()
+          ? 'Same department'
+          : 'Suggested peer';
+      suggestions.push({
+        ...formatDiscoverableUser(cand, { connectionState: { status: 'none' }, onlineUsers }),
+        suggestionReason: reason
+      });
+      if (suggestions.length >= 4) break;
+    }
+
+    // Unread counts & recent conversations (respecting participants only)
+    const convIds = convs.map((c) => c._id);
+    const unreadRows = convIds.length
+      ? await DirectMessageItem.aggregate([
+          {
+            $match: {
+              conversationId: { $in: convIds },
+              sender: { $ne: new mongoose.Types.ObjectId(userId) },
+              readBy: { $ne: new mongoose.Types.ObjectId(userId) }
+            }
+          },
+          { $group: { _id: '$conversationId', count: { $sum: 1 } } }
+        ])
+      : [];
+    const unreadMap = new Map(unreadRows.map((r) => [r._id.toString(), r.count]));
+    let totalUnreadMessages = 0;
+
+    const recentConversations = convs.map((conv) => {
+      const other = (conv.participants || []).find((p) => toIdString(p) !== userId);
+      const unread = unreadMap.get(conv._id.toString()) || 0;
+      totalUnreadMessages += unread;
+      const last = conv.lastMessage?.sentAt
+        ? conv.lastMessage
+        : Array.isArray(conv.messages) && conv.messages.length > 0
+        ? conv.messages[conv.messages.length - 1]
+        : null;
+      return {
+        _id: conv._id,
+        unreadCount: unread,
+        otherUser: other
+          ? {
+              _id: toIdString(other),
+              username: other.username,
+              full_name: other.full_name || other.username,
+              avatar_url: other.avatar_url || ''
+            }
+          : null,
+        lastMessage: last ? { content: last.content, sentAt: last.sentAt } : null
+      };
+    });
+
+    // Upcoming group sessions for user's study groups
+    const groupIds = myGroups.map((g) => g._id);
+    const upcomingSessions = groupIds.length
+      ? await GroupSession.find({
+          group_id: { $in: groupIds },
+          status: 'scheduled',
+          scheduled_at: { $gte: new Date() }
+        })
+          .sort({ scheduled_at: 1 })
+          .limit(3)
+          .populate('group_id', 'name')
+          .lean()
+      : [];
+
+    const formattedGroups = myGroups.map((g) => {
+      const myMem = (g.memberships || []).find((m) => toIdString(m.user) === userId);
+      return {
+        _id: g._id,
+        name: g.name,
+        category: g.category,
+        privacy: g.privacy,
+        member_count: (g.memberships || []).filter((m) => m.status === 'active').length,
+        member_limit: g.member_limit,
+        myRole: toIdString(g.owner_id) === userId ? 'owner' : myMem?.role || 'member',
+        last_activity: g.last_activity
+      };
+    });
+
+    res.json({
+      suggestions,
+      connectionStats: {
+        acceptedCount: acceptedConnections.length,
+        incomingCount: incomingRequests.length,
+        outgoingCount: outgoingRequests.length
+      },
+      incomingRequests: incomingRequests.slice(0, 4),
+      recentConnections: acceptedConnections.slice(0, 4),
+      messagingSummary: {
+        unreadCount: totalUnreadMessages,
+        recentConversations
+      },
+      invitations: {
+        receivedPending: receivedInvites,
+        sentRecent: sentInvites
+      },
+      studyGroups: formattedGroups,
+      upcomingGroupSessions: upcomingSessions
+    });
+  } catch (error) {
+    console.error('Social overview error:', error);
+    res.status(500).json({ message: 'Failed to load social dashboard overview', error: error.message });
+  }
+});
+
+// GET /api/dashboard/activity-feed - Real chronological activity feed (never exposes private DM content)
+router.get('/activity-feed', authMiddleware, async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 12, 1), 30);
+
+    const [recentNotifs, myGroups, recentConns, recentInvites] = await Promise.all([
+      Notification.find({
+        userId,
+        type: { $ne: 'direct_message' } // Never place private DM text inside general activity stream
+      })
+        .sort({ createdAt: -1 })
+        .limit(8)
+        .lean(),
+      StudyGroup.find({ memberships: { $elemMatch: { user: userId, status: 'active' } } })
+        .sort({ last_activity: -1 })
+        .limit(4)
+        .select('name category last_activity')
+        .lean(),
+      Connection.find({ status: 'accepted', $or: [{ userA: userId }, { userB: userId }] })
+        .sort({ respondedAt: -1, updatedAt: -1 })
+        .limit(4)
+        .populate('userA userB', 'username full_name')
+        .lean(),
+      Invite.find({ inviter: userId, status: 'accepted' })
+        .sort({ updatedAt: -1 })
+        .limit(3)
+        .populate('studyGroup', 'name')
+        .lean()
+    ]);
+
+    const items = [];
+
+    for (const n of recentNotifs) {
+      items.push({
+        id: `notif_${n._id}`,
+        kind: n.type,
+        title: n.message,
+        subtitle: n.isRead ? 'Read' : 'New update',
+        href: n.actionUrl || '/notifications',
+        timestamp: n.createdAt
+      });
+    }
+
+    for (const c of recentConns) {
+      const peer = toIdString(c.userA) === userId ? c.userB : c.userA;
+      if (!peer) continue;
+      items.push({
+        id: `conn_${c._id}`,
+        kind: 'connection',
+        title: `Connected with ${peer.full_name || peer.username}`,
+        subtitle: 'Student connection',
+        href: `/profile/${peer._id}`,
+        timestamp: c.respondedAt || c.updatedAt || c.createdAt
+      });
+    }
+
+    for (const g of myGroups) {
+      items.push({
+        id: `group_${g._id}`,
+        kind: 'study_group',
+        title: `Active in ${g.name}`,
+        subtitle: g.category || 'Study Group',
+        href: `/study-groups/${g._id}`,
+        timestamp: g.last_activity
+      });
+    }
+
+    for (const inv of recentInvites) {
+      items.push({
+        id: `inv_${inv._id}`,
+        kind: 'invitation',
+        title: inv.studyGroup
+          ? `Invitation accepted for ${inv.studyGroup.name}`
+          : 'Friend invitation accepted',
+        subtitle: 'Invitations',
+        href: '/people?tab=invitations',
+        timestamp: inv.updatedAt
+      });
+    }
+
+    items.sort((a, b) => new Date(b.timestamp || 0).getTime() - new Date(a.timestamp || 0).getTime());
+    res.json({ items: items.slice(0, limit) });
+  } catch (error) {
+    console.error('Activity feed error:', error);
+    res.status(500).json({ message: 'Failed to load activity feed', error: error.message });
   }
 });
 

@@ -20,6 +20,15 @@ const studyGroupSchema = new mongoose.Schema({
     enum: ['public', 'private'],
     default: 'public'
   },
+  membership_policy: {
+    type: String,
+    enum: ['open', 'approval', 'invite_only'],
+    default: 'open'
+  },
+  image_url: {
+    type: String,
+    default: ''
+  },
   member_limit: {
     type: Number,
     default: 50
@@ -37,7 +46,7 @@ const studyGroupSchema = new mongoose.Schema({
       },
       role: {
         type: String,
-        enum: ['owner', 'member'],
+        enum: ['owner', 'admin', 'member'],
         default: 'member'
       },
       status: {

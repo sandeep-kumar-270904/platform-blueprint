@@ -1,11 +1,295 @@
 const express = require('express');
+const mongoose = require('mongoose');
 const router = express.Router();
 const authMiddleware = require('../middleware/auth');
 const User = require('../models/User');
+const Connection = require('../models/Connection');
+const StudyGroup = require('../models/StudyGroup');
+const Team = require('../models/Team');
 const Review = require('../models/Review');
 const CollegeQuestion = require('../models/CollegeQuestion');
 const CollegeAnswer = require('../models/CollegeAnswer');
 const { getTrendingSkillGaps, getMyTeams, getMyApplications, getUserLeaderboard } = require('../controllers/teamController');
+const {
+  toIdString,
+  getBlockedIdSet,
+  isEitherBlocked,
+  getConnectionState,
+  getEffectivePrivacy,
+  formatDiscoverableUser,
+  canUsersMessage
+} = require('../services/socialPrivacyService');
+
+const DISCOVER_PROJECTION =
+  'username full_name avatar_url bio role university department degree graduation_year skills interestTags institutionVerified privacySettings lastActiveAt blocked_users blockedUsers banned deletedAt';
+
+// GET /api/users/discover - Rich Phase 1 People Discovery with filters, mutuals & privacy
+router.get('/discover', authMiddleware.optionalAuth, async (req, res) => {
+  try {
+    const viewerId = req.user?.id || null;
+    const {
+      q = '',
+      search = '',
+      department = '',
+      year = '',
+      college = '',
+      skill = '',
+      sort = 'suggested',
+      page = 1,
+      limit = 24
+    } = req.query;
+
+    const queryText = String(q || search || '').trim();
+    const pageNum = Math.max(parseInt(page, 10) || 1, 1);
+    const limitNum = Math.min(Math.max(parseInt(limit, 10) || 24, 1), 60);
+
+    let viewer = null;
+    let viewerBlocked = new Set();
+    let connMap = new Map();
+    let myAcceptedIds = [];
+
+    if (viewerId) {
+      viewer = await User.findById(viewerId)
+        .select('university department skills interestTags blocked_users blockedUsers')
+        .lean();
+      viewerBlocked = getBlockedIdSet(viewer);
+
+      const conns = await Connection.find({
+        $or: [{ userA: viewerId }, { userB: viewerId }],
+        status: { $in: ['pending', 'accepted'] }
+      }).lean();
+
+      for (const c of conns) {
+        const aId = toIdString(c.userA);
+        const bId = toIdString(c.userB);
+        const peerId = aId === viewerId ? bId : aId;
+        const reqBy = toIdString(c.requestedBy || c.userA);
+        if (c.status === 'accepted') {
+          connMap.set(peerId, { status: 'connected', connectionId: c._id.toString() });
+          myAcceptedIds.push(peerId);
+        } else if (c.status === 'pending') {
+          connMap.set(peerId, {
+            status: reqBy === viewerId ? 'pending_sent' : 'pending_received',
+            connectionId: c._id.toString()
+          });
+        }
+      }
+    }
+
+    const filter = {
+      banned: { $ne: true },
+      deletedAt: null,
+      'privacySettings.profileVisibility': { $ne: 'private' }
+    };
+
+    if (viewerId) {
+      const excluded = [viewerId, ...viewerBlocked].filter((id) => mongoose.Types.ObjectId.isValid(id));
+      filter._id = { $nin: excluded };
+    }
+
+    if (queryText) {
+      const safeRegex = new RegExp(queryText.slice(0, 64).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      filter.$or = [
+        { username: safeRegex },
+        { full_name: safeRegex },
+        { bio: safeRegex },
+        { university: safeRegex },
+        { department: safeRegex },
+        { 'skills.skillName': safeRegex },
+        { interestTags: safeRegex }
+      ];
+    }
+
+    if (department && String(department).trim() && department !== 'all') {
+      const deptRegex = new RegExp(String(department).trim().slice(0, 64).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      filter.department = deptRegex;
+    }
+
+    if (college && String(college).trim() && college !== 'all') {
+      const colRegex = new RegExp(String(college).trim().slice(0, 64).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      filter.university = colRegex;
+    }
+
+    if (year && String(year).trim() && year !== 'all') {
+      const parsedYear = Number(year);
+      if (!Number.isNaN(parsedYear)) {
+        filter.graduation_year = parsedYear;
+      }
+    }
+
+    if (skill && String(skill).trim()) {
+      const skRegex = new RegExp(String(skill).trim().slice(0, 48).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      filter.$and = filter.$and || [];
+      filter.$and.push({
+        $or: [{ 'skills.skillName': skRegex }, { interestTags: skRegex }]
+      });
+    }
+
+    const candidates = await User.find(filter)
+      .select(DISCOVER_PROJECTION)
+      .sort(sort === 'recent' ? { created_at: -1 } : { lastActiveAt: -1, created_at: -1 })
+      .limit(180)
+      .lean();
+
+    // Calculate mutual connections for signed-in viewer
+    const mutualCounts = new Map();
+    if (viewerId && myAcceptedIds.length > 0) {
+      const fof = await Connection.find({
+        status: 'accepted',
+        $or: [{ userA: { $in: myAcceptedIds } }, { userB: { $in: myAcceptedIds } }]
+      }).select('userA userB').lean();
+      const mySet = new Set(myAcceptedIds);
+      for (const row of fof) {
+        const a = toIdString(row.userA);
+        const b = toIdString(row.userB);
+        if (mySet.has(a) && b !== viewerId) mutualCounts.set(b, (mutualCounts.get(b) || 0) + 1);
+        if (mySet.has(b) && a !== viewerId) mutualCounts.set(a, (mutualCounts.get(a) || 0) + 1);
+      }
+    }
+
+    const onlineUsers = req.app.get('onlineUsers');
+    const deptFilter = String(department || '').trim().toLowerCase();
+    const yearFilter = year ? Number(year) : null;
+
+    const visibleUsers = [];
+    for (const u of candidates) {
+      const uid = toIdString(u);
+      if (viewerId && getBlockedIdSet(u).has(viewerId)) continue;
+      const privacy = getEffectivePrivacy(u);
+      // Respect showDepartmentYear if viewer explicitly filtered by dept or year
+      if (!privacy.showDepartmentYear && viewerId !== uid) {
+        if ((deptFilter && deptFilter !== 'all') || (yearFilter && !Number.isNaN(yearFilter))) {
+          continue;
+        }
+      }
+      const connState = connMap.get(uid) || { status: 'none', connectionId: null };
+      const formatted = formatDiscoverableUser(u, {
+        connectionState: connState,
+        mutualConnectionsCount: mutualCounts.get(uid) || 0,
+        onlineUsers,
+        viewerIsSelf: viewerId === uid
+      });
+      visibleUsers.push(formatted);
+    }
+
+    if (sort === 'suggested' && viewer) {
+      const mySkills = new Set(
+        (viewer.skills || []).map((s) => (typeof s === 'string' ? s : s?.skillName || '').toLowerCase()).filter(Boolean)
+      );
+      visibleUsers.sort((a, b) => {
+        const scoreA =
+          (a.mutualConnectionsCount || 0) * 5 +
+          (viewer.university && a.university && viewer.university.toLowerCase() === a.university.toLowerCase() ? 4 : 0) +
+          (viewer.department && a.department && viewer.department.toLowerCase() === a.department.toLowerCase() ? 3 : 0) +
+          a.skills.filter((s) => mySkills.has(s.toLowerCase())).length * 2 +
+          (a.isOnline ? 1 : 0);
+        const scoreB =
+          (b.mutualConnectionsCount || 0) * 5 +
+          (viewer.university && b.university && viewer.university.toLowerCase() === b.university.toLowerCase() ? 4 : 0) +
+          (viewer.department && b.department && viewer.department.toLowerCase() === b.department.toLowerCase() ? 3 : 0) +
+          b.skills.filter((s) => mySkills.has(s.toLowerCase())).length * 2 +
+          (b.isOnline ? 1 : 0);
+        return scoreB - scoreA;
+      });
+    } else if (sort === 'active') {
+      visibleUsers.sort((a, b) => {
+        if (a.isOnline !== b.isOnline) return a.isOnline ? -1 : 1;
+        return new Date(b.lastActiveAt || 0).getTime() - new Date(a.lastActiveAt || 0).getTime();
+      });
+    }
+
+    const total = visibleUsers.length;
+    const startIdx = (pageNum - 1) * limitNum;
+    const paged = visibleUsers.slice(startIdx, startIdx + limitNum);
+
+    // Distinct filter options for UI dropdowns
+    const departments = [...new Set(visibleUsers.map((u) => u.department).filter(Boolean))].sort();
+    const colleges = [...new Set(visibleUsers.map((u) => u.university).filter(Boolean))].sort();
+    const years = [...new Set(visibleUsers.map((u) => u.graduation_year).filter(Boolean))].sort((a, b) => a - b);
+
+    res.json({
+      users: paged,
+      total,
+      page: pageNum,
+      totalPages: Math.max(Math.ceil(total / limitNum), 1),
+      filters: { departments, colleges, years }
+    });
+  } catch (err) {
+    console.error('Discover users error:', err);
+    res.status(500).json({ message: 'Failed to discover students', error: err.message });
+  }
+});
+
+// GET /api/users/me/privacy
+router.get('/me/privacy', authMiddleware, async (req, res) => {
+  try {
+    const user = await User.findById(req.user.id).select('privacySettings department interestTags skillsProfilePublic').lean();
+    if (!user) return res.status(404).json({ message: 'User not found' });
+    res.json({
+      privacySettings: getEffectivePrivacy(user),
+      department: user.department || '',
+      interestTags: user.interestTags || [],
+      skillsProfilePublic: Boolean(user.skillsProfilePublic)
+    });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to load privacy settings', error: err.message });
+  }
+});
+
+// PUT /api/users/me/privacy
+router.put('/me/privacy', authMiddleware, async (req, res) => {
+  try {
+    const {
+      profileVisibility,
+      showDepartmentYear,
+      showConnections,
+      showActivity,
+      showOnlineStatus,
+      allowMessagesFrom
+    } = req.body;
+
+    const user = await User.findById(req.user.id);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+
+    const current = getEffectivePrivacy(user);
+    user.privacySettings = {
+      profileVisibility: ['public', 'connections', 'private'].includes(profileVisibility)
+        ? profileVisibility
+        : current.profileVisibility,
+      showDepartmentYear: typeof showDepartmentYear === 'boolean' ? showDepartmentYear : current.showDepartmentYear,
+      showConnections: typeof showConnections === 'boolean' ? showConnections : current.showConnections,
+      showActivity: typeof showActivity === 'boolean' ? showActivity : current.showActivity,
+      showOnlineStatus: typeof showOnlineStatus === 'boolean' ? showOnlineStatus : current.showOnlineStatus,
+      allowMessagesFrom: ['everyone', 'connections', 'none'].includes(allowMessagesFrom)
+        ? allowMessagesFrom
+        : current.allowMessagesFrom
+    };
+    await user.save();
+
+    res.json({
+      message: 'Privacy settings updated',
+      privacySettings: getEffectivePrivacy(user)
+    });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to update privacy settings', error: err.message });
+  }
+});
+
+// GET /api/users/me/blocked
+router.get('/me/blocked', authMiddleware, async (req, res) => {
+  try {
+    const user = await User.findById(req.user.id)
+      .select('blocked_users blockedUsers')
+      .lean();
+    const blockedIds = Array.from(getBlockedIdSet(user));
+    const blockedProfiles = blockedIds.length
+      ? await User.find({ _id: { $in: blockedIds } }).select('username full_name avatar_url university').lean()
+      : [];
+    res.json({ blockedUsers: blockedProfiles });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to load blocked users', error: err.message });
+  }
+});
 
 // GET /api/users/search
 router.get('/search', async (req, res) => {
@@ -43,7 +327,20 @@ router.get('/me/skill-gaps/trending', authMiddleware, getTrendingSkillGaps);
 // PUT /api/users/me
 router.put('/me', authMiddleware, async (req, res) => {
   try {
-    const { full_name, username, avatar_url, bio, skills, locale, university, graduation_year, degree, location } = req.body;
+    const {
+      full_name,
+      username,
+      avatar_url,
+      bio,
+      skills,
+      interestTags,
+      locale,
+      university,
+      department,
+      graduation_year,
+      degree,
+      location
+    } = req.body;
     
     // Check if username is taken (if it's changing)
     if (username) {
@@ -53,8 +350,20 @@ router.put('/me', authMiddleware, async (req, res) => {
       }
     }
 
-    const updateFields = { full_name, username, avatar_url, bio, university, graduation_year, degree, location };
+    const updateFields = {};
+    if (full_name !== undefined) updateFields.full_name = full_name;
+    if (username !== undefined) updateFields.username = username;
+    if (avatar_url !== undefined) updateFields.avatar_url = avatar_url;
+    if (bio !== undefined) updateFields.bio = bio;
+    if (university !== undefined) updateFields.university = university;
+    if (department !== undefined) updateFields.department = department;
+    if (graduation_year !== undefined) updateFields.graduation_year = graduation_year;
+    if (degree !== undefined) updateFields.degree = degree;
+    if (location !== undefined) updateFields.location = location;
     if (locale) updateFields.locale = locale;
+    if (Array.isArray(interestTags)) {
+      updateFields.interestTags = interestTags.map((t) => String(t).trim()).filter(Boolean).slice(0, 20);
+    }
     if (skills) {
       updateFields.skills = skills.map(skill => (typeof skill === 'string' ? { skillName: skill } : skill));
     }
@@ -564,12 +873,197 @@ router.get('/:id/events/public', async (req, res) => {
 });
 
 // GET /api/users/:id/profile
-router.get('/:id/profile', async (req, res) => {
+router.get('/:id/profile', authMiddleware.optionalAuth, async (req, res) => {
   try {
-    const user = await User.findById(req.params.id).select('username full_name avatar_url university degree graduation_year bio location learningStreak badges totalQuizPoints skills skillsProfilePublic role interestTags institutionVerified');
-    if (!user) return res.status(404).json({ message: 'User not found' });
-    res.json(user);
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid user ID' });
+    }
+    const targetUser = await User.findById(req.params.id).select(
+      'username full_name avatar_url university department degree graduation_year bio location learningStreak badges totalQuizPoints skills skillsProfilePublic role interestTags institutionVerified privacySettings lastActiveAt blocked_users blockedUsers banned deletedAt'
+    );
+    if (!targetUser || targetUser.deletedAt || targetUser.banned) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    const viewerId = req.user?.id || null;
+    const isSelf = viewerId === targetUser._id.toString();
+
+    let viewer = null;
+    if (viewerId && !isSelf) {
+      viewer = await User.findById(viewerId).select('blocked_users blockedUsers banned deletedAt').lean();
+      if (isEitherBlocked(viewer, targetUser)) {
+        return res.status(403).json({ message: 'This profile is unavailable due to privacy or block settings.' });
+      }
+    }
+
+    const connState = viewerId && !isSelf
+      ? await getConnectionState(viewerId, targetUser._id)
+      : { status: isSelf ? 'self' : 'none', connectionId: null };
+
+    const privacy = getEffectivePrivacy(targetUser);
+    const isConnected = connState.status === 'connected';
+    const onlineUsers = req.app.get('onlineUsers');
+
+    const canViewFull =
+      isSelf ||
+      privacy.profileVisibility === 'public' ||
+      (privacy.profileVisibility === 'connections' && isConnected);
+
+    const messagingPermission = viewer && !isSelf
+      ? await canUsersMessage(viewer, targetUser)
+      : { allowed: isSelf ? false : privacy.allowMessagesFrom === 'everyone' };
+
+    const baseProfile = {
+      _id: targetUser._id,
+      username: targetUser.username,
+      full_name: targetUser.full_name,
+      avatar_url: targetUser.avatar_url,
+      role: targetUser.role,
+      institutionVerified: targetUser.institutionVerified,
+      connectionStatus: connState.status,
+      connectionId: connState.connectionId || null,
+      canMessage: messagingPermission.allowed,
+      messageRestrictedReason: messagingPermission.allowed ? null : messagingPermission.reason,
+      isOnline:
+        (isSelf || privacy.showOnlineStatus) &&
+        Boolean(
+          (onlineUsers && typeof onlineUsers.has === 'function' && onlineUsers.has(targetUser._id.toString())) ||
+          (targetUser.lastActiveAt && Date.now() - new Date(targetUser.lastActiveAt).getTime() < 5 * 60 * 1000)
+        ),
+      privacySettings: isSelf ? privacy : {
+        profileVisibility: privacy.profileVisibility,
+        showDepartmentYear: privacy.showDepartmentYear,
+        showConnections: privacy.showConnections,
+        showActivity: privacy.showActivity,
+        showOnlineStatus: privacy.showOnlineStatus,
+        allowMessagesFrom: privacy.allowMessagesFrom
+      },
+      isRestricted: !canViewFull
+    };
+
+    if (!canViewFull) {
+      return res.json({
+        ...baseProfile,
+        bio: privacy.profileVisibility === 'connections' ? (targetUser.bio || '') : '',
+        skills: [],
+        badges: [],
+        studyGroups: [],
+        teams: [],
+        connections: [],
+        connectionsCount: 0,
+        recentActivity: []
+      });
+    }
+
+    const showDeptYear = isSelf || privacy.showDepartmentYear;
+    const showConnections = isSelf || privacy.showConnections;
+    const showActivity = isSelf || privacy.showActivity;
+
+    // Real Study Groups (only public groups OR groups viewer is also in)
+    const targetGroups = await StudyGroup.find({
+      memberships: { $elemMatch: { user: targetUser._id, status: 'active' } }
+    })
+      .select('name description category privacy member_limit memberships last_activity')
+      .limit(12)
+      .lean();
+
+    const visibleGroups = targetGroups
+      .filter((g) => {
+        if (isSelf || g.privacy === 'public') return true;
+        if (!viewerId) return false;
+        return (g.memberships || []).some(
+          (m) => toIdString(m.user) === viewerId && m.status === 'active'
+        );
+      })
+      .map((g) => ({
+        _id: g._id,
+        name: g.name,
+        category: g.category,
+        privacy: g.privacy,
+        member_count: (g.memberships || []).filter((m) => m.status === 'active').length
+      }));
+
+    // Real Teams / Projects
+    const visibleTeams = await Team.find({
+      $or: [{ creator: targetUser._id }, { 'members.user': targetUser._id }],
+      status: { $ne: 'archived' }
+    })
+      .select('title category status teamSize requiredSkills')
+      .limit(8)
+      .lean();
+
+    // Real Connections list/count (if privacy allows)
+    let connectionsCount = 0;
+    let connectionsPreview = [];
+    if (showConnections) {
+      const conns = await Connection.find({
+        status: 'accepted',
+        $or: [{ userA: targetUser._id }, { userB: targetUser._id }]
+      })
+        .sort({ respondedAt: -1, updatedAt: -1 })
+        .populate('userA', 'username full_name avatar_url university department')
+        .populate('userB', 'username full_name avatar_url university department')
+        .lean();
+      connectionsCount = conns.length;
+      connectionsPreview = conns.slice(0, 8).map((c) => {
+        const peer = toIdString(c.userA) === targetUser._id.toString() ? c.userB : c.userA;
+        return peer
+          ? {
+              _id: peer._id,
+              username: peer.username,
+              full_name: peer.full_name || peer.username,
+              avatar_url: peer.avatar_url || '',
+              university: peer.university || ''
+            }
+          : null;
+      }).filter(Boolean);
+    }
+
+    // Recent public activity (non-private milestones only)
+    const recentActivity = [];
+    if (showActivity) {
+      for (const g of visibleGroups.slice(0, 4)) {
+        recentActivity.push({
+          type: 'study_group',
+          title: `Active in ${g.name}`,
+          subtitle: `${g.category} study group`,
+          href: `/study-groups/${g._id}`,
+          timestamp: null
+        });
+      }
+      for (const t of visibleTeams.slice(0, 4)) {
+        recentActivity.push({
+          type: 'team',
+          title: `Collaborating on ${t.title}`,
+          subtitle: t.category || 'Team project',
+          href: `/team-hunt/${t._id}`,
+          timestamp: null
+        });
+      }
+    }
+
+    res.json({
+      ...baseProfile,
+      university: targetUser.university || '',
+      department: showDeptYear ? targetUser.department || '' : '',
+      degree: showDeptYear ? targetUser.degree || '' : '',
+      graduation_year: showDeptYear ? targetUser.graduation_year || null : null,
+      bio: targetUser.bio || '',
+      location: targetUser.location || '',
+      learningStreak: targetUser.learningStreak,
+      badges: targetUser.badges || [],
+      totalQuizPoints: targetUser.totalQuizPoints || 0,
+      skills: targetUser.skills || [],
+      skillsProfilePublic: targetUser.skillsProfilePublic,
+      interestTags: targetUser.interestTags || [],
+      studyGroups: visibleGroups,
+      teams: visibleTeams,
+      connectionsCount,
+      connections: connectionsPreview,
+      recentActivity
+    });
   } catch (error) {
+    console.error('Get user profile error:', error);
     res.status(500).json({ message: 'Server error' });
   }
 });
@@ -801,29 +1295,43 @@ router.post('/report', authMiddleware, async (req, res) => {
   }
 });
 
-// POST /api/users/:id/block
+// POST /api/users/:id/block - Unified block toggle (syncs blockedUsers & blocked_users cleanly)
 router.post('/:id/block', authMiddleware, async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid user ID' });
+    }
     if (req.user.id === req.params.id) {
       return res.status(400).json({ message: 'Cannot block yourself' });
     }
 
-    const userToBlock = await User.findById(req.params.id);
+    const userToBlock = await User.findById(req.params.id).select('_id');
     if (!userToBlock) return res.status(404).json({ message: 'User not found' });
-    
+
     const user = await User.findById(req.user.id);
-    if (!user.blockedUsers) user.blockedUsers = [];
-    
-    const index = user.blockedUsers.indexOf(req.params.id);
-    if (index === -1) {
-      user.blockedUsers.push(req.params.id);
-      await user.save();
-      res.json({ message: 'User blocked successfully', blocked: true });
+    if (!user) return res.status(404).json({ message: 'User not found' });
+
+    const currentBlocked = getBlockedIdSet(user);
+    const targetId = req.params.id;
+    const isCurrentlyBlocked = currentBlocked.has(targetId);
+
+    if (isCurrentlyBlocked) {
+      currentBlocked.delete(targetId);
     } else {
-      user.blockedUsers.splice(index, 1);
-      await user.save();
-      res.json({ message: 'User unblocked successfully', blocked: false });
+      currentBlocked.add(targetId);
     }
+
+    const syncedList = Array.from(currentBlocked);
+    user.blockedUsers = syncedList;
+    user.blocked_users = syncedList;
+    await user.save();
+
+    res.json({
+      message: isCurrentlyBlocked ? 'User unblocked successfully' : 'User blocked successfully',
+      blocked: !isCurrentlyBlocked,
+      blocked_users: user.blocked_users,
+      blockedUsers: user.blockedUsers
+    });
   } catch (error) {
     res.status(500).json({ message: 'Server error blocking user', error: error.message });
   }
@@ -953,28 +1461,6 @@ router.post('/:id/mute', authMiddleware, async (req, res) => {
     
     await user.save();
     res.json({ message: isMuted ? 'User unmuted' : 'User muted', muted_users: user.muted_users });
-  } catch (err) {
-    res.status(500).json({ message: 'Server error', error: err.message });
-  }
-});
-
-// POST /api/users/:id/block
-router.post('/:id/block', authMiddleware, async (req, res) => {
-  try {
-    const user = await User.findById(req.user.id);
-    if (!user) return res.status(404).json({ message: 'User not found' });
-    
-    const targetId = req.params.id;
-    const isBlocked = user.blocked_users.includes(targetId);
-    
-    if (isBlocked) {
-      user.blocked_users = user.blocked_users.filter(id => id.toString() !== targetId);
-    } else {
-      user.blocked_users.push(targetId);
-    }
-    
-    await user.save();
-    res.json({ message: isBlocked ? 'User unblocked' : 'User blocked', blocked_users: user.blocked_users });
   } catch (err) {
     res.status(500).json({ message: 'Server error', error: err.message });
   }

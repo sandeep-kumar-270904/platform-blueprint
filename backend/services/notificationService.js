@@ -84,6 +84,24 @@ const sendNotification = async (data) => {
       if (teamHuntMapped && pref.toggles?.teamHunt && pref.toggles.teamHunt[teamHuntMapped] === false) {
         return null;
       }
+
+      const phase1TypeMap = {
+        'connection_request': 'connection_requests',
+        'new_connection_request': 'connection_requests',
+        'connection_accepted': 'connection_accepted',
+        'direct_message': 'direct_messages',
+        'study_group_invite': 'group_invites',
+        'group_join_request': 'group_updates',
+        'group_request_approved': 'group_updates',
+        'group_request_denied': 'group_updates',
+        'group_role_updated': 'group_updates',
+        'group_member_joined': 'group_updates',
+        'invitation_accepted': 'invitation_accepted'
+      };
+      const phase1Mapped = phase1TypeMap[type];
+      if (phase1Mapped && pref.toggles?.phase1 && pref.toggles.phase1[phase1Mapped] === false) {
+        return null;
+      }
       
       // --- Connections Hub Email Preferences & Queuing ---
       const alumniEmailTypeMap = {
@@ -225,6 +243,29 @@ const sendNotification = async (data) => {
 
     data.message = data.message || data.body || 'New Notification';
 
+    // Deduplicate rapid repeated notifications (e.g., DM bursts or duplicate connection/invite updates)
+    if (data.dedupKey) {
+      const fifteenMinutesAgo = new Date(Date.now() - 15 * 60 * 1000);
+      const existingDedup = await Notification.findOne({
+        userId,
+        dedupKey: data.dedupKey,
+        isRead: false,
+        updatedAt: { $gte: fifteenMinutesAgo }
+      });
+      if (existingDedup) {
+        existingDedup.message = data.message;
+        if (data.actionUrl) existingDedup.actionUrl = data.actionUrl;
+        if (data.metadata) existingDedup.metadata = { ...(existingDedup.metadata || {}), ...data.metadata };
+        existingDedup.engagementCount = (existingDedup.engagementCount || 1) + 1;
+        await existingDedup.save();
+        if (!isQuietHours && _io) {
+          _io.to(`user:${userId}`).emit('notification:new', existingDedup);
+          _io.to(`user:${userId}`).emit('notification:created', existingDedup);
+        }
+        return existingDedup;
+      }
+    }
+
     // --- Phase 7 & 5: Locale-Aware Team Hunt and Skill Swap Notification Templates ---
     if (user && user.locale && type && (type.startsWith('team_') || type.startsWith('skill_swap_'))) {
       const loc = user.locale;
@@ -282,6 +323,7 @@ const sendNotification = async (data) => {
     
     if (!isQuietHours && _io) {
       _io.to(`user:${userId}`).emit('notification:new', created);
+      _io.to(`user:${userId}`).emit('notification:created', created);
     }
     
     if (!isQuietHours && user && user.webPushSubscriptions && user.webPushSubscriptions.length > 0) {
@@ -308,9 +350,17 @@ const sendNotification = async (data) => {
         url = '/roommates';
       } else if (t.startsWith('booking_') || t.startsWith('mentor_') || t === 'session_reminder') {
         url = '/mentors';
-      } else if (t.startsWith('study_group_')) {
+      } else if (t.startsWith('study_group_') || t.startsWith('group_')) {
         url = created.relatedContentId ? `/study-groups/${created.relatedContentId}` : '/study-groups';
-      } else if (t.startsWith('alumni_') || t === 'connection_request') {
+      } else if (t === 'connection_request' || t === 'new_connection_request') {
+        url = '/people?tab=requests';
+      } else if (t === 'connection_accepted' || t === 'connection_declined') {
+        url = '/people?tab=connections';
+      } else if (t === 'invitation_accepted') {
+        url = '/people?tab=invitations';
+      } else if (t === 'direct_message') {
+        url = '/messages';
+      } else if (t.startsWith('alumni_')) {
         url = '/alumni-connections';
       } else if (t.startsWith('college_')) {
         url = created.relatedContentId ? `/colleges/${created.relatedContentId}` : '/colleges';

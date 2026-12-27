@@ -87,8 +87,33 @@ const UserSchema = new mongoose.Schema({
   degree: {
     type: String
   },
+  department: {
+    type: String,
+    trim: true,
+    default: ''
+  },
   avatar_url: {
     type: String
+  },
+  lastActiveAt: {
+    type: Date,
+    default: Date.now
+  },
+  privacySettings: {
+    profileVisibility: {
+      type: String,
+      enum: ['public', 'connections', 'private'],
+      default: 'public'
+    },
+    showDepartmentYear: { type: Boolean, default: true },
+    showConnections: { type: Boolean, default: true },
+    showActivity: { type: Boolean, default: true },
+    showOnlineStatus: { type: Boolean, default: true },
+    allowMessagesFrom: {
+      type: String,
+      enum: ['everyone', 'connections', 'none'],
+      default: 'everyone'
+    }
   },
   learningStreak: {
     current: { type: Number, default: 0 },

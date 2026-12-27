@@ -4,13 +4,11 @@ const auth = require('../middleware/auth');
 const checkSuspended = require('../middleware/checkSuspended');
 const directMessageController = require('../controllers/directMessageController');
 
-router.use(auth);
-
-router.get('/', directMessageController.getConversations);
-router.get('/:id', directMessageController.getConversationById);
-
-router.post('/', checkSuspended, directMessageController.sendMessage); // New conversation
-router.post('/:id/messages', checkSuspended, directMessageController.sendMessage); // Reply to existing
-router.post('/:id/read', checkSuspended, directMessageController.markAsRead);
+router.get('/', auth, checkSuspended, directMessageController.getConversations);
+router.get('/unread-count', auth, checkSuspended, directMessageController.getUnreadCount);
+router.get('/:id', auth, checkSuspended, directMessageController.getConversationById);
+router.post('/', auth, checkSuspended, directMessageController.sendMessage);
+router.post('/:id/messages', auth, checkSuspended, directMessageController.sendMessage);
+router.post('/:id/read', auth, checkSuspended, directMessageController.markAsRead);
 
 module.exports = router;

@@ -268,7 +268,20 @@ router.put('/notifications', auth, async (req, res) => {
         pref = new NotificationPreference({ user_id: req.user.id });
       }
       if (preferences.toggles) {
-        pref.toggles = { ...pref.toggles, ...preferences.toggles };
+        const currentToggles = pref.toggles?.toObject ? pref.toggles.toObject() : (pref.toggles || {});
+        pref.toggles = {
+          ...currentToggles,
+          ...preferences.toggles,
+          placement: preferences.toggles.placement
+            ? { ...(currentToggles.placement || {}), ...preferences.toggles.placement }
+            : currentToggles.placement,
+          alumniConnections: preferences.toggles.alumniConnections
+            ? { ...(currentToggles.alumniConnections || {}), ...preferences.toggles.alumniConnections }
+            : currentToggles.alumniConnections,
+          phase1: preferences.toggles.phase1
+            ? { ...(currentToggles.phase1 || {}), ...preferences.toggles.phase1 }
+            : currentToggles.phase1
+        };
       }
       if (preferences.quiet_hours) {
         pref.quiet_hours = { ...pref.quiet_hours, ...preferences.quiet_hours };

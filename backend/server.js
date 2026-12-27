@@ -15,6 +15,7 @@ const { startSlotExpirationWorker } = require('./workers/slotExpirationWorker');
 const { startQuoteExpirationWorker } = require('./workers/quoteExpirationWorker');
 const { startLearningResourceCron } = require('./jobs/learningResourceCron');
 const mongoose = require('mongoose');
+const User = require('./models/User');
 const StudyGroup = require('./models/StudyGroup');
 const VirtualClassroom = require('./models/VirtualClassroom');
 const ClassroomParticipant = require('./models/ClassroomParticipant');
@@ -715,7 +716,9 @@ app.use('/api/recruiter', require('./routes/recruiter'));
 app.use('/api/scholarships', require('./routes/scholarships'));
 app.use('/api/teams', require('./routes/teams'));
 app.use('/api/skill-swap', require('./routes/skillSwapRoutes'));
+app.use('/api/invitations', require('./routes/invites'));
 app.use('/api/invites', require('./routes/invites'));
+app.use('/api/connections', require('./routes/connections'));
 app.use('/api/dsa', require('./routes/dsa'));
 app.use('/api/progress', require('./routes/progress'));
 app.use('/api/interview-prep', require('./routes/interviewPrep'));
@@ -829,12 +832,62 @@ app.use('/api/hostels', require('./routes/hostels'));
 // Socket.io connection handling with mandatory JWT/session authentication
 const activeClassroomConnections = new Map(); // roomId -> Set<userId>
 const roomChatHistory = new Map(); // roomId -> Array<Message>
+const onlineUsers = new Map(); // userId -> Set<socketId>
+app.set('onlineUsers', onlineUsers);
 
 io.use(authenticateSocket);
 
 io.on('connection', (socket) => {
   const verifiedUserId = socket.authUser.id;
   attachSocketRateLimiter(socket, 40, 10000);
+
+  // Join personal notification/DM room automatically upon authenticated connection
+  socket.join(`user:${verifiedUserId}`);
+
+  // Track active socket presence cleanly
+  let userSockets = onlineUsers.get(verifiedUserId);
+  const wasOffline = !userSockets || userSockets.size === 0;
+  if (!userSockets) {
+    userSockets = new Set();
+    onlineUsers.set(verifiedUserId, userSockets);
+  }
+  userSockets.add(socket.id);
+
+  User.updateOne({ _id: verifiedUserId }, { $set: { lastActiveAt: new Date() } }).catch(() => {});
+
+  if (wasOffline && socket.authUser?.privacySettings?.showOnlineStatus !== false) {
+    socket.broadcast.emit('presence:update', { userId: verifiedUserId, isOnline: true });
+  }
+
+  // Verified Direct Message typing indicators (peer room only, checks block/participant access)
+  const handleDmTyping = async (payload = {}, isTyping = true) => {
+    try {
+      const { conversationId, recipientId } = payload || {};
+      let targetUserId = null;
+
+      if (isValidObjectId(conversationId)) {
+        const DirectMessage = require('./models/DirectMessage');
+        const conv = await DirectMessage.findById(conversationId).select('participants').lean();
+        if (!conv || !conv.participants.some((p) => p.toString() === verifiedUserId)) return;
+        targetUserId = conv.participants.find((p) => p.toString() !== verifiedUserId)?.toString();
+      } else if (isValidObjectId(recipientId) && recipientId !== verifiedUserId) {
+        targetUserId = recipientId;
+      }
+
+      if (!targetUserId) return;
+      io.to(`user:${targetUserId}`).emit(isTyping ? 'typing:start' : 'typing:stop', {
+        conversationId: conversationId || null,
+        userId: verifiedUserId
+      });
+    } catch {
+      // Non-fatal typing indicator error
+    }
+  };
+
+  socket.on('typing:start', (payload) => handleDmTyping(payload, true));
+  socket.on('typing:stop', (payload) => handleDmTyping(payload, false));
+  socket.on('dm_typing', (payload) => handleDmTyping(payload, true));
+  socket.on('dm_stop_typing', (payload) => handleDmTyping(payload, false));
 
   socket.on('join_classroom', async (payload = {}) => {
     try {
@@ -1241,6 +1294,18 @@ io.on('connection', (socket) => {
   });
 
   socket.on('disconnect', () => {
+    const socketsSet = onlineUsers.get(verifiedUserId);
+    if (socketsSet) {
+      socketsSet.delete(socket.id);
+      if (socketsSet.size === 0) {
+        onlineUsers.delete(verifiedUserId);
+        User.updateOne({ _id: verifiedUserId }, { $set: { lastActiveAt: new Date() } }).catch(() => {});
+        if (socket.authUser?.privacySettings?.showOnlineStatus !== false) {
+          socket.broadcast.emit('presence:update', { userId: verifiedUserId, isOnline: false });
+        }
+      }
+    }
+
     if (socket.joinedClassrooms) {
       for (const cId of socket.joinedClassrooms) {
         const roomUsers = activeClassroomConnections.get(cId);
