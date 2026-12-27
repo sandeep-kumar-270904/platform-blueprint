@@ -5,6 +5,7 @@ import { PreJoinLobby } from "@/components/virtual-classroom/PreJoinLobby";
 import { WhiteboardStage } from "@/components/virtual-classroom/WhiteboardStage";
 import { ParticipantsTab } from "@/components/virtual-classroom/ParticipantsTab";
 import { SharedNotesTab } from "@/components/virtual-classroom/SharedNotesTab";
+import { MeetingSidebar } from "@/components/virtual-classroom/MeetingSidebar";
 import VirtualClassroom from "@/pages/VirtualClassroom";
 import NotificationSettings from "@/pages/NotificationSettings";
 
@@ -328,5 +329,28 @@ describe("Phase 3: Virtual Classroom, Study Rooms, WebRTC Pre-Join & Collaborati
       const parsed = JSON.parse(putCall[1].body);
       expect(parsed.preferences.toggles.phase3.study_room_invites).toBe(false);
     });
+  });
+
+  it("MeetingSidebar exposes expand/restore width and collapse controls alongside Session & Chat tabs", () => {
+    const onToggleExpand = vi.fn();
+    const onCollapse = vi.fn();
+
+    render(
+      <MeetingSidebar
+        classroomId="cls1"
+        isHost={true}
+        isWebinar={false}
+        onToggleExpand={onToggleExpand}
+        onCollapse={onCollapse}
+        isExpanded={false}
+      />
+    );
+
+    expect(screen.getByText("Session")).toBeTruthy();
+    fireEvent.click(screen.getByTitle("Expand Session & Chat panel"));
+    expect(onToggleExpand).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTitle("Collapse sidebar to expand video"));
+    expect(onCollapse).toHaveBeenCalledTimes(1);
   });
 });

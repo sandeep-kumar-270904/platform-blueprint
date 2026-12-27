@@ -29,6 +29,10 @@ import {
   Minimize2,
   Wifi,
   Shield,
+  GripVertical,
+  GripHorizontal,
+  Expand,
+  Shrink,
 } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { MeetingSidebar } from "@/components/virtual-classroom/MeetingSidebar";
@@ -55,6 +59,7 @@ interface VideoTileProps {
   isHostBadge?: boolean;
   isLocal?: boolean;
   speaking?: boolean;
+  expanded?: boolean;
 }
 
 const StreamTile: React.FC<VideoTileProps> = ({
@@ -69,6 +74,7 @@ const StreamTile: React.FC<VideoTileProps> = ({
   isHostBadge,
   isLocal,
   speaking,
+  expanded,
 }) => {
   const videoElRef = useRef<HTMLVideoElement | null>(null);
 
@@ -82,7 +88,9 @@ const StreamTile: React.FC<VideoTileProps> = ({
 
   return (
     <div
-      className={`relative rounded-2xl overflow-hidden bg-slate-900 border transition-all aspect-video flex items-center justify-center ${
+      className={`relative rounded-2xl overflow-hidden bg-slate-900 border transition-all flex items-center justify-center ${
+        expanded ? "w-full h-full min-h-[260px]" : "aspect-video"
+      } ${
         speaking ? "border-emerald-400 ring-2 ring-emerald-400/40" : "border-slate-800"
       }`}
     >
@@ -169,6 +177,17 @@ const MeetingRoom = () => {
   const [jitsiApi, setJitsiApi] = useState<any>(null);
   const jitsiApiRef = useRef<any>(null);
   const [focusMode, setFocusMode] = useState(() => localStorage.getItem("focusMode") === "true");
+  const [stageExpanded, setStageExpanded] = useState(false);
+  const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
+    const saved = Number(localStorage.getItem("sh_classroom_sidebar_width"));
+    return Number.isFinite(saved) && saved >= 280 && saved <= 760 ? saved : 360;
+  });
+  const [mobileSidebarVh, setMobileSidebarVh] = useState<number>(() => {
+    const saved = Number(localStorage.getItem("sh_classroom_sidebar_vh"));
+    return Number.isFinite(saved) && saved >= 25 && saved <= 78 ? saved : 44;
+  });
+  const [isResizing, setIsResizing] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const [sidebarTab, setSidebarTab] = useState("chat");
   const [stageMode, setStageMode] = useState<"video" | "whiteboard">("video");
   const [handRaised, setHandRaised] = useState(false);
@@ -180,6 +199,63 @@ const MeetingRoom = () => {
   useEffect(() => {
     localStorage.setItem("focusMode", focusMode.toString());
   }, [focusMode]);
+
+  useEffect(() => {
+    localStorage.setItem("sh_classroom_sidebar_width", String(sidebarWidth));
+  }, [sidebarWidth]);
+
+  useEffect(() => {
+    localStorage.setItem("sh_classroom_sidebar_vh", String(mobileSidebarVh));
+  }, [mobileSidebarVh]);
+
+  const startDesktopResize = (e: React.MouseEvent | React.TouchEvent) => {
+    e.preventDefault();
+    setIsResizing(true);
+    const onMove = (ev: MouseEvent | TouchEvent) => {
+      const clientX = "touches" in ev ? ev.touches[0]?.clientX : ev.clientX;
+      if (typeof clientX !== "number") return;
+      const containerRect = containerRef.current?.getBoundingClientRect();
+      const rightEdge = containerRect ? containerRect.right : window.innerWidth;
+      const totalWidth = containerRect ? containerRect.width : window.innerWidth;
+      const maxSidebar = Math.max(420, Math.floor(totalWidth * 0.65));
+      const next = Math.round(Math.min(maxSidebar, Math.max(280, rightEdge - clientX)));
+      setSidebarWidth(next);
+    };
+    const onEnd = () => {
+      setIsResizing(false);
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onEnd);
+      window.removeEventListener("touchmove", onMove);
+      window.removeEventListener("touchend", onEnd);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onEnd);
+    window.addEventListener("touchmove", onMove, { passive: true });
+    window.addEventListener("touchend", onEnd);
+  };
+
+  const startMobileResize = (e: React.MouseEvent | React.TouchEvent) => {
+    e.preventDefault();
+    setIsResizing(true);
+    const onMove = (ev: MouseEvent | TouchEvent) => {
+      const clientY = "touches" in ev ? ev.touches[0]?.clientY : ev.clientY;
+      if (typeof clientY !== "number") return;
+      const vh = window.innerHeight || 800;
+      const pct = Math.round(Math.min(78, Math.max(25, ((vh - clientY) / vh) * 100)));
+      setMobileSidebarVh(pct);
+    };
+    const onEnd = () => {
+      setIsResizing(false);
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onEnd);
+      window.removeEventListener("touchmove", onMove);
+      window.removeEventListener("touchend", onEnd);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onEnd);
+    window.addEventListener("touchmove", onMove, { passive: true });
+    window.addEventListener("touchend", onEnd);
+  };
 
   const loadClassroom = useCallback(async () => {
     if (!id) return;
@@ -529,7 +605,12 @@ const MeetingRoom = () => {
   const secs = (timerDisplay % 60).toString().padStart(2, "0");
 
   return (
-    <div className="h-screen w-full flex flex-col lg:flex-row bg-slate-950 text-white relative overflow-hidden">
+    <div
+      ref={containerRef}
+      className={`h-screen w-full flex flex-col lg:flex-row bg-slate-950 text-white relative overflow-hidden ${
+        isResizing ? "select-none" : ""
+      }`}
+    >
       <div className="flex-1 flex flex-col min-w-0 min-h-0 relative">
         {/* Top Session Header */}
         <header className="h-14 px-4 border-b border-slate-800/80 bg-slate-950/90 flex items-center justify-between gap-3 shrink-0 z-20">
@@ -607,8 +688,19 @@ const MeetingRoom = () => {
               size="icon"
               variant="ghost"
               className="h-8 w-8 text-slate-300 hover:bg-slate-800"
+              onClick={() => setStageExpanded((v) => !v)}
+              title={stageExpanded ? "Restore compact video fit" : "Expand video to fill stage"}
+            >
+              {stageExpanded ? <Shrink className="h-4 w-4" /> : <Expand className="h-4 w-4" />}
+            </Button>
+
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              className="h-8 w-8 text-slate-300 hover:bg-slate-800"
               onClick={() => setFocusMode((f) => !f)}
-              title={focusMode ? "Show sidebar" : "Hide sidebar (Focus mode)"}
+              title={focusMode ? "Show Session & Chat sidebar" : "Hide sidebar (Expand video fullscreen)"}
             >
               {focusMode ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
             </Button>
@@ -616,7 +708,7 @@ const MeetingRoom = () => {
         </header>
 
         {/* Main Center Stage */}
-        <div className="flex-1 min-h-0 p-3 md:p-4 relative flex flex-col">
+        <div className={`flex-1 min-h-0 relative flex flex-col ${stageExpanded ? "p-1 md:p-2" : "p-3 md:p-4"} ${isResizing ? "pointer-events-none" : ""}`}>
           {duplicateConnection ? (
             <div className="flex flex-col items-center justify-center flex-1 text-center p-6 space-y-4">
               <AlertTriangle className="h-12 w-12 text-amber-500" />
@@ -718,12 +810,14 @@ const MeetingRoom = () => {
                 </div>
               ) : (
                 <div
-                  className={`grid gap-3 flex-1 content-center ${
-                    webrtc.remotePeers.length === 0
-                      ? "grid-cols-1 max-w-3xl w-full mx-auto"
+                  className={`grid gap-3 flex-1 ${
+                    stageExpanded
+                      ? "grid-cols-1 h-full content-stretch"
+                      : webrtc.remotePeers.length === 0
+                      ? "grid-cols-1 max-w-4xl w-full mx-auto content-center"
                       : webrtc.remotePeers.length === 1
-                      ? "grid-cols-1 md:grid-cols-2"
-                      : "grid-cols-1 sm:grid-cols-2 xl:grid-cols-3"
+                      ? "grid-cols-1 md:grid-cols-2 content-center"
+                      : "grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 content-center"
                   }`}
                 >
                   <StreamTile
@@ -736,6 +830,7 @@ const MeetingRoom = () => {
                     isHostBadge={isHost}
                     isLocal={true}
                     speaking={webrtc.audioLevel > 22 && webrtc.micEnabled}
+                    expanded={stageExpanded}
                   />
                   {webrtc.remotePeers.map((peer) => (
                     <StreamTile
@@ -748,6 +843,7 @@ const MeetingRoom = () => {
                       camEnabled={peer.camEnabled}
                       handRaised={peer.handRaised}
                       isHostBadge={peer.isHost}
+                      expanded={stageExpanded}
                     />
                   ))}
                 </div>
@@ -916,16 +1012,69 @@ const MeetingRoom = () => {
       </div>
 
       {!focusMode && (
-        <MeetingSidebar
-          classroomId={classroom._id || classroom.id}
-          isHost={isHost}
-          isWebinar={isWebinar}
-          jitsiApi={jitsiApi}
-          socket={socket}
-          onDuplicate={() => setDuplicateConnection(true)}
-          activeTab={sidebarTab}
-          onTabChange={setSidebarTab}
-        />
+        <>
+          {/* Desktop vertical drag resizer handle */}
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Drag to resize video stage and session sidebar"
+            tabIndex={0}
+            onMouseDown={startDesktopResize}
+            onTouchStart={startDesktopResize}
+            onDoubleClick={() => setSidebarWidth(360)}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowLeft") setSidebarWidth((w) => Math.min(720, w + 24));
+              if (e.key === "ArrowRight") setSidebarWidth((w) => Math.max(280, w - 24));
+            }}
+            title="Drag left/right to resize Session & Video (Double-click to reset)"
+            className="hidden lg:flex w-2 shrink-0 cursor-col-resize items-center justify-center bg-slate-900 hover:bg-primary/40 active:bg-primary border-l border-slate-800 transition-colors group z-30"
+          >
+            <GripVertical className="h-4 w-4 text-slate-500 group-hover:text-white" />
+          </div>
+
+          {/* Mobile horizontal drag resizer handle */}
+          <div
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="Drag to resize session drawer height"
+            tabIndex={0}
+            onMouseDown={startMobileResize}
+            onTouchStart={startMobileResize}
+            onDoubleClick={() => setMobileSidebarVh(44)}
+            title="Drag up/down to resize Session drawer"
+            className="flex lg:hidden h-3 w-full shrink-0 cursor-row-resize items-center justify-center bg-slate-900 hover:bg-primary/40 border-t border-slate-800 transition-colors z-30"
+          >
+            <GripHorizontal className="h-3.5 w-3.5 text-slate-500" />
+          </div>
+
+          <MeetingSidebar
+            classroomId={classroom._id || classroom.id}
+            isHost={isHost}
+            isWebinar={isWebinar}
+            jitsiApi={jitsiApi}
+            socket={socket}
+            onDuplicate={() => setDuplicateConnection(true)}
+            activeTab={sidebarTab}
+            onTabChange={setSidebarTab}
+            style={
+              {
+                "--sidebar-width": `${sidebarWidth}px`,
+                "--sidebar-vh": `${mobileSidebarVh}vh`,
+              } as React.CSSProperties
+            }
+            isExpanded={sidebarWidth >= 500 || mobileSidebarVh >= 65}
+            onToggleExpand={() => {
+              if (sidebarWidth >= 500) {
+                setSidebarWidth(360);
+                setMobileSidebarVh(44);
+              } else {
+                setSidebarWidth(Math.min(600, Math.floor((window.innerWidth || 1280) * 0.48)));
+                setMobileSidebarVh(68);
+              }
+            }}
+            onCollapse={() => setFocusMode(true)}
+          />
+        </>
       )}
     </div>
   );

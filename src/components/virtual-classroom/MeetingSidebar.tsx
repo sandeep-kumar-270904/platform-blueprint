@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { MessageSquare, BarChart2, Link as LinkIcon, Settings, AlertTriangle, Bot, Activity, Users, FileText } from "lucide-react";
+import { MessageSquare, BarChart2, Link as LinkIcon, Settings, AlertTriangle, Bot, Activity, Users, FileText, Maximize2, Minimize2, PanelRightClose } from "lucide-react";
 import { ResourcesTab } from "./tabs/ResourcesTab";
 import { PollsTab } from "./tabs/PollsTab";
 import { QATab } from "./tabs/QATab";
@@ -24,6 +24,10 @@ export const MeetingSidebar = ({
   onDuplicate,
   activeTab,
   onTabChange,
+  style,
+  isExpanded,
+  onToggleExpand,
+  onCollapse,
 }: {
   classroomId: string;
   isHost: boolean;
@@ -33,6 +37,10 @@ export const MeetingSidebar = ({
   onDuplicate?: () => void;
   activeTab?: string;
   onTabChange?: (tab: string) => void;
+  style?: React.CSSProperties;
+  isExpanded?: boolean;
+  onToggleExpand?: () => void;
+  onCollapse?: () => void;
 }) => {
   const { user } = useAuth();
 
@@ -123,17 +131,46 @@ export const MeetingSidebar = ({
   };
 
   return (
-    <div className="w-full h-[46vh] lg:w-80 xl:w-96 lg:h-full border-t lg:border-t-0 lg:border-l bg-background flex flex-col shrink-0">
-      <div className="p-4 border-b shrink-0 flex items-center justify-between">
-        <h3 className="font-semibold flex items-center gap-2">Session <span className="text-xs bg-muted px-2 py-0.5 rounded border">{elapsed}</span></h3>
-        <div className="flex gap-1">
-          {isHost && (
-            <Button variant="ghost" size="sm" className="h-8 px-2 text-green-500 hover:text-green-600 hover:bg-green-500/10" title="Engagement Level: High (Based on chat velocity)">
-              <Activity className="h-4 w-4 mr-1 animate-pulse" /> Good
+    <div
+      style={style}
+      className="w-full h-[var(--sidebar-vh,44vh)] lg:w-[var(--sidebar-width,360px)] lg:h-full border-t lg:border-t-0 lg:border-l bg-background text-foreground flex flex-col shrink-0 transition-[width,height] duration-75"
+    >
+      <div className="p-3 sm:p-4 border-b shrink-0 flex items-center justify-between gap-2">
+        <h3 className="font-semibold flex items-center gap-2 text-sm sm:text-base">
+          Session <span className="text-xs bg-muted px-2 py-0.5 rounded border">{elapsed}</span>
+        </h3>
+        <div className="flex items-center gap-1">
+          {onToggleExpand && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7 text-muted-foreground hover:text-foreground"
+              onClick={onToggleExpand}
+              title={isExpanded ? "Restore compact sidebar size" : "Expand Session & Chat panel"}
+            >
+              {isExpanded ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
             </Button>
           )}
-          <Button variant="ghost" size="sm" className="h-8 px-2 text-destructive hover:text-destructive hover:bg-destructive/10" onClick={() => setReportOpen(true)}>
-            <AlertTriangle className="h-4 w-4 mr-1" />
+          {onCollapse && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7 text-muted-foreground hover:text-foreground"
+              onClick={onCollapse}
+              title="Collapse sidebar to expand video"
+            >
+              <PanelRightClose className="h-3.5 w-3.5" />
+            </Button>
+          )}
+          {isHost && (
+            <Button variant="ghost" size="sm" className="h-7 px-2 text-green-500 hover:text-green-600 hover:bg-green-500/10" title="Engagement Level: High (Based on chat velocity)">
+              <Activity className="h-3.5 w-3.5 mr-1 animate-pulse" /> Good
+            </Button>
+          )}
+          <Button variant="ghost" size="sm" className="h-7 px-2 text-destructive hover:text-destructive hover:bg-destructive/10" onClick={() => setReportOpen(true)}>
+            <AlertTriangle className="h-3.5 w-3.5 mr-1" />
             Report
           </Button>
         </div>
