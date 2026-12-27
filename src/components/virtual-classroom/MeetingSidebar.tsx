@@ -1,19 +1,39 @@
 import React, { useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { MessageSquare, BarChart2, Link as LinkIcon, Settings, AlertTriangle, Bot, Activity } from "lucide-react";
+import { MessageSquare, BarChart2, Link as LinkIcon, Settings, AlertTriangle, Bot, Activity, Users, FileText } from "lucide-react";
 import { ResourcesTab } from "./tabs/ResourcesTab";
 import { PollsTab } from "./tabs/PollsTab";
 import { QATab } from "./tabs/QATab";
 import { SettingsTab } from "./tabs/SettingsTab";
 import { AITab } from "./tabs/AITab";
 import { ChatTab } from "./tabs/ChatTab";
+import { ParticipantsTab } from "./ParticipantsTab";
+import { SharedNotesTab } from "./SharedNotesTab";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
 
-export const MeetingSidebar = ({ classroomId, isHost, isWebinar, jitsiApi, socket, onDuplicate }: { classroomId: string, isHost: boolean, isWebinar: boolean, jitsiApi?: any, socket?: any, onDuplicate?: () => void }) => {
+export const MeetingSidebar = ({
+  classroomId,
+  isHost,
+  isWebinar,
+  jitsiApi,
+  socket,
+  onDuplicate,
+  activeTab,
+  onTabChange,
+}: {
+  classroomId: string;
+  isHost: boolean;
+  isWebinar: boolean;
+  jitsiApi?: any;
+  socket?: any;
+  onDuplicate?: () => void;
+  activeTab?: string;
+  onTabChange?: (tab: string) => void;
+}) => {
   const { user } = useAuth();
 
   const [elapsed, setElapsed] = useState("");
@@ -119,35 +139,47 @@ export const MeetingSidebar = ({ classroomId, isHost, isWebinar, jitsiApi, socke
         </div>
       </div>
       
-      <Tabs defaultValue="chat" className="flex-1 flex flex-col min-h-0">
+      <Tabs value={activeTab || undefined} defaultValue="chat" onValueChange={onTabChange} className="flex-1 flex flex-col min-h-0">
         <TabsList className="w-full justify-start rounded-none border-b shrink-0 px-2 h-12 bg-transparent overflow-x-auto hide-scrollbar">
-                    <TabsTrigger value="chat" className="flex-1 min-w-fit gap-2 data-[state=active]:shadow-none data-[state=active]:bg-muted">
+          <TabsTrigger value="chat" className="flex-1 min-w-fit gap-1.5 data-[state=active]:shadow-none data-[state=active]:bg-muted">
             <MessageSquare className="h-4 w-4" /> Chat
           </TabsTrigger>
-          <TabsTrigger value="ai" className="flex-1 min-w-fit gap-2 data-[state=active]:shadow-none data-[state=active]:bg-muted">
+          <TabsTrigger value="participants" className="flex-1 min-w-fit gap-1.5 data-[state=active]:shadow-none data-[state=active]:bg-muted">
+            <Users className="h-4 w-4" /> People
+          </TabsTrigger>
+          <TabsTrigger value="notes" className="flex-1 min-w-fit gap-1.5 data-[state=active]:shadow-none data-[state=active]:bg-muted">
+            <FileText className="h-4 w-4" /> Notes
+          </TabsTrigger>
+          <TabsTrigger value="ai" className="flex-1 min-w-fit gap-1.5 data-[state=active]:shadow-none data-[state=active]:bg-muted">
             <Bot className="h-4 w-4" /> AI
           </TabsTrigger>
-          <TabsTrigger value="resources" className="flex-1 min-w-fit gap-2 data-[state=active]:shadow-none data-[state=active]:bg-muted">
+          <TabsTrigger value="resources" className="flex-1 min-w-fit gap-1.5 data-[state=active]:shadow-none data-[state=active]:bg-muted">
             <LinkIcon className="h-4 w-4" /> Resources
           </TabsTrigger>
-          <TabsTrigger value="polls" className="flex-1 min-w-fit gap-2 data-[state=active]:shadow-none data-[state=active]:bg-muted">
+          <TabsTrigger value="polls" className="flex-1 min-w-fit gap-1.5 data-[state=active]:shadow-none data-[state=active]:bg-muted">
             <BarChart2 className="h-4 w-4" /> Polls
           </TabsTrigger>
           {isWebinar && (
-            <TabsTrigger value="qa" className="flex-1 min-w-fit gap-2 data-[state=active]:shadow-none data-[state=active]:bg-muted">
+            <TabsTrigger value="qa" className="flex-1 min-w-fit gap-1.5 data-[state=active]:shadow-none data-[state=active]:bg-muted">
               <MessageSquare className="h-4 w-4" /> Q&A
             </TabsTrigger>
           )}
           {isHost && (
-            <TabsTrigger value="settings" className="flex-1 min-w-fit gap-2 data-[state=active]:shadow-none data-[state=active]:bg-muted">
+            <TabsTrigger value="settings" className="flex-1 min-w-fit gap-1.5 data-[state=active]:shadow-none data-[state=active]:bg-muted">
               <Settings className="h-4 w-4" /> Settings
             </TabsTrigger>
           )}
         </TabsList>
         
         <div className="flex-1 overflow-y-auto p-4">
-                    <TabsContent value="chat" className="mt-0 h-full">
+          <TabsContent value="chat" className="mt-0 h-full">
             <ChatTab classroomId={classroomId} isHost={isHost} socket={socket} chatMode={chatMode} />
+          </TabsContent>
+          <TabsContent value="participants" className="mt-0 h-full">
+            <ParticipantsTab classroomId={classroomId} isHost={isHost} socket={socket} />
+          </TabsContent>
+          <TabsContent value="notes" className="mt-0 h-full">
+            <SharedNotesTab classroomId={classroomId} socket={socket} />
           </TabsContent>
           <TabsContent value="ai" className="mt-0 h-full">
             <AITab classroomId={classroomId} isHost={isHost} />

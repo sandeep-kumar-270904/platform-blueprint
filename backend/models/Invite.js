@@ -9,7 +9,7 @@ const inviteSchema = new mongoose.Schema({
   },
   type: {
     type: String,
-    enum: ['platform_friend', 'study_group', 'community'],
+    enum: ['platform_friend', 'study_group', 'community', 'classroom'],
     required: true,
     default: 'platform_friend'
   },
@@ -38,6 +38,11 @@ const inviteSchema = new mongoose.Schema({
   community: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Community',
+    default: null
+  },
+  classroom: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'VirtualClassroom',
     default: null
   },
   role: {

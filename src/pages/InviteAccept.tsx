@@ -28,6 +28,7 @@ const InviteAccept = () => {
   const [inviter, setInviter] = useState<any>(null);
   const [group, setGroup] = useState<any>(null);
   const [community, setCommunity] = useState<any>(null);
+  const [classroom, setClassroom] = useState<any>(null);
   const [state, setState] = useState<"loading" | "ready" | "invalid" | "redeeming" | "done">("loading");
   const [error, setError] = useState<string | null>(null);
   const [acceptResult, setAcceptResult] = useState<any>(null);
@@ -69,6 +70,7 @@ const InviteAccept = () => {
         setInviter(data.inviter);
         setGroup(data.group);
         setCommunity(data.community);
+        setClassroom(data.classroom);
         setState("ready");
       } catch {
         setState("invalid");
@@ -92,6 +94,8 @@ const InviteAccept = () => {
         setTimeout(() => navigate(`/study-groups/${res.groupId}`), 1200);
       } else if (res.type === "community" && (res as any).community?.slug) {
         setTimeout(() => navigate(`/communities/${(res as any).community.slug}`), 1200);
+      } else if (res.type === "classroom" && res.classroomId) {
+        setTimeout(() => navigate(`/classroom/${res.classroomId}`), 1000);
       }
     } else {
       setState("ready");
@@ -116,6 +120,7 @@ const InviteAccept = () => {
   const inviterName = inviter?.full_name || inviter?.username || "A fellow student";
   const isGroupInvite = meta?.type === "study_group" && group;
   const isCommunityInvite = meta?.type === "community" && community;
+  const isClassroomInvite = meta?.type === "classroom" && classroom;
 
   return (
     <div className="min-h-screen bg-[#F6F8FC] dark:bg-background">
@@ -133,6 +138,10 @@ const InviteAccept = () => {
                 ? "Study Group Invitation"
                 : isCommunityInvite
                 ? "Community Invitation"
+                : isClassroomInvite
+                ? classroom?.sessionCategory === "study_room"
+                  ? "Study Room Invitation"
+                  : "Classroom Invitation"
                 : "You're Invited to StudentHub"}
             </CardTitle>
             {inviter && (
@@ -175,6 +184,11 @@ const InviteAccept = () => {
                   <>
                     <p className="font-semibold text-lg">Welcome to {community?.name}!</p>
                     <p className="text-sm text-muted-foreground">Opening the community workspace...</p>
+                  </>
+                ) : isClassroomInvite ? (
+                  <>
+                    <p className="font-semibold text-lg">You joined {classroom?.title}!</p>
+                    <p className="text-sm text-muted-foreground">Entering the pre-join room...</p>
                   </>
                 ) : (
                   <>
@@ -253,6 +267,16 @@ const InviteAccept = () => {
                       {community?.memberCount} members · {community?.spaceCount} spaces
                     </p>
                   </div>
+                ) : isClassroomInvite ? (
+                  <div className="rounded-xl border bg-muted/30 p-4 text-center space-y-2">
+                    <h3 className="text-lg font-bold">{classroom?.title}</h3>
+                    {classroom?.subject && <Badge variant="outline">{classroom.subject}</Badge>}
+                    {classroom?.description && <p className="text-sm text-muted-foreground">{classroom.description}</p>}
+                    <p className="text-xs text-muted-foreground pt-1">
+                      {classroom?.participant_count ?? 0}/{classroom?.max_participants ?? 50} participants ·{" "}
+                      {classroom?.scheduled_at ? new Date(classroom.scheduled_at).toLocaleString() : "Live now"}
+                    </p>
+                  </div>
                 ) : (
                   <div className="rounded-xl border bg-muted/30 p-4 flex items-center gap-3.5">
                     <Avatar className="h-12 w-12 border">
@@ -281,6 +305,8 @@ const InviteAccept = () => {
                       ? "Accept & Join Study Group"
                       : isCommunityInvite
                       ? "Accept & Join Community"
+                      : isClassroomInvite
+                      ? "Accept & Open Classroom"
                       : "Accept Invitation"
                     : "Sign In or Create Account to Accept"}
                 </Button>

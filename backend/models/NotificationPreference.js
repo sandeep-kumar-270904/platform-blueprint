@@ -48,6 +48,13 @@ const NotificationPreferenceSchema = new mongoose.Schema({
       replies: { type: Boolean, default: true },
       qa_answers: { type: Boolean, default: true },
       moderation_updates: { type: Boolean, default: true }
+    },
+    phase3: {
+      classroom_invites: { type: Boolean, default: true },
+      session_reminders: { type: Boolean, default: true },
+      admission_updates: { type: Boolean, default: true },
+      study_room_invites: { type: Boolean, default: true },
+      session_updates: { type: Boolean, default: true }
     }
   },
   

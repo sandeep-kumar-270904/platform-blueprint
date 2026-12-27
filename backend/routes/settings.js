@@ -225,7 +225,7 @@ router.get('/notifications', auth, async (req, res) => {
 // PUT /api/settings/notifications
 router.put('/notifications', auth, async (req, res) => {
   try {
-    const { preferences } = req.body;
+    const preferences = (req.body && req.body.preferences) ? req.body.preferences : (req.body || {});
     const user = await User.findById(req.user.id);
     if (!user) return res.status(404).json({ message: 'User not found' });
     
@@ -283,7 +283,10 @@ router.put('/notifications', auth, async (req, res) => {
             : currentToggles.phase1,
           phase2: preferences.toggles.phase2
             ? { ...(currentToggles.phase2 || {}), ...preferences.toggles.phase2 }
-            : currentToggles.phase2
+            : currentToggles.phase2,
+          phase3: preferences.toggles.phase3
+            ? { ...(currentToggles.phase3 || {}), ...preferences.toggles.phase3 }
+            : currentToggles.phase3
         };
       }
       if (preferences.quiet_hours) {
@@ -292,7 +295,12 @@ router.put('/notifications', auth, async (req, res) => {
       await pref.save();
     }
 
-    res.json({ message: 'Preferences updated' });
+    const updatedPref = await NotificationPreference.findOne({ user_id: req.user.id }).lean();
+    res.json({
+      message: 'Preferences updated',
+      toggles: updatedPref?.toggles,
+      quiet_hours: updatedPref?.quiet_hours
+    });
   } catch (err) {
     res.status(500).json({ message: 'Server error', error: err.message });
   }

@@ -132,6 +132,15 @@ export const APP_NAV_GROUPS: NavGroupConfig[] = [
         matchPrefixes: ["/classrooms", "/class-preview", "/classroom"],
       },
       {
+        id: "study-rooms",
+        label: "Live Study Rooms",
+        href: "/study-rooms",
+        icon: Users,
+        description: "Peer focus sprints & collaborative rooms",
+        groupId: "learning",
+        matchPrefixes: ["/study-rooms"],
+      },
+      {
         id: "study-groups",
         label: "Study Groups",
         href: "/study-groups",

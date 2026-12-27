@@ -831,9 +831,11 @@ app.use('/api/search-alerts', require('./routes/roomSearchAlerts'));
 app.use('/api/hostels', require('./routes/hostels'));
 
 // Socket.io connection handling with mandatory JWT/session authentication
-const activeClassroomConnections = new Map(); // roomId -> Set<userId>
+const activeClassroomConnections = new Map(); // roomId -> Map<userId, socketId>
 const roomChatHistory = new Map(); // roomId -> Array<Message>
+const webrtcPeers = new Map(); // roomId -> Map<socketId, { socketId, userId, name, avatarUrl, isHost, micEnabled, camEnabled, screenSharing, handRaised }>
 const onlineUsers = new Map(); // userId -> Set<socketId>
+const ClassroomMessage = require('./models/ClassroomMessage');
 app.set('onlineUsers', onlineUsers);
 
 io.use(authenticateSocket);
@@ -897,29 +899,35 @@ io.on('connection', (socket) => {
         return socket.emit('socket_error', { message: 'Invalid classroom identifier' });
       }
 
-      const classroom = await VirtualClassroom.findById(classroomId).select('host_id co_hosts room_settings');
+      const classroom = await VirtualClassroom.findById(classroomId).select('host_id co_hosts room_settings status waitingRoomEnabled');
       if (!classroom) {
         return socket.emit('socket_error', { message: 'Classroom not found' });
+      }
+      if (classroom.status === 'cancelled') {
+        return socket.emit('socket_error', { message: 'Classroom has been cancelled' });
       }
 
       const isHost = classroom.host_id?.toString() === verifiedUserId;
       const isCoHost = Array.isArray(classroom.co_hosts) && classroom.co_hosts.some((id) => id.toString() === verifiedUserId);
       const isAdmin = socket.authUser.role === 'admin';
-      let isParticipant = false;
+      const participant = await ClassroomParticipant.findOne({
+        classroom_id: classroomId,
+        user_id: verifiedUserId
+      }).lean();
+
       if (!isHost && !isCoHost && !isAdmin) {
-        const participant = await ClassroomParticipant.findOne({
-          classroom_id: classroomId,
-          user_id: verifiedUserId,
-          status: { $in: ['registered', 'attending'] }
-        });
-        isParticipant = Boolean(participant);
+        if (participant?.status === 'removed') {
+          return socket.emit('socket_error', { message: 'You have been removed from this session by the host' });
+        }
+        if (participant?.status === 'waiting_admission' || participant?.status === 'rejected') {
+          return socket.emit('socket_error', { message: 'Waiting for host admission before entering the live room' });
+        }
+        if (!participant || !['registered', 'attending'].includes(participant.status)) {
+          return socket.emit('socket_error', { message: 'Unauthorized access to classroom room' });
+        }
       }
 
-      if (!isHost && !isCoHost && !isAdmin && !isParticipant) {
-        return socket.emit('socket_error', { message: 'Unauthorized access to classroom room' });
-      }
-
-      if (classroom.room_settings?.is_locked && !isHost && !isCoHost && !isAdmin) {
+      if (classroom.room_settings?.is_locked && !isHost && !isCoHost && !isAdmin && participant?.status !== 'attending') {
         return socket.emit('socket_error', { message: 'Classroom is locked by the host' });
       }
 
@@ -940,8 +948,31 @@ io.on('connection', (socket) => {
       socket.classroomId = classroomId;
       socket.join(`classroom_${classroomId}`);
 
-      const history = roomChatHistory.get(classroomId) || [];
+      let history = roomChatHistory.get(classroomId);
+      if (!Array.isArray(history) || history.length === 0) {
+        const dbMsgs = await ClassroomMessage.find({ classroom_id: classroomId })
+          .sort({ createdAt: -1 })
+          .limit(100)
+          .lean();
+        history = dbMsgs.reverse().map((m) => ({
+          id: m._id.toString(),
+          sender: m.sender_name || 'Member',
+          senderId: m.user_id?.toString(),
+          text: m.content,
+          timestamp: new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          isPrivate: false
+        }));
+        roomChatHistory.set(classroomId, history);
+      }
       socket.emit('chat_history', history);
+
+      socket.to(`classroom_${classroomId}`).emit('session:participant-joined', {
+        classroomId,
+        userId: verifiedUserId,
+        name: socket.authUser.full_name || socket.authUser.username || 'Member',
+        avatarUrl: socket.authUser.avatar_url || '',
+        isHost: isHost || isCoHost
+      });
     } catch (err) {
       socket.emit('socket_error', { message: 'Failed to join classroom' });
     }
@@ -1198,16 +1229,15 @@ io.on('connection', (socket) => {
         }
       }
 
-      const safeMsg = {
-        id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-        sender: socket.authUser.full_name || socket.authUser.username || 'Member',
-        senderId: verifiedUserId,
-        text: rawText.trim(),
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        isPrivate
-      };
-
       if (isPrivate && !isPrivileged) {
+        const safeMsg = {
+          id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+          sender: socket.authUser.full_name || socket.authUser.username || 'Member',
+          senderId: verifiedUserId,
+          text: rawText.trim(),
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          isPrivate: true
+        };
         const roomUsers = activeClassroomConnections.get(roomId);
         const recipientSocketIds = new Set([socket.id]);
         if (roomUsers instanceof Map) {
@@ -1218,13 +1248,31 @@ io.on('connection', (socket) => {
             if (coSocketId) recipientSocketIds.add(coSocketId);
           });
         }
-        recipientSocketIds.forEach((sid) => io.to(sid).emit('chat_message_received', safeMsg));
+        recipientSocketIds.forEach((sid) => {
+          io.to(sid).emit('chat_message_received', safeMsg);
+          io.to(sid).emit('session:chat-message', safeMsg);
+        });
       } else {
+        const saved = await ClassroomMessage.create({
+          classroom_id: roomId,
+          user_id: verifiedUserId,
+          sender_name: socket.authUser.full_name || socket.authUser.username || 'Member',
+          content: rawText.trim()
+        });
+        const safeMsg = {
+          id: saved._id.toString(),
+          sender: saved.sender_name,
+          senderId: verifiedUserId,
+          text: saved.content,
+          timestamp: new Date(saved.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          isPrivate: false
+        };
         const history = roomChatHistory.get(roomId) || [];
         history.push(safeMsg);
         if (history.length > 200) history.shift();
         roomChatHistory.set(roomId, history);
         io.to(`classroom_${roomId}`).emit('chat_message_received', safeMsg);
+        io.to(`classroom_${roomId}`).emit('session:chat-message', safeMsg);
       }
     } catch (err) {
       socket.emit('socket_error', { message: 'Failed to deliver message' });
@@ -1252,6 +1300,9 @@ io.on('connection', (socket) => {
 
       if (targetMsg) {
         roomChatHistory.set(roomId, history.filter((m) => m.id !== messageId));
+      }
+      if (isValidObjectId(String(messageId))) {
+        ClassroomMessage.deleteOne({ _id: messageId, classroom_id: roomId }).catch(() => {});
       }
       io.to(`classroom_${roomId}`).emit('chat_message_deleted', messageId);
     } catch (err) {
@@ -1296,11 +1347,216 @@ io.on('connection', (socket) => {
         return socket.emit('socket_error', { message: 'Only the host can end this session' });
       }
       classroom.status = 'completed';
+      classroom.endedAt = new Date();
       await classroom.save();
       io.to(`classroom_${classroomId}`).emit('session_ended', { classroomId });
+      io.to(`classroom_${classroomId}`).emit('session:ended', { classroomId });
     } catch (err) {
       socket.emit('socket_error', { message: 'Failed to end session' });
     }
+  });
+
+  // --- Phase 3: Native WebRTC Signaling & Real-Time Classroom Events ---
+  const leaveClassroomPeer = (classroomId) => {
+    const roomPeers = webrtcPeers.get(classroomId);
+    if (roomPeers instanceof Map && roomPeers.has(socket.id)) {
+      roomPeers.delete(socket.id);
+      if (roomPeers.size === 0) webrtcPeers.delete(classroomId);
+      socket.to(`classroom_${classroomId}`).emit('webrtc:peer-left', {
+        classroomId,
+        socketId: socket.id,
+        userId: verifiedUserId
+      });
+    }
+    const roomUsers = activeClassroomConnections.get(classroomId);
+    if (roomUsers instanceof Map && roomUsers.get(verifiedUserId) === socket.id) {
+      roomUsers.delete(verifiedUserId);
+      if (roomUsers.size === 0) activeClassroomConnections.delete(classroomId);
+    }
+    socket.to(`classroom_${classroomId}`).emit('session:participant-left', {
+      classroomId,
+      userId: verifiedUserId
+    });
+    socket.leave(`classroom_${classroomId}`);
+    socket.joinedClassrooms?.delete(classroomId);
+  };
+
+  socket.on('leave_classroom', (payload = {}) => {
+    const classroomId = typeof payload === 'string' ? payload : payload?.classroomId;
+    if (!isValidObjectId(classroomId)) return;
+    leaveClassroomPeer(classroomId);
+  });
+
+  socket.on('webrtc:join', async (payload = {}) => {
+    try {
+      const { classroomId, micEnabled = false, camEnabled = false } = payload || {};
+      if (!isValidObjectId(classroomId) || !socket.rooms.has(`classroom_${classroomId}`)) {
+        return socket.emit('socket_error', { message: 'Join classroom room before negotiating WebRTC media' });
+      }
+      const classroom = await VirtualClassroom.findById(classroomId).select('host_id co_hosts').lean();
+      if (!classroom) return;
+      const isHost = classroom.host_id?.toString() === verifiedUserId || (classroom.co_hosts || []).some((id) => id.toString() === verifiedUserId);
+
+      let roomPeers = webrtcPeers.get(classroomId);
+      if (!(roomPeers instanceof Map)) {
+        roomPeers = new Map();
+        webrtcPeers.set(classroomId, roomPeers);
+      }
+
+      const existingPeers = Array.from(roomPeers.values()).filter((p) => p.socketId !== socket.id);
+      const selfPeer = {
+        socketId: socket.id,
+        userId: verifiedUserId,
+        name: socket.authUser.full_name || socket.authUser.username || 'Member',
+        avatarUrl: socket.authUser.avatar_url || '',
+        isHost,
+        micEnabled: Boolean(micEnabled),
+        camEnabled: Boolean(camEnabled),
+        screenSharing: false,
+        handRaised: false
+      };
+      roomPeers.set(socket.id, selfPeer);
+
+      socket.emit('webrtc:peers', { classroomId, peers: existingPeers });
+      socket.to(`classroom_${classroomId}`).emit('webrtc:peer-joined', { classroomId, peer: selfPeer });
+    } catch {
+      socket.emit('socket_error', { message: 'Failed to join WebRTC peer mesh' });
+    }
+  });
+
+  socket.on('webrtc:leave', (payload = {}) => {
+    const classroomId = typeof payload === 'string' ? payload : payload?.classroomId;
+    if (!isValidObjectId(classroomId)) return;
+    const roomPeers = webrtcPeers.get(classroomId);
+    if (roomPeers instanceof Map && roomPeers.has(socket.id)) {
+      roomPeers.delete(socket.id);
+      if (roomPeers.size === 0) webrtcPeers.delete(classroomId);
+      socket.to(`classroom_${classroomId}`).emit('webrtc:peer-left', {
+        classroomId,
+        socketId: socket.id,
+        userId: verifiedUserId
+      });
+    }
+  });
+
+  const relayWebRTCSignal = (eventName, payload = {}) => {
+    const { classroomId, targetSocketId } = payload || {};
+    if (!isValidObjectId(classroomId) || !socket.rooms.has(`classroom_${classroomId}`) || !targetSocketId) return;
+    const roomPeers = webrtcPeers.get(classroomId);
+    if (!(roomPeers instanceof Map) || !roomPeers.has(targetSocketId) || !roomPeers.has(socket.id)) return;
+    io.to(targetSocketId).emit(eventName, {
+      ...payload,
+      classroomId,
+      fromSocketId: socket.id,
+      fromUserId: verifiedUserId
+    });
+  };
+
+  socket.on('webrtc:offer', (payload) => relayWebRTCSignal('webrtc:offer', payload));
+  socket.on('webrtc:answer', (payload) => relayWebRTCSignal('webrtc:answer', payload));
+  socket.on('webrtc:ice-candidate', (payload) => relayWebRTCSignal('webrtc:ice-candidate', payload));
+
+  socket.on('webrtc:media-state', (payload = {}) => {
+    const { classroomId, micEnabled, camEnabled, screenSharing } = payload || {};
+    if (!isValidObjectId(classroomId) || !socket.rooms.has(`classroom_${classroomId}`)) return;
+    const roomPeers = webrtcPeers.get(classroomId);
+    const peer = roomPeers instanceof Map ? roomPeers.get(socket.id) : null;
+    if (peer) {
+      if (typeof micEnabled === 'boolean') peer.micEnabled = micEnabled;
+      if (typeof camEnabled === 'boolean') peer.camEnabled = camEnabled;
+      if (typeof screenSharing === 'boolean') peer.screenSharing = screenSharing;
+      roomPeers.set(socket.id, peer);
+    }
+    io.to(`classroom_${classroomId}`).emit('webrtc:media-state', {
+      classroomId,
+      socketId: socket.id,
+      userId: verifiedUserId,
+      micEnabled: peer?.micEnabled ?? micEnabled,
+      camEnabled: peer?.camEnabled ?? camEnabled,
+      screenSharing: peer?.screenSharing ?? screenSharing
+    });
+  });
+
+  socket.on('session:raise-hand', async (payload = {}) => {
+    try {
+      const { classroomId, raised } = payload || {};
+      if (!isValidObjectId(classroomId) || !socket.rooms.has(`classroom_${classroomId}`)) return;
+      const flag = Boolean(raised);
+      await ClassroomParticipant.updateOne(
+        { classroom_id: classroomId, user_id: verifiedUserId },
+        { $set: { hand_raised: flag } }
+      );
+      const roomPeers = webrtcPeers.get(classroomId);
+      const peer = roomPeers instanceof Map ? roomPeers.get(socket.id) : null;
+      if (peer) {
+        peer.handRaised = flag;
+        roomPeers.set(socket.id, peer);
+      }
+      io.to(`classroom_${classroomId}`).emit('session:hand-updated', {
+        classroomId,
+        userId: verifiedUserId,
+        socketId: socket.id,
+        name: socket.authUser.full_name || socket.authUser.username || 'Member',
+        handRaised: flag
+      });
+    } catch {
+      // Non-fatal
+    }
+  });
+
+  socket.on('session:reaction', async (payload = {}) => {
+    const { classroomId, emoji } = payload || {};
+    const allowed = ['👍', '👏', '🎉', '❤️', '😂', '❓', '✋', '🔥'];
+    if (!isValidObjectId(classroomId) || !socket.rooms.has(`classroom_${classroomId}`) || !allowed.includes(emoji)) return;
+    const classroom = await VirtualClassroom.findById(classroomId).select('room_settings').lean().catch(() => null);
+    if (classroom?.room_settings?.allow_reactions === false) return;
+    io.to(`classroom_${classroomId}`).emit('session:reaction', {
+      classroomId,
+      userId: verifiedUserId,
+      name: socket.authUser.full_name || socket.authUser.username || 'Member',
+      emoji,
+      id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
+    });
+  });
+
+  socket.on('session:screen-share-started', (payload = {}) => {
+    const { classroomId } = payload || {};
+    if (!isValidObjectId(classroomId) || !socket.rooms.has(`classroom_${classroomId}`)) return;
+    io.to(`classroom_${classroomId}`).emit('session:screen-share-started', {
+      classroomId,
+      userId: verifiedUserId,
+      socketId: socket.id,
+      name: socket.authUser.full_name || socket.authUser.username || 'Member'
+    });
+  });
+
+  socket.on('session:screen-share-stopped', (payload = {}) => {
+    const { classroomId } = payload || {};
+    if (!isValidObjectId(classroomId) || !socket.rooms.has(`classroom_${classroomId}`)) return;
+    io.to(`classroom_${classroomId}`).emit('session:screen-share-stopped', {
+      classroomId,
+      userId: verifiedUserId,
+      socketId: socket.id
+    });
+  });
+
+  socket.on('session:whiteboard-stroke', (payload = {}) => {
+    const { classroomId, stroke } = payload || {};
+    if (!isValidObjectId(classroomId) || !socket.rooms.has(`classroom_${classroomId}`) || !stroke || typeof stroke !== 'object') return;
+    socket.to(`classroom_${classroomId}`).emit('session:whiteboard-stroke', {
+      classroomId,
+      stroke,
+      authorId: verifiedUserId
+    });
+  });
+
+  socket.on('session:whiteboard-clear', (payload = {}) => {
+    const { classroomId } = payload || {};
+    if (!isValidObjectId(classroomId) || !socket.rooms.has(`classroom_${classroomId}`)) return;
+    io.to(`classroom_${classroomId}`).emit('session:whiteboard-clear', {
+      classroomId,
+      clearedBy: verifiedUserId
+    });
   });
 
   socket.on('participant_joined', (data = {}) => {
@@ -1339,12 +1595,8 @@ io.on('connection', (socket) => {
     }
 
     if (socket.joinedClassrooms) {
-      for (const cId of socket.joinedClassrooms) {
-        const roomUsers = activeClassroomConnections.get(cId);
-        if (roomUsers instanceof Map && roomUsers.get(verifiedUserId) === socket.id) {
-          roomUsers.delete(verifiedUserId);
-          if (roomUsers.size === 0) activeClassroomConnections.delete(cId);
-        }
+      for (const cId of Array.from(socket.joinedClassrooms)) {
+        leaveClassroomPeer(cId);
       }
       socket.joinedClassrooms.clear();
     }

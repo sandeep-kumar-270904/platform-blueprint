@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Header } from "@/components/layout/Header";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -10,7 +10,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Video, Users, Calendar, Clock, Plus, Loader2, ExternalLink, LogOut, CheckCircle2, MessageCircle, AlertTriangle, Trash2, Share2, UserPlus, Send, Search, Bell, BellRing, Star, Edit, PlayCircle, LayoutGrid, List, Sparkles, Radio, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
+import { Video, Users, Calendar, Clock, Plus, Loader2, ExternalLink, LogOut, CheckCircle2, MessageCircle, AlertTriangle, Trash2, Share2, UserPlus, Send, Search, Bell, BellRing, Star, Edit, PlayCircle, LayoutGrid, List, Sparkles, Radio, ChevronLeft, ChevronRight, X, Hash, Timer, Zap } from "lucide-react";
 import { addDays, format, isSameDay, startOfWeek } from "date-fns";
 import { useVirtualClassroom } from "@/hooks/useVirtualClassroom";
 import { useAuth } from "@/hooks/useAuth";
@@ -38,16 +39,35 @@ const isSafeUrl = (url?: string | null) => {
   }
 };
 
-const VirtualClassroom = () => {
+interface VirtualClassroomProps {
+  initialTab?: 'all' | 'live' | 'upcoming' | 'study_rooms' | 'mine';
+}
+
+const VirtualClassroom = ({ initialTab = 'all' }: VirtualClassroomProps) => {
   const { user, fetchUser } = useAuth();
+  const navigate = useNavigate();
   const canHostClassrooms = Boolean(user && (user.is_verified_host || user.role === 'admin'));
   const { t } = useTranslation();
   const {
-    classrooms, joined, loading, error, status, join, leave, create, loadMore, hasMore,
+    classrooms, joined, loading, error, status, join, joinByCode, leave, create, loadMore, hasMore,
     refetch, toggleReminder, submitRating, addRecording, editClassroom, cancelClassroom,
     addMaterial, addAnnouncement, downloadCertificate, fetchHistory
   } = useVirtualClassroom();
+  const [hubTab, setHubTab] = useState<'all' | 'live' | 'upcoming' | 'study_rooms' | 'mine'>(initialTab);
   const [open, setOpen] = useState(false);
+  const [studyRoomModal, setStudyRoomModal] = useState(false);
+  const [codeModal, setCodeModal] = useState(false);
+  const [joinCodeEntry, setJoinCodeEntry] = useState("");
+  const [studyRoomForm, setStudyRoomForm] = useState({
+    title: "",
+    subject: "General",
+    description: "",
+    studyRoomType: "group" as "silent" | "group" | "discussion" | "subject" | "exam_prep",
+    visibility: "public" as "public" | "unlisted" | "invite-only",
+    max_participants: 8,
+    timerMinutes: 25,
+    waitingRoomEnabled: false,
+  });
   const [chatRoom, setChatRoom] = useState<any>(null);
   const [conflictWarning, setConflictWarning] = useState<string | null>(null);
   const [pendingJoin, setPendingJoin] = useState<(() => void) | null>(null);
@@ -77,6 +97,10 @@ const VirtualClassroom = () => {
   const [selectedCollectionId, setSelectedCollectionId] = useState<string | null>(null);
 
   useEffect(() => {
+    setHubTab(initialTab);
+  }, [initialTab]);
+
+  useEffect(() => {
     fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/classrooms/collections`)
       .then(res => (res.ok ? res.json() : []))
       .then(data => {
@@ -84,6 +108,48 @@ const VirtualClassroom = () => {
       })
       .catch(() => {});
   }, []);
+
+  const handleOpenStudyRoom = async () => {
+    if (!studyRoomForm.title.trim()) {
+      toast({ title: "Room topic required", variant: "destructive" });
+      return;
+    }
+    const createdRoom = await create({
+      ...studyRoomForm,
+      sessionCategory: 'study_room',
+      isInstant: true,
+      transportMode: 'webrtc',
+      duration_minutes: 90,
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+    });
+    if (createdRoom?.id) {
+      setStudyRoomModal(false);
+      setStudyRoomForm({
+        title: "",
+        subject: "General",
+        description: "",
+        studyRoomType: "group",
+        visibility: "public",
+        max_participants: 8,
+        timerMinutes: 25,
+        waitingRoomEnabled: false,
+      });
+      navigate(`/classroom/${createdRoom.id}`);
+    }
+  };
+
+  const handleSubmitJoinByCode = async () => {
+    if (!joinCodeEntry.trim()) {
+      toast({ title: "Enter a classroom or study room code", variant: "destructive" });
+      return;
+    }
+    const res = await joinByCode(joinCodeEntry);
+    if (res?.classroom?._id) {
+      setCodeModal(false);
+      setJoinCodeEntry("");
+      navigate(`/classroom/${res.classroom._id}`);
+    }
+  };
 
   const handleCreate = async (statusOverride?: 'draft' | 'scheduled') => {
     if (!canHostClassrooms) {
@@ -105,7 +171,12 @@ const VirtualClassroom = () => {
       payload.prerequisite_classes = payload.prerequisite_classes_str.split(',').map((id: string) => id.trim()).filter(Boolean);
     }
 
-    await create(payload);
+    await create({
+      ...payload,
+      waitingRoomEnabled: Boolean(payload.waitingRoomEnabled),
+      transportMode: payload.transportMode || 'webrtc',
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+    });
     setOpen(false);
     setForm({ duration_minutes: 60, max_participants: 50, visibility: "public", type: "interactive", is_series: false, series_count: 2, series_frequency: 'weekly', co_host_emails: [], tags: [], prerequisite_classes_str: '', language: 'English', status: 'scheduled' });
   };
@@ -296,8 +367,18 @@ const VirtualClassroom = () => {
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5 flex-wrap">
+            <div className="flex items-center gap-2 flex-wrap">
               <SyncStatusIndicator status={status} />
+              {user && (
+                <Button variant="outline" size="sm" className="rounded-xl" onClick={() => setCodeModal(true)}>
+                  <Hash className="h-3.5 w-3.5 mr-1" /> Join by Code
+                </Button>
+              )}
+              {user && (
+                <Button variant="outline" size="sm" className="rounded-xl border-primary/30 text-primary hover:bg-primary/5" onClick={() => setStudyRoomModal(true)}>
+                  <Timer className="h-3.5 w-3.5 mr-1" /> Open Study Room
+                </Button>
+              )}
               {user && (
                 <Button variant="outline" size="sm" className="rounded-xl" onClick={handleOpenHistory}>
                   My History
@@ -307,6 +388,28 @@ const VirtualClassroom = () => {
                 <Link to="/host-dashboard">
                   <Button variant="outline" size="sm" className="rounded-xl">Host Dashboard</Button>
                 </Link>
+              )}
+              {user && canHostClassrooms && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="rounded-xl"
+                  onClick={async () => {
+                    const instant = await create({
+                      title: `${user?.full_name || user?.username || 'Host'}'s Instant Session`,
+                      subject: subjectFilter !== 'All' ? subjectFilter : 'General',
+                      sessionCategory: 'classroom',
+                      isInstant: true,
+                      transportMode: 'webrtc',
+                      max_participants: 50,
+                      visibility: 'public',
+                      duration_minutes: 60,
+                    });
+                    if (instant?.id) navigate(`/classroom/${instant.id}`);
+                  }}
+                >
+                  <Zap className="h-3.5 w-3.5 mr-1 text-amber-500" /> Instant Class
+                </Button>
               )}
               {user && (
                 <Dialog open={open} onOpenChange={setOpen}>
@@ -662,6 +765,32 @@ const VirtualClassroom = () => {
           </div>
         )}
 
+        {/* Hub Experience Tabs */}
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 hide-scrollbar">
+          {[
+            { id: 'all', label: 'Discover All' },
+            { id: 'live', label: 'Live Now' },
+            { id: 'upcoming', label: 'Upcoming Classes' },
+            { id: 'study_rooms', label: 'Study Rooms' },
+            ...(user ? [{ id: 'mine', label: 'My Sessions' }] : []),
+          ].map((tabItem) => (
+            <Button
+              key={tabItem.id}
+              type="button"
+              size="sm"
+              variant={hubTab === tabItem.id ? "default" : "secondary"}
+              className="rounded-xl shrink-0"
+              onClick={() => {
+                const nextTab = tabItem.id as typeof hubTab;
+                setHubTab(nextTab);
+                refetch(false, searchQuery, subjectFilter, nextTab === 'all' ? '' : nextTab, nextTab === 'study_rooms' ? 'study_room' : '');
+              }}
+            >
+              {tabItem.label}
+            </Button>
+          ))}
+        </div>
+
         {/* Subject Hubs, Language, View Toggle and Search */}
         <div className="flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
           <div className="flex overflow-x-auto pb-1 gap-2 hide-scrollbar flex-1">
@@ -774,6 +903,13 @@ const VirtualClassroom = () => {
         {(() => {
           const qLower = searchQuery.trim().toLowerCase();
           const filteredClassrooms = classrooms.filter(c => {
+            if (hubTab === 'study_rooms' && c.sessionCategory !== 'study_room') return false;
+            if (hubTab === 'live' && !isLive(c)) return false;
+            if (hubTab === 'upcoming' && (c.status !== 'scheduled' || c.sessionCategory === 'study_room')) return false;
+            if (hubTab === 'mine') {
+              const hostIdStr = typeof c.host_id === 'string' ? c.host_id : (c.host_id as any)?._id;
+              if (!joined[c.id] && hostIdStr !== user?.id) return false;
+            }
             if (subjectFilter !== "All" && c.subject !== subjectFilter) return false;
             if (languageFilter !== "All" && c.language !== languageFilter) return false;
             if (selectedDay && (!c.scheduled_at || !isSameDay(new Date(c.scheduled_at), selectedDay))) return false;
@@ -943,6 +1079,16 @@ const VirtualClassroom = () => {
                                 {c.participant_count}/{c.max_participants} learners · {c.duration_minutes}m
                               </span>
                               <div className="flex items-center gap-1.5 shrink-0">
+                                {c.sessionCategory === 'study_room' && (
+                                  <Badge variant="outline" className="text-[10px] border-primary/30 text-primary bg-primary/5 capitalize">
+                                    {c.studyRoomType || 'study'} room
+                                  </Badge>
+                                )}
+                                {participation?.status === 'waiting_admission' && (
+                                  <Badge variant="outline" className="text-[10px] border-amber-400 text-amber-600 bg-amber-50">
+                                    Waiting Room
+                                  </Badge>
+                                )}
                                 <StatusIndicatorDot live={live} status={c.status} />
                                 <Badge variant={c.status === 'draft' ? "outline" : (live ? "destructive" : "secondary")} className="text-[10px]" role="status" aria-live="polite">
                                   {live ? "LIVE" : c.status.toUpperCase()}
@@ -1428,6 +1574,114 @@ const VirtualClassroom = () => {
               setAnnouncementDialog(null);
               setAnnouncementForm({ message: '' });
             }}>Send</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Join by Code Modal */}
+      <Dialog open={codeModal} onOpenChange={setCodeModal}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Join with Session Code</DialogTitle>
+            <DialogDescription>Enter the 8-character classroom or study room code shared by the host.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <Input
+              placeholder="e.g. A1B2C3D4"
+              value={joinCodeEntry}
+              onChange={(e) => setJoinCodeEntry(e.target.value.toUpperCase())}
+              className="font-mono uppercase tracking-widest text-center text-base"
+              maxLength={16}
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCodeModal(false)}>Cancel</Button>
+            <Button onClick={handleSubmitJoinByCode}>Enter Session</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Open Instant Study Room Modal (Available to all students) */}
+      <Dialog open={studyRoomModal} onOpenChange={setStudyRoomModal}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Open a Live Study Room</DialogTitle>
+            <DialogDescription>Start a free peer study space with shared timer, notes, and whiteboard.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3.5 py-2">
+            <div className="space-y-1.5">
+              <Label>Topic / Focus Goal</Label>
+              <Input
+                placeholder="e.g. Operating Systems Midterm Prep"
+                value={studyRoomForm.title}
+                onChange={(e) => setStudyRoomForm((f) => ({ ...f, title: e.target.value }))}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label>Room Style</Label>
+                <Select
+                  value={studyRoomForm.studyRoomType}
+                  onValueChange={(v: any) => setStudyRoomForm((f) => ({ ...f, studyRoomType: v }))}
+                >
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="group">Group Study</SelectItem>
+                    <SelectItem value="silent">Silent Pomodoro</SelectItem>
+                    <SelectItem value="discussion">Topic Discussion</SelectItem>
+                    <SelectItem value="subject">Subject Lounge</SelectItem>
+                    <SelectItem value="exam_prep">Exam Prep Sprint</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Visibility</Label>
+                <Select
+                  value={studyRoomForm.visibility}
+                  onValueChange={(v: any) => setStudyRoomForm((f) => ({ ...f, visibility: v }))}
+                >
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="public">Public</SelectItem>
+                    <SelectItem value="unlisted">Link Only</SelectItem>
+                    <SelectItem value="invite-only">Invite Only</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label>Seats (2-24)</Label>
+                <Input
+                  type="number"
+                  min={2}
+                  max={24}
+                  value={studyRoomForm.max_participants}
+                  onChange={(e) => setStudyRoomForm((f) => ({ ...f, max_participants: Number(e.target.value) || 8 }))}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Focus Timer (mins)</Label>
+                <Input
+                  type="number"
+                  min={5}
+                  max={180}
+                  value={studyRoomForm.timerMinutes}
+                  onChange={(e) => setStudyRoomForm((f) => ({ ...f, timerMinutes: Number(e.target.value) || 25 }))}
+                />
+              </div>
+            </div>
+            <div className="flex items-center justify-between pt-1">
+              <Label className="text-xs text-muted-foreground">Require waiting room admission</Label>
+              <Switch
+                checked={studyRoomForm.waitingRoomEnabled}
+                onCheckedChange={(v) => setStudyRoomForm((f) => ({ ...f, waitingRoomEnabled: v }))}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setStudyRoomModal(false)}>Cancel</Button>
+            <Button onClick={handleOpenStudyRoom}>Launch Study Room</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

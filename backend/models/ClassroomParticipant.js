@@ -18,8 +18,20 @@ const participantSchema = new mongoose.Schema({
   },
   status: {
     type: String,
-    enum: ['registered', 'attending', 'waitlisted', 'left'],
+    enum: ['registered', 'attending', 'waitlisted', 'waiting_admission', 'rejected', 'removed', 'left'],
     default: 'registered'
+  },
+  hand_raised: {
+    type: Boolean,
+    default: false
+  },
+  is_muted_by_host: {
+    type: Boolean,
+    default: false
+  },
+  admitted_at: {
+    type: Date,
+    default: null
   },
   refund_status: {
     type: String,

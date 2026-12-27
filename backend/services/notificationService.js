@@ -118,6 +118,23 @@ const sendNotification = async (data) => {
       if (phase2Mapped && pref.toggles?.phase2 && pref.toggles.phase2[phase2Mapped] === false) {
         return null;
       }
+
+      const phase3TypeMap = {
+        'classroom_invite': 'classroom_invites',
+        'classroom_reminder': 'session_reminders',
+        'classroom_admission_request': 'admission_updates',
+        'classroom_admitted': 'admission_updates',
+        'classroom_rejected': 'admission_updates',
+        'study_room_invite': 'study_room_invites',
+        'classroom_rescheduled': 'session_updates',
+        'classroom_cancelled': 'session_updates',
+        'classroom_ended': 'session_updates',
+        'study_room_started': 'session_updates'
+      };
+      const phase3Mapped = phase3TypeMap[type];
+      if (phase3Mapped && pref.toggles?.phase3 && pref.toggles.phase3[phase3Mapped] === false) {
+        return null;
+      }
       
       // --- Connections Hub Email Preferences & Queuing ---
       const alumniEmailTypeMap = {

@@ -21,6 +21,7 @@ import {
   MailCheck,
   ChevronRight,
   Layers,
+  Video,
 } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { toast } from 'sonner';
@@ -51,6 +52,12 @@ function resolveNotificationRoute(n: NotificationItem): string {
   if (t.startsWith('community_')) {
     return n.relatedContentId ? `/communities/${n.relatedContentId}` : '/communities';
   }
+  if (t === 'classroom_invite' || t === 'study_room_invite') {
+    return n.metadata?.token ? `/invite/${n.metadata.token}` : (n.relatedContentId ? `/classroom/${n.relatedContentId}` : '/classrooms');
+  }
+  if (t.startsWith('classroom_') || t.startsWith('study_room_')) {
+    return n.relatedContentId ? `/classroom/${n.relatedContentId}` : '/classrooms';
+  }
   if (t.startsWith('team_')) return n.relatedContentId ? `/team-hunt/${n.relatedContentId}` : '/team-hunt';
   if (t.startsWith('alumni_')) return '/alumni/connections/network';
   if (n.relatedCollegeId) return `/colleges/${n.relatedCollegeId}`;
@@ -60,6 +67,7 @@ function resolveNotificationRoute(n: NotificationItem): string {
 function getCategoryIcon(type: string) {
   if (type.includes('connection')) return UserPlus;
   if (type === 'direct_message') return MessageSquare;
+  if (type.startsWith('classroom_') || type.startsWith('study_room_')) return Video;
   if (type.startsWith('community_')) return Layers;
   if (type.includes('group')) return Users;
   if (type.includes('invitation')) return MailCheck;
@@ -70,7 +78,7 @@ export default function NotificationsPage() {
   const { user } = useAuth();
   const socket = useSocket();
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [filter, setFilter] = useState<'all' | 'unread' | 'connections' | 'messages' | 'groups' | 'communities'>('all');
+  const [filter, setFilter] = useState<'all' | 'unread' | 'connections' | 'messages' | 'groups' | 'communities' | 'classrooms'>('all');
   const [loading, setLoading] = useState(true);
 
   const loadNotifications = useCallback(async () => {
@@ -132,6 +140,7 @@ export default function NotificationsPage() {
     if (filter === 'messages') return n.type === 'direct_message';
     if (filter === 'groups') return n.type.includes('group');
     if (filter === 'communities') return n.type.startsWith('community_');
+    if (filter === 'classrooms') return n.type.startsWith('classroom_') || n.type.startsWith('study_room_');
     return true;
   });
 
@@ -183,6 +192,7 @@ export default function NotificationsPage() {
             <TabsTrigger value="messages" className="rounded-lg text-xs sm:text-sm">Messages</TabsTrigger>
             <TabsTrigger value="groups" className="rounded-lg text-xs sm:text-sm">Study Groups</TabsTrigger>
             <TabsTrigger value="communities" className="rounded-lg text-xs sm:text-sm">Communities</TabsTrigger>
+            <TabsTrigger value="classrooms" className="rounded-lg text-xs sm:text-sm">Classrooms</TabsTrigger>
           </TabsList>
         </Tabs>
 

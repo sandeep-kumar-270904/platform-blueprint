@@ -4,6 +4,8 @@ const Invite = require('../models/Invite');
 const StudyGroup = require('../models/StudyGroup');
 const Community = require('../models/Community');
 const CommunityMembership = require('../models/CommunityMembership');
+const VirtualClassroom = require('../models/VirtualClassroom');
+const ClassroomParticipant = require('../models/ClassroomParticipant');
 const User = require('../models/User');
 const notificationService = require('./notificationService');
 const { getConnectionState, isEitherBlocked, toIdString } = require('./socialPrivacyService');
@@ -32,13 +34,14 @@ async function createInvite({
   targetUserId = null,
   studyGroupId = null,
   communityId = null,
+  classroomId = null,
   role = 'member',
   note = '',
   expiresInDays = 7,
   maxUses = 1,
   io = null
 }) {
-  if (!['platform_friend', 'study_group', 'community'].includes(type)) {
+  if (!['platform_friend', 'study_group', 'community', 'classroom'].includes(type)) {
     const err = new Error('Invalid invite type');
     err.statusCode = 400;
     throw err;
@@ -46,6 +49,7 @@ async function createInvite({
 
   let group = null;
   let communityDoc = null;
+  let classroomDoc = null;
   if (type === 'study_group') {
     if (!studyGroupId || !mongoose.Types.ObjectId.isValid(studyGroupId)) {
       const err = new Error('Valid studyGroupId is required for a study group invitation');
@@ -83,6 +87,25 @@ async function createInvite({
     const isOwner = toIdString(communityDoc.owner) === String(inviterId);
     if (!isOwner && (!inviterMembership || !['owner', 'admin', 'moderator'].includes(inviterMembership.role))) {
       const err = new Error('Only community owners, admins, and moderators can invite members');
+      err.statusCode = 403;
+      throw err;
+    }
+  } else if (type === 'classroom') {
+    if (!classroomId || !mongoose.Types.ObjectId.isValid(classroomId)) {
+      const err = new Error('Valid classroomId is required for a classroom invitation');
+      err.statusCode = 400;
+      throw err;
+    }
+    classroomDoc = await VirtualClassroom.findById(classroomId);
+    if (!classroomDoc) {
+      const err = new Error('Classroom not found');
+      err.statusCode = 404;
+      throw err;
+    }
+    const isHost = toIdString(classroomDoc.host_id) === String(inviterId);
+    const isCoHost = (classroomDoc.co_hosts || []).some((id) => toIdString(id) === String(inviterId));
+    if (!isHost && !isCoHost && classroomDoc.sessionCategory !== 'study_room') {
+      const err = new Error('Only the classroom host or co-hosts can send invitations');
       err.statusCode = 403;
       throw err;
     }
@@ -138,7 +161,7 @@ async function createInvite({
 
   const normalizedEmail = inviteeEmail ? String(inviteeEmail).trim().toLowerCase() : null;
   const clampedDays = Math.min(Math.max(Number(expiresInDays) || 7, 1), 30);
-  const clampedMaxUses = targetUser ? 1 : Math.min(Math.max(Number(maxUses) || (group || communityDoc ? 25 : 5), 1), 100);
+  const clampedMaxUses = targetUser ? 1 : Math.min(Math.max(Number(maxUses) || (group || communityDoc || classroomDoc ? 25 : 5), 1), 100);
   const token = crypto.randomBytes(18).toString('hex');
   const expiresAt = new Date(Date.now() + clampedDays * 24 * 60 * 60 * 1000);
 
@@ -146,6 +169,8 @@ async function createInvite({
   if (group && role === 'admin' && toIdString(group.owner_id) === String(inviterId)) {
     assignedRole = 'admin';
   } else if (communityDoc && ['member', 'moderator', 'admin'].includes(role) && toIdString(communityDoc.owner) === String(inviterId)) {
+    assignedRole = role;
+  } else if (classroomDoc && ['member', 'moderator'].includes(role) && toIdString(classroomDoc.host_id) === String(inviterId)) {
     assignedRole = role;
   }
 
@@ -157,6 +182,7 @@ async function createInvite({
     targetUser: targetUserId || null,
     studyGroup: studyGroupId || null,
     community: communityId || null,
+    classroom: classroomId || null,
     role: assignedRole,
     note: String(note || '').trim().slice(0, 240),
     status: 'pending',
@@ -199,6 +225,22 @@ async function createInvite({
         communityId: communityDoc._id.toString()
       });
     }
+  } else if (targetUser && classroomDoc) {
+    const inviterUser = await User.findById(inviterId).select('full_name username').lean();
+    const inviterName = inviterUser?.full_name || inviterUser?.username || 'A student';
+    const isStudyRoom = classroomDoc.sessionCategory === 'study_room';
+    await notificationService.sendNotification({
+      userId: targetUserId,
+      actorId: inviterId,
+      type: isStudyRoom ? 'study_room_invite' : 'classroom_invite',
+      relatedLiveSession: classroomDoc._id,
+      relatedContentId: classroomDoc._id,
+      dedupKey: `cls_invite:${classroomDoc._id}:${targetUserId}`,
+      title: isStudyRoom ? 'Study Room Invitation' : 'Classroom Invitation',
+      message: `${inviterName} invited you to join "${classroomDoc.title}".`,
+      actionUrl: `/invite/${invite.token}`,
+      metadata: { inviteId: invite._id.toString(), token: invite.token, classroomId: classroomDoc._id.toString() }
+    });
   }
 
   if (io) {
@@ -215,7 +257,8 @@ async function getInvitePreviewByToken(token) {
   const invite = await Invite.findOne({ token })
     .populate('inviter', 'username full_name avatar_url university department')
     .populate('studyGroup', 'name description category privacy membership_policy member_limit memberships image_url')
-    .populate('community', 'name slug description category visibility membershipPolicy memberCount spaceCount coverImage icon');
+    .populate('community', 'name slug description category visibility membershipPolicy memberCount spaceCount coverImage icon')
+    .populate('classroom', 'title description subject scheduled_at duration_minutes sessionCategory studyRoomType visibility participant_count max_participants status');
 
   if (!invite) {
     return null;
@@ -259,6 +302,23 @@ async function getInvitePreviewByToken(token) {
       }
     : null;
 
+  const classroomSummary = invite.classroom
+    ? {
+        _id: invite.classroom._id,
+        title: invite.classroom.title,
+        description: invite.classroom.description,
+        subject: invite.classroom.subject,
+        scheduled_at: invite.classroom.scheduled_at,
+        duration_minutes: invite.classroom.duration_minutes,
+        sessionCategory: invite.classroom.sessionCategory || 'classroom',
+        studyRoomType: invite.classroom.studyRoomType || null,
+        visibility: invite.classroom.visibility,
+        participant_count: invite.classroom.participant_count,
+        max_participants: invite.classroom.max_participants,
+        status: invite.classroom.status
+      }
+    : null;
+
   return {
     invite: {
       _id: invite._id,
@@ -277,7 +337,8 @@ async function getInvitePreviewByToken(token) {
     },
     inviter: invite.inviter,
     group: groupSummary,
-    community: communitySummary
+    community: communitySummary,
+    classroom: classroomSummary
   };
 }
 
@@ -338,7 +399,40 @@ async function acceptInviteByToken({ token, userId, io = null }) {
 
   let joinedGroup = null;
   let joinedCommunity = null;
-  if (invite.type === 'community') {
+  let joinedClassroom = null;
+  if (invite.type === 'classroom') {
+    const cls = await VirtualClassroom.findById(invite.classroom);
+    if (!cls || cls.status === 'cancelled' || cls.status === 'completed') {
+      const err = new Error('This classroom session is no longer active');
+      err.statusCode = 404;
+      throw err;
+    }
+    const existingPart = await ClassroomParticipant.findOne({ classroom_id: cls._id, user_id: userId });
+    if (existingPart && existingPart.status === 'removed') {
+      const err = new Error('You cannot join this session');
+      err.statusCode = 403;
+      throw err;
+    }
+    if (!existingPart || ['left', 'waiting_admission', 'rejected'].includes(existingPart.status)) {
+      const nextStatus = cls.participant_count >= cls.max_participants ? 'waitlisted' : 'registered';
+      await ClassroomParticipant.findOneAndUpdate(
+        { classroom_id: cls._id, user_id: userId },
+        {
+          $set: {
+            role: invite.role === 'moderator' ? 'moderator' : 'participant',
+            status: nextStatus,
+            admitted_at: new Date()
+          }
+        },
+        { upsert: true, returnDocument: 'after' }
+      );
+      if (nextStatus === 'registered') {
+        cls.participant_count += 1;
+        await cls.save();
+      }
+    }
+    joinedClassroom = { _id: cls._id, title: cls.title, sessionCategory: cls.sessionCategory || 'classroom' };
+  } else if (invite.type === 'community') {
     const comm = await Community.findById(invite.community);
     if (!comm) {
       const err = new Error('Community no longer exists');
@@ -447,17 +541,27 @@ async function acceptInviteByToken({ token, userId, io = null }) {
     userId: invite.inviter,
     actorId: userId,
     type: 'invitation_accepted',
-    relatedContentId: joinedGroup ? joinedGroup._id : joinedCommunity ? joinedCommunity._id : invite._id,
+    relatedContentId: joinedGroup
+      ? joinedGroup._id
+      : joinedCommunity
+      ? joinedCommunity._id
+      : joinedClassroom
+      ? joinedClassroom._id
+      : invite._id,
     title: 'Invitation Accepted',
     message: joinedGroup
       ? `${acceptorName} accepted your invitation and joined "${joinedGroup.name}".`
       : joinedCommunity
       ? `${acceptorName} accepted your invitation and joined "${joinedCommunity.name}" community.`
+      : joinedClassroom
+      ? `${acceptorName} accepted your invitation to "${joinedClassroom.title}".`
       : `${acceptorName} joined StudentHub via your invitation.`,
     actionUrl: joinedGroup
       ? `/study-groups/${joinedGroup._id}`
       : joinedCommunity
       ? `/communities/${joinedCommunity.slug}`
+      : joinedClassroom
+      ? `/classroom/${joinedClassroom._id}`
       : `/profile/${userId}`,
     metadata: {
       inviteId: invite._id.toString(),
@@ -479,12 +583,23 @@ async function acceptInviteByToken({ token, userId, io = null }) {
   // IMPORTANT PRODUCT INVARIANT: Accepting a platform friend invite NEVER auto-creates a Connection.
   const connState = await getConnectionState(userId, invite.inviter);
 
+  const redirectTo = joinedGroup
+    ? `/study-groups/${joinedGroup._id}`
+    : joinedCommunity
+    ? `/communities/${joinedCommunity.slug}`
+    : joinedClassroom
+    ? `/classroom/${joinedClassroom._id}`
+    : `/profile/${toIdString(invite.inviter)}`;
+
   return {
     type: invite.type,
     groupId: joinedGroup ? joinedGroup._id : null,
     group: joinedGroup,
     communityId: joinedCommunity ? joinedCommunity._id : null,
     community: joinedCommunity,
+    classroomId: joinedClassroom ? joinedClassroom._id : null,
+    classroom: joinedClassroom,
+    redirectTo,
     inviter: inviterUser,
     connectionStatus: connState.status,
     autoConnected: false,
@@ -492,6 +607,8 @@ async function acceptInviteByToken({ token, userId, io = null }) {
       ? `Successfully joined ${joinedGroup.name}!`
       : joinedCommunity
       ? `Successfully joined ${joinedCommunity.name}!`
+      : joinedClassroom
+      ? `Successfully joined ${joinedClassroom.title}!`
       : 'Invitation accepted! Send a connection request whenever you would like to connect.'
   };
 }

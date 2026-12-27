@@ -35,6 +35,7 @@ import {
   LayoutDashboard,
   ShieldCheck,
   Radio,
+  Video,
   TrendingUp,
   BookOpen,
   Users,
@@ -87,6 +88,7 @@ const TOP_NAV_GROUPS: TopNavGroup[] = [
     variant: "compact",
     items: [
       { title: "Virtual Classrooms", href: "/classrooms", desc: "Live learning sessions & recaps", icon: Radio, featured: true },
+      { title: "Live Study Rooms", href: "/study-rooms", desc: "Peer focus rooms, timer & whiteboard", icon: Video, featured: true },
       { title: "Study Groups", href: "/study-groups", desc: "Peer study rooms & group sessions", icon: Users, featured: true },
       { title: "Notes Hub", href: "/notes", desc: "Share and access study materials", icon: BookOpen, featured: true },
       { title: "Learning Resources", href: "/learning-resources", desc: "Curated tutorials, tracks & paths" },

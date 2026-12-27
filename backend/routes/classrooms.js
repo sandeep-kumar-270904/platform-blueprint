@@ -7,9 +7,16 @@ const VirtualClassroom = require('../models/VirtualClassroom');
 const ClassroomParticipant = require('../models/ClassroomParticipant');
 const ClassroomCollection = require('../models/ClassroomCollection');
 const ClassroomMessage = require('../models/ClassroomMessage');
+const ClassroomPoll = require('../models/ClassroomPoll');
+const CommunityMembership = require('../models/CommunityMembership');
+const StudyGroup = require('../models/StudyGroup');
+const Team = require('../models/Team');
+const Invite = require('../models/Invite');
 const User = require('../models/User');
 const authMiddleware = require('../middleware/auth');
 const { actionRateLimiter } = require('../middleware/rateLimiter'); // ensure user is logged in
+const inviteService = require('../services/inviteService');
+const notificationService = require('../services/notificationService');
 
 // GET /api/classrooms - Fetch classrooms with pagination
 
@@ -94,20 +101,47 @@ router.get('/', authMiddleware.optionalAuth, async (req, res) => {
     const skip = (page - 1) * limit;
 
     let accessFilter;
+    let joinedIds = [];
     if (req.user) {
-      const joinedRows = await ClassroomParticipant.find({
-        user_id: req.user.id,
-        status: { $in: ['registered', 'attending', 'waitlisted'] }
-      }).select('classroom_id').lean();
-      const joinedIds = joinedRows.map(r => r.classroom_id);
-      accessFilter = {
-        $or: [
-          { visibility: 'public', status: { $ne: 'draft' } },
-          { host_id: req.user.id },
-          { co_hosts: req.user.id },
-          { _id: { $in: joinedIds } }
-        ]
-      };
+      const [joinedRows, commRows, groupRows, teamRows] = await Promise.all([
+        ClassroomParticipant.find({
+          user_id: req.user.id,
+          status: { $in: ['registered', 'attending', 'waitlisted', 'waiting_admission'] }
+        }).select('classroom_id').lean(),
+        CommunityMembership.find({ user: req.user.id, status: 'active' }).select('community').lean(),
+        StudyGroup.find({
+          $or: [
+            { owner_id: req.user.id },
+            { memberships: { $elemMatch: { user: req.user.id, status: 'active' } } }
+          ]
+        }).select('_id').lean(),
+        Team.find({
+          $or: [{ creator: req.user.id }, { 'members.user': req.user.id }]
+        }).select('_id').lean()
+      ]);
+
+      joinedIds = joinedRows.map(r => r.classroom_id);
+      const userCommIds = commRows.map(c => c.community);
+      const userGroupIds = groupRows.map(g => g._id);
+      const userTeamIds = teamRows.map(t => t._id);
+
+      const orFilters = [
+        { visibility: 'public', status: { $ne: 'draft' } },
+        { host_id: req.user.id },
+        { co_hosts: req.user.id },
+        { _id: { $in: joinedIds } }
+      ];
+      if (userCommIds.length) {
+        orFilters.push({ communityId: { $in: userCommIds }, visibility: { $ne: 'invite-only' }, status: { $ne: 'draft' } });
+      }
+      if (userGroupIds.length) {
+        orFilters.push({ studyGroupId: { $in: userGroupIds }, status: { $ne: 'draft' } });
+      }
+      if (userTeamIds.length) {
+        orFilters.push({ teamId: { $in: userTeamIds }, status: { $ne: 'draft' } });
+      }
+
+      accessFilter = { $or: orFilters };
     } else {
       accessFilter = { visibility: 'public', status: { $ne: 'draft' } };
     }
@@ -116,19 +150,43 @@ router.get('/', authMiddleware.optionalAuth, async (req, res) => {
     if (req.query.q) {
       const escaped = escapeRegexInput(String(req.query.q).slice(0, 100));
       const regex = new RegExp(escaped, 'i');
-      andConditions.push({ $or: [{ title: regex }, { subject: regex }, { description: regex }] });
+      andConditions.push({ $or: [{ title: regex }, { subject: regex }, { description: regex }, { tags: regex }] });
     }
     if (req.query.subject && req.query.subject !== 'All') {
       andConditions.push({ subject: String(req.query.subject).slice(0, 100) });
+    }
+    if (req.query.sessionCategory && req.query.sessionCategory !== 'all') {
+      andConditions.push({ sessionCategory: String(req.query.sessionCategory).slice(0, 40) });
+    }
+    if (req.query.studyRoomType && req.query.studyRoomType !== 'all') {
+      andConditions.push({ studyRoomType: String(req.query.studyRoomType).slice(0, 40) });
+    }
+
+    const tab = String(req.query.tab || '').toLowerCase();
+    if (tab === 'study_rooms') {
+      andConditions.push({ sessionCategory: 'study_room', status: { $nin: ['completed', 'cancelled'] } });
+    } else if (tab === 'live') {
+      andConditions.push({ status: 'live' });
+    } else if (tab === 'upcoming') {
+      andConditions.push({ status: { $in: ['scheduled', 'live'] } });
+    } else if (tab === 'history') {
+      andConditions.push({ status: 'completed' });
+    } else if (tab === 'mine' && req.user) {
+      andConditions.push({
+        $or: [{ host_id: req.user.id }, { co_hosts: req.user.id }, { _id: { $in: joinedIds } }]
+      });
     }
 
     const query = andConditions.length === 1 ? andConditions[0] : { $and: andConditions };
 
     const classrooms = await VirtualClassroom.find(query)
-      .sort({ is_featured: -1, scheduled_at: 1 })
+      .sort({ is_featured: -1, status: -1, scheduled_at: 1 })
       .skip(skip)
       .limit(limit)
-      .populate('host_id', 'first_name last_name full_name avatar is_verified_host');
+      .populate('host_id', 'first_name last_name full_name username avatar avatar_url is_verified_host')
+      .populate('communityId', 'name slug')
+      .populate('studyGroupId', 'name category')
+      .populate('teamId', 'title category');
 
     const safeList = classrooms.map(c => sanitizeClassroomForClient(c, Boolean(req.user && isPrivilegedHost(c, req.user))));
     res.json(safeList);
@@ -172,10 +230,11 @@ router.get('/host/analytics', authMiddleware, async (req, res) => {
 
     const classMetrics = hostedClasses.map(c => {
       const list = participantsByClass.get(c._id.toString()) || [];
-      const activeOrPast = list.filter(p => p.status !== 'waitlisted');
-      const attended = list.filter(p => p.status === 'attending' || p.joined_live_at != null).length;
-      const waitlistSize = list.filter(p => p.status === 'waitlisted').length;
-      const ratings = list.filter(p => typeof p.rating === 'number');
+      const nonHost = list.filter(p => p.role !== 'host');
+      const activeOrPast = nonHost.filter(p => !['waitlisted', 'waiting_admission', 'rejected', 'removed'].includes(p.status));
+      const attended = nonHost.filter(p => p.status === 'attending' || p.joined_live_at != null).length;
+      const waitlistSize = nonHost.filter(p => p.status === 'waitlisted').length;
+      const ratings = nonHost.filter(p => typeof p.rating === 'number');
       const ratingSum = ratings.reduce((s, p) => s + p.rating, 0);
       const averageRating = ratings.length > 0 ? Number((ratingSum / ratings.length).toFixed(1)) : 0;
       totalAttendees += attended;
@@ -393,15 +452,47 @@ router.post('/check-conflict', authMiddleware, async (req, res) => {
   }
 });
 
-// POST /api/classrooms - Create a new free classroom (or recurring series)
+// POST /api/classrooms - Create a free classroom, instant session, or study room
 router.post('/', authMiddleware, actionRateLimiter, async (req, res) => {
   try {
     const user = await User.findById(req.user.id);
-    if (!user || (!user.is_verified_host && user.role !== 'admin')) {
-      return res.status(403).json({ message: 'Host verification required to create classrooms.' });
-    }
+    if (!user) return res.status(401).json({ message: 'User not found' });
     if (user.can_host_classrooms === false) {
       return res.status(403).json({ message: 'Host privileges are currently suspended.' });
+    }
+
+    const sessionCategory = ['classroom', 'study_room', 'community_session', 'group_session', 'team_meeting'].includes(req.body.sessionCategory)
+      ? req.body.sessionCategory
+      : 'classroom';
+
+    const communityId = isValidId(req.body.communityId) ? req.body.communityId : null;
+    const studyGroupId = isValidId(req.body.studyGroupId) ? req.body.studyGroupId : null;
+    const teamId = isValidId(req.body.teamId) ? req.body.teamId : null;
+    const eventId = isValidId(req.body.eventId) ? req.body.eventId : null;
+
+    // Role / authorization gate:
+    // - Peer study_rooms can be created by any non-suspended authenticated student.
+    // - Community/Group/Team scoped sessions require active membership or staff permission.
+    // - General instructor classrooms require verified host or admin.
+    if (sessionCategory === 'community_session' && communityId) {
+      const commMem = await CommunityMembership.findOne({ community: communityId, user: req.user.id, status: 'active' }).lean();
+      if (!commMem && user.role !== 'admin') {
+        return res.status(403).json({ message: 'Join this community before hosting a community session.' });
+      }
+    } else if (sessionCategory === 'group_session' && studyGroupId) {
+      const grp = await StudyGroup.findById(studyGroupId).lean();
+      const inGrp = grp && (grp.owner_id?.toString() === req.user.id || (grp.memberships || []).some(m => m.user?.toString() === req.user.id && m.status === 'active'));
+      if (!inGrp && user.role !== 'admin') {
+        return res.status(403).json({ message: 'Join this study group before scheduling a group session.' });
+      }
+    } else if (sessionCategory === 'team_meeting' && teamId) {
+      const tm = await Team.findById(teamId).lean();
+      const inTeam = tm && (tm.creator?.toString() === req.user.id || (tm.members || []).some(m => m.user?.toString() === req.user.id));
+      if (!inTeam && user.role !== 'admin') {
+        return res.status(403).json({ message: 'Team membership is required to start a team meeting.' });
+      }
+    } else if (sessionCategory !== 'study_room' && !user.is_verified_host && user.role !== 'admin') {
+      return res.status(403).json({ message: 'Host verification required to create classrooms.' });
     }
 
     const title = typeof req.body.title === 'string' ? req.body.title.trim() : '';
@@ -409,20 +500,44 @@ router.post('/', authMiddleware, actionRateLimiter, async (req, res) => {
       return res.status(400).json({ message: 'Valid classroom title (1-200 chars) is required' });
     }
 
-    const baseDate = new Date(req.body.scheduled_at);
+    const isInstant = Boolean(req.body.isInstant);
+    const baseDate = isInstant ? new Date() : new Date(req.body.scheduled_at);
     if (Number.isNaN(baseDate.getTime())) {
       return res.status(400).json({ message: 'Valid scheduled_at date is required' });
     }
 
     const duration = Math.min(480, Math.max(5, Number(req.body.duration_minutes) || 60));
-    const maxParticipants = Math.min(500, Math.max(1, Number(req.body.max_participants) || 50));
+    const maxParticipants = sessionCategory === 'study_room'
+      ? Math.min(24, Math.max(2, Number(req.body.max_participants) || 8))
+      : Math.min(500, Math.max(1, Number(req.body.max_participants) || 50));
     const visibility = ['public', 'unlisted', 'invite-only'].includes(req.body.visibility) ? req.body.visibility : 'public';
     const type = ['interactive', 'webinar'].includes(req.body.type) ? req.body.type : 'interactive';
-    const status = req.body.status === 'draft' ? 'draft' : 'scheduled';
+    const status = req.body.status === 'draft' ? 'draft' : isInstant ? 'live' : 'scheduled';
+    const studyRoomType = sessionCategory === 'study_room' && ['silent', 'group', 'discussion', 'subject', 'exam_prep'].includes(req.body.studyRoomType)
+      ? req.body.studyRoomType
+      : (sessionCategory === 'study_room' ? 'group' : null);
+    const transportMode = ['webrtc', 'jitsi'].includes(req.body.transportMode) ? req.body.transportMode : 'webrtc';
+    const waitingRoomEnabled = Boolean(req.body.waitingRoomEnabled);
+    const timezone = typeof req.body.timezone === 'string' ? req.body.timezone.trim().slice(0, 64) : 'UTC';
     const externalVideoUrl = req.body.external_video_url ? String(req.body.external_video_url).trim() : null;
     if (externalVideoUrl && !isSafeHttpUrl(externalVideoUrl)) {
       return res.status(400).json({ message: 'Invalid external video URL protocol' });
     }
+
+    const incomingSettings = req.body.room_settings && typeof req.body.room_settings === 'object' ? req.body.room_settings : {};
+    const roomSettings = {
+      mute_all: Boolean(incomingSettings.mute_all),
+      is_locked: Boolean(incomingSettings.is_locked),
+      allow_chat: incomingSettings.allow_chat !== false,
+      chat_enabled: incomingSettings.chat_enabled !== false,
+      allow_mic: studyRoomType === 'silent' ? false : incomingSettings.allow_mic !== false,
+      allow_camera: incomingSettings.allow_camera !== false,
+      allow_screen_share: incomingSettings.allow_screen_share !== false,
+      allow_whiteboard: incomingSettings.allow_whiteboard !== false,
+      allow_reactions: incomingSettings.allow_reactions !== false,
+      require_hand_raise: Boolean(incomingSettings.require_hand_raise),
+      chat_mode: ['everyone', 'hosts_only', 'disabled'].includes(incomingSettings.chat_mode) ? incomingSettings.chat_mode : 'everyone'
+    };
 
     let coHosts = [];
     if (Array.isArray(req.body.co_host_emails) && req.body.co_host_emails.length > 0) {
@@ -439,10 +554,12 @@ router.post('/', authMiddleware, actionRateLimiter, async (req, res) => {
       ? req.body.prerequisite_classes.filter(id => isValidId(id))
       : [];
 
-    const isSeries = Boolean(req.body.is_series);
+    const isSeries = !isInstant && Boolean(req.body.is_series);
     const seriesCount = isSeries ? Math.min(10, Math.max(2, Number(req.body.series_count) || 2)) : 1;
     const intervalDays = req.body.series_frequency === 'daily' ? 1 : 7;
     const parentSeriesId = isSeries ? require('crypto').randomBytes(8).toString('hex') : null;
+
+    const timerMins = Math.min(180, Math.max(5, Number(req.body.timerMinutes) || 25));
 
     const created = [];
     for (let i = 0; i < seriesCount; i++) {
@@ -457,9 +574,27 @@ router.post('/', authMiddleware, actionRateLimiter, async (req, res) => {
         scheduled_at: sessionDate,
         duration_minutes: duration,
         max_participants: maxParticipants,
+        participant_count: 0,
         visibility,
         type,
+        sessionCategory,
+        studyRoomType,
+        transportMode,
+        timezone,
+        waitingRoomEnabled,
+        isInstant,
         status,
+        room_settings: roomSettings,
+        sharedTimer: {
+          durationSeconds: timerMins * 60,
+          remainingSeconds: timerMins * 60,
+          isRunning: false,
+          label: sessionCategory === 'study_room' ? `${studyRoomType || 'Focus'} Sprint` : 'Session Timer'
+        },
+        communityId,
+        studyGroupId,
+        teamId,
+        eventId,
         language: typeof req.body.language === 'string' ? req.body.language.trim().slice(0, 50) : 'English',
         tags,
         prerequisite_classes: prerequisiteClasses,
@@ -472,12 +607,92 @@ router.post('/', authMiddleware, actionRateLimiter, async (req, res) => {
         series_total: seriesCount
       });
       await cls.save();
+      await ClassroomParticipant.create({
+        classroom_id: cls._id,
+        user_id: req.user.id,
+        role: 'host',
+        status: isInstant ? 'attending' : 'registered',
+        admitted_at: new Date(),
+        ...(isInstant ? { joined_live_at: new Date() } : {})
+      });
       created.push(cls);
+    }
+
+    if (req.io) {
+      req.io.emit('session:created', {
+        sessionId: created[0]._id.toString(),
+        sessionCategory,
+        communityId,
+        studyGroupId,
+        visibility
+      });
     }
 
     res.status(201).json(seriesCount > 1 ? { ...created[0].toObject(), created_series: created } : created[0]);
   } catch (err) {
+    console.error('Create classroom error:', err);
     res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// POST /api/classrooms/join-by-code - Resolve & join classroom/study room via code
+router.post('/join-by-code', authMiddleware, actionRateLimiter, async (req, res) => {
+  try {
+    const code = String(req.body?.code || req.body?.join_code || '').trim().toUpperCase();
+    if (!code || code.length < 4 || code.length > 24) {
+      return res.status(400).json({ message: 'Enter a valid classroom join code.' });
+    }
+    const classroom = await VirtualClassroom.findOne({ join_code: code });
+    if (!classroom) {
+      return res.status(404).json({ message: 'No session matched that code.' });
+    }
+    if (['cancelled', 'completed', 'draft'].includes(classroom.status)) {
+      return res.status(400).json({ message: `This session is already ${classroom.status}.` });
+    }
+
+    let participant = await ClassroomParticipant.findOne({ classroom_id: classroom._id, user_id: req.user.id });
+    if (participant && participant.status === 'removed') {
+      return res.status(403).json({ message: 'You were removed from this session.' });
+    }
+
+    const isPriv = isPrivilegedHost(classroom, req.user);
+    if (!participant || ['left', 'rejected'].includes(participant.status)) {
+      const needsWait = !isPriv && (classroom.waitingRoomEnabled || classroom.room_settings?.is_locked);
+      const nextStatus = needsWait
+        ? 'waiting_admission'
+        : classroom.participant_count >= classroom.max_participants
+        ? 'waitlisted'
+        : 'registered';
+
+      participant = await ClassroomParticipant.findOneAndUpdate(
+        { classroom_id: classroom._id, user_id: req.user.id },
+        {
+          $set: {
+            role: isPriv ? 'host' : 'participant',
+            status: nextStatus,
+            ...(nextStatus === 'registered' ? { admitted_at: new Date() } : {})
+          }
+        },
+        { upsert: true, returnDocument: 'after' }
+      );
+      if (nextStatus === 'registered') {
+        classroom.participant_count += 1;
+        await classroom.save();
+      } else if (nextStatus === 'waiting_admission' && req.io) {
+        req.io.to(`classroom_${classroom._id}`).emit('session:join-requested', {
+          classroomId: classroom._id.toString(),
+          userId: req.user.id,
+          name: req.user.full_name || req.user.username || 'Student'
+        });
+      }
+    }
+
+    res.json({
+      classroom: sanitizeClassroomForClient(classroom, isPriv || participant?.status === 'registered' || participant?.status === 'attending'),
+      status: participant.status
+    });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to join by code' });
   }
 });
 
@@ -493,11 +708,11 @@ router.post('/:id/join', authMiddleware, actionRateLimiter, async (req, res) => 
     }
 
     const isPrivileged = isPrivilegedHost(classroom, req.user);
-    if (classroom.room_settings?.is_locked && !isPrivileged) {
-      return res.status(403).json({ message: 'This classroom is currently locked by the host' });
-    }
 
     let participant = await ClassroomParticipant.findOne({ classroom_id: classroom._id, user_id: req.user.id });
+    if (participant && participant.status === 'removed') {
+      return res.status(403).json({ message: 'You have been removed from this classroom by the host.' });
+    }
 
     if (classroom.visibility === 'invite-only' && !isPrivileged && !participant) {
       const providedCode = String(req.body?.join_code || req.query?.join_code || '').trim().toUpperCase();
@@ -506,28 +721,63 @@ router.post('/:id/join', authMiddleware, actionRateLimiter, async (req, res) => 
       }
     }
 
+    const needsWaitingRoom = !isPrivileged && (classroom.waitingRoomEnabled || classroom.room_settings?.is_locked);
+
     if (participant) {
-      if (participant.status === 'left') {
-        const nextStatus = classroom.participant_count >= classroom.max_participants ? 'waitlisted' : 'registered';
+      if (['left', 'rejected'].includes(participant.status)) {
+        const nextStatus = needsWaitingRoom
+          ? 'waiting_admission'
+          : classroom.participant_count >= classroom.max_participants
+          ? 'waitlisted'
+          : 'registered';
         participant.status = nextStatus;
         await participant.save();
         if (nextStatus === 'registered') {
           classroom.participant_count += 1;
           await classroom.save();
+        } else if (nextStatus === 'waiting_admission') {
+          await notificationService.sendNotification({
+            userId: classroom.host_id,
+            actorId: req.user.id,
+            type: 'classroom_admission_request',
+            relatedLiveSession: classroom._id,
+            relatedContentId: classroom._id,
+            dedupKey: `cls_wait:${classroom._id}:${req.user.id}`,
+            title: 'Waiting Room Request',
+            message: `${req.user.full_name || req.user.username || 'A student'} is waiting to join "${classroom.title}".`,
+            actionUrl: `/classroom/${classroom._id}`
+          });
+          if (req.io) {
+            req.io.to(`classroom_${classroom._id}`).emit('session:join-requested', {
+              classroomId: classroom._id.toString(),
+              userId: req.user.id
+            });
+          }
         }
         notifyDashboardUpdate(req, req.user.id);
-        return res.json({ message: nextStatus === 'waitlisted' ? 'Added to waitlist' : 'Re-joined successfully', status: nextStatus });
+        return res.json({
+          message: nextStatus === 'waiting_admission' ? 'Waiting for host admission' : nextStatus === 'waitlisted' ? 'Added to waitlist' : 'Re-joined successfully',
+          status: nextStatus
+        });
+      }
+      if (participant.status === 'waiting_admission') {
+        return res.json({ message: 'Waiting for host admission', status: 'waiting_admission' });
       }
       return res.status(400).json({ message: 'Already joined' });
     }
 
-    const status = classroom.participant_count >= classroom.max_participants ? 'waitlisted' : 'registered';
+    const status = needsWaitingRoom
+      ? 'waiting_admission'
+      : classroom.participant_count >= classroom.max_participants
+      ? 'waitlisted'
+      : 'registered';
 
     participant = new ClassroomParticipant({
       classroom_id: classroom._id,
       user_id: req.user.id,
       status,
-      role: classroom.host_id.toString() === req.user.id ? 'host' : 'participant'
+      role: classroom.host_id.toString() === req.user.id ? 'host' : 'participant',
+      ...(status === 'registered' ? { admitted_at: new Date() } : {})
     });
 
     await participant.save();
@@ -535,6 +785,24 @@ router.post('/:id/join', authMiddleware, actionRateLimiter, async (req, res) => 
     if (status === 'registered') {
       classroom.participant_count += 1;
       await classroom.save();
+    } else if (status === 'waiting_admission') {
+      await notificationService.sendNotification({
+        userId: classroom.host_id,
+        actorId: req.user.id,
+        type: 'classroom_admission_request',
+        relatedLiveSession: classroom._id,
+        relatedContentId: classroom._id,
+        dedupKey: `cls_wait:${classroom._id}:${req.user.id}`,
+        title: 'Waiting Room Request',
+        message: `${req.user.full_name || req.user.username || 'A student'} is waiting to join "${classroom.title}".`,
+        actionUrl: `/classroom/${classroom._id}`
+      });
+      if (req.io) {
+        req.io.to(`classroom_${classroom._id}`).emit('session:join-requested', {
+          classroomId: classroom._id.toString(),
+          userId: req.user.id
+        });
+      }
     }
 
     // Optional free full-series enrollment
@@ -798,9 +1066,17 @@ router.post('/:id/settings', authMiddleware, async (req, res) => {
     const current = classroom.room_settings?.toObject ? classroom.room_settings.toObject() : (classroom.room_settings || {});
     const updated = { ...current };
     if (typeof incoming.mute_all === 'boolean') updated.mute_all = incoming.mute_all;
-    if (typeof incoming.is_locked === 'boolean') updated.is_locked = incoming.is_locked;
+    if (typeof incoming.is_locked === 'boolean') {
+      updated.is_locked = incoming.is_locked;
+      classroom.waitingRoomEnabled = incoming.is_locked;
+    }
     if (typeof incoming.allow_chat === 'boolean') updated.allow_chat = incoming.allow_chat;
     if (typeof incoming.chat_enabled === 'boolean') updated.chat_enabled = incoming.chat_enabled;
+    if (typeof incoming.allow_mic === 'boolean') updated.allow_mic = incoming.allow_mic;
+    if (typeof incoming.allow_camera === 'boolean') updated.allow_camera = incoming.allow_camera;
+    if (typeof incoming.allow_screen_share === 'boolean') updated.allow_screen_share = incoming.allow_screen_share;
+    if (typeof incoming.allow_whiteboard === 'boolean') updated.allow_whiteboard = incoming.allow_whiteboard;
+    if (typeof incoming.allow_reactions === 'boolean') updated.allow_reactions = incoming.allow_reactions;
     if (typeof incoming.require_hand_raise === 'boolean') updated.require_hand_raise = incoming.require_hand_raise;
     if (['everyone', 'hosts_only', 'disabled'].includes(incoming.chat_mode)) {
       updated.chat_mode = incoming.chat_mode;
@@ -816,6 +1092,409 @@ router.post('/:id/settings', authMiddleware, async (req, res) => {
     res.json(classroom.room_settings);
   } catch (err) {
     res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// GET /api/classrooms/:id/participants - Live roster + waiting room queue
+router.get('/:id/participants', authMiddleware, async (req, res) => {
+  try {
+    if (!isValidId(req.params.id)) return res.status(400).json({ message: 'Invalid classroom ID' });
+    const classroom = await VirtualClassroom.findById(req.params.id);
+    if (!classroom) return res.status(404).json({ message: 'Classroom not found' });
+
+    const allowed = await canUserAccessClassroom(classroom, req.user);
+    if (!allowed) return res.status(403).json({ message: 'Unauthorized access to participants' });
+
+    const isHost = isPrivilegedHost(classroom, req.user);
+    const rows = await ClassroomParticipant.find({ classroom_id: classroom._id })
+      .populate('user_id', 'username full_name avatar_url university department')
+      .lean();
+
+    const participants = rows.filter(r => ['registered', 'attending'].includes(r.status));
+    const waitingAdmission = isHost ? rows.filter(r => r.status === 'waiting_admission') : [];
+    const removed = isHost ? rows.filter(r => r.status === 'removed') : [];
+
+    res.json({ participants, waitingAdmission, removed });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to load participants' });
+  }
+});
+
+// POST /api/classrooms/:id/admission/:userId - Admit or reject waiting participant
+router.post('/:id/admission/:userId', authMiddleware, async (req, res) => {
+  try {
+    if (!isValidId(req.params.id) || !isValidId(req.params.userId)) {
+      return res.status(400).json({ message: 'Invalid identifier' });
+    }
+    const classroom = await VirtualClassroom.findById(req.params.id);
+    if (!classroom) return res.status(404).json({ message: 'Classroom not found' });
+    if (!isPrivilegedHost(classroom, req.user)) return res.status(403).json({ message: 'Host permission required' });
+
+    const decision = req.body?.decision === 'reject' ? 'reject' : 'admit';
+    const participant = await ClassroomParticipant.findOne({ classroom_id: classroom._id, user_id: req.params.userId });
+    if (!participant) return res.status(404).json({ message: 'Participant request not found' });
+
+    const wasCounted = ['registered', 'attending'].includes(participant.status);
+    participant.status = decision === 'admit' ? 'registered' : 'rejected';
+    if (decision === 'admit') participant.admitted_at = new Date();
+    await participant.save();
+
+    if (decision === 'admit' && !wasCounted) {
+      classroom.participant_count += 1;
+      await classroom.save();
+    }
+
+    await notificationService.sendNotification({
+      userId: req.params.userId,
+      actorId: req.user.id,
+      type: decision === 'admit' ? 'classroom_admitted' : 'classroom_rejected',
+      relatedLiveSession: classroom._id,
+      relatedContentId: classroom._id,
+      message: decision === 'admit'
+        ? `You were admitted to "${classroom.title}".`
+        : `Your request to join "${classroom.title}" was declined.`,
+      actionUrl: decision === 'admit' ? `/classroom/${classroom._id}` : `/classrooms`
+    });
+
+    if (req.io) {
+      req.io.to(`user:${req.params.userId}`).emit(
+        decision === 'admit' ? 'session:participant-admitted' : 'session:participant-rejected',
+        { classroomId: classroom._id.toString(), userId: req.params.userId }
+      );
+      req.io.to(`classroom_${classroom._id}`).emit('session:participant-updated', {
+        classroomId: classroom._id.toString(),
+        userId: req.params.userId,
+        status: participant.status
+      });
+    }
+
+    res.json({ message: `Participant ${decision === 'admit' ? 'admitted' : 'rejected'}`, status: participant.status });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to process admission' });
+  }
+});
+
+// POST /api/classrooms/:id/participants/:userId/manage - Host participant controls
+router.post('/:id/participants/:userId/manage', authMiddleware, async (req, res) => {
+  try {
+    if (!isValidId(req.params.id) || !isValidId(req.params.userId)) {
+      return res.status(400).json({ message: 'Invalid identifier' });
+    }
+    const classroom = await VirtualClassroom.findById(req.params.id);
+    if (!classroom) return res.status(404).json({ message: 'Classroom not found' });
+    if (!isPrivilegedHost(classroom, req.user)) return res.status(403).json({ message: 'Host permission required' });
+
+    const { action } = req.body;
+    if (!['mute', 'unmute', 'remove', 'promote', 'demote'].includes(action)) {
+      return res.status(400).json({ message: 'Invalid action' });
+    }
+    if (classroom.host_id?.toString() === req.params.userId && action === 'remove') {
+      return res.status(400).json({ message: 'Cannot remove the classroom owner' });
+    }
+
+    const participant = await ClassroomParticipant.findOne({ classroom_id: classroom._id, user_id: req.params.userId });
+    if (!participant) return res.status(404).json({ message: 'Participant not found' });
+
+    const wasActive = ['registered', 'attending'].includes(participant.status);
+    if (action === 'mute') participant.is_muted_by_host = true;
+    if (action === 'unmute') participant.is_muted_by_host = false;
+    if (action === 'promote') participant.role = 'moderator';
+    if (action === 'demote') participant.role = 'participant';
+    if (action === 'remove') {
+      participant.status = 'removed';
+      if (wasActive && classroom.participant_count > 0) {
+        classroom.participant_count -= 1;
+        await classroom.save();
+      }
+    }
+    await participant.save();
+
+    if (req.io) {
+      req.io.to(`classroom_${classroom._id}`).emit('session:participant-updated', {
+        classroomId: classroom._id.toString(),
+        userId: req.params.userId,
+        action,
+        is_muted_by_host: participant.is_muted_by_host,
+        role: participant.role,
+        status: participant.status
+      });
+      if (action === 'remove') {
+        req.io.to(`user:${req.params.userId}`).emit('session:participant-removed', {
+          classroomId: classroom._id.toString()
+        });
+      }
+    }
+
+    res.json({ message: `Participant action "${action}" applied`, participant });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to update participant' });
+  }
+});
+
+// POST /api/classrooms/:id/end - End classroom or study room session for everyone
+router.post('/:id/end', authMiddleware, async (req, res) => {
+  try {
+    if (!isValidId(req.params.id)) return res.status(400).json({ message: 'Invalid classroom ID' });
+    const classroom = await VirtualClassroom.findById(req.params.id);
+    if (!classroom) return res.status(404).json({ message: 'Classroom not found' });
+    if (!isPrivilegedHost(classroom, req.user)) return res.status(403).json({ message: 'Host permission required' });
+
+    classroom.status = 'completed';
+    classroom.endedAt = new Date();
+    if (classroom.sharedTimer) classroom.sharedTimer.isRunning = false;
+    await classroom.save();
+
+    if (req.io) {
+      req.io.to(`classroom_${classroom._id}`).emit('session_ended', { classroomId: classroom._id.toString() });
+      req.io.to(`classroom_${classroom._id}`).emit('session:ended', { classroomId: classroom._id.toString() });
+    }
+
+    res.json({ message: 'Session ended', classroom });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to end session' });
+  }
+});
+
+// GET/POST /api/classrooms/:id/invites - Classroom & Study Room invitations
+router.get('/:id/invites', authMiddleware, async (req, res) => {
+  try {
+    if (!isValidId(req.params.id)) return res.status(400).json({ message: 'Invalid classroom ID' });
+    const classroom = await VirtualClassroom.findById(req.params.id);
+    if (!classroom) return res.status(404).json({ message: 'Classroom not found' });
+    if (!isPrivilegedHost(classroom, req.user) && classroom.sessionCategory !== 'study_room') {
+      return res.status(403).json({ message: 'Not authorized' });
+    }
+    const invites = await Invite.find({ type: 'classroom', classroom: classroom._id })
+      .sort({ createdAt: -1 })
+      .limit(30)
+      .populate('targetUser', 'username full_name avatar_url')
+      .lean();
+    res.json({ invites });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to load invitations' });
+  }
+});
+
+router.post('/:id/invites', authMiddleware, actionRateLimiter, async (req, res) => {
+  try {
+    if (!isValidId(req.params.id)) return res.status(400).json({ message: 'Invalid classroom ID' });
+    const invite = await inviteService.createInvite({
+      inviterId: req.user.id,
+      type: 'classroom',
+      classroomId: req.params.id,
+      targetUserId: req.body?.targetUserId || null,
+      inviteeEmail: req.body?.inviteeEmail || null,
+      role: req.body?.role === 'moderator' ? 'moderator' : 'member',
+      note: req.body?.note || '',
+      maxUses: req.body?.maxUses || 20,
+      io: req.io
+    });
+    res.status(201).json({ invite, inviteUrl: `/invite/${invite.token}` });
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ message: err.message || 'Failed to create invite' });
+  }
+});
+
+// GET/PUT /api/classrooms/:id/notes - Persistent Shared Notes
+router.get('/:id/notes', authMiddleware, async (req, res) => {
+  try {
+    if (!isValidId(req.params.id)) return res.status(400).json({ message: 'Invalid classroom ID' });
+    const classroom = await VirtualClassroom.findById(req.params.id);
+    if (!classroom) return res.status(404).json({ message: 'Classroom not found' });
+    const allowed = await canUserAccessClassroom(classroom, req.user);
+    if (!allowed) return res.status(403).json({ message: 'Unauthorized access to notes' });
+    res.json({ sharedNotes: classroom.sharedNotes || '' });
+  } catch {
+    res.status(500).json({ message: 'Failed to load notes' });
+  }
+});
+
+router.put('/:id/notes', authMiddleware, actionRateLimiter, async (req, res) => {
+  try {
+    if (!isValidId(req.params.id)) return res.status(400).json({ message: 'Invalid classroom ID' });
+    const classroom = await VirtualClassroom.findById(req.params.id);
+    if (!classroom) return res.status(404).json({ message: 'Classroom not found' });
+
+    const isHost = isPrivilegedHost(classroom, req.user);
+    const allowed = await canUserAccessClassroom(classroom, req.user);
+    if (!allowed) return res.status(403).json({ message: 'Join this session before editing notes' });
+    if (!isHost && classroom.sessionCategory !== 'study_room' && classroom.type === 'webinar') {
+      return res.status(403).json({ message: 'Only hosts can edit webinar notes' });
+    }
+
+    const notesText = typeof req.body?.sharedNotes === 'string' ? req.body.sharedNotes.slice(0, 15000) : '';
+    classroom.sharedNotes = notesText;
+    await classroom.save();
+
+    if (req.io) {
+      req.io.to(`classroom_${classroom._id}`).emit('session:notes-updated', {
+        classroomId: classroom._id.toString(),
+        sharedNotes: notesText,
+        updatedBy: req.user.id
+      });
+    }
+
+    res.json({ sharedNotes: classroom.sharedNotes });
+  } catch {
+    res.status(500).json({ message: 'Failed to save notes' });
+  }
+});
+
+// GET/POST/DELETE /api/classrooms/:id/whiteboard - Incremental Whiteboard Sync
+router.get('/:id/whiteboard', authMiddleware, async (req, res) => {
+  try {
+    if (!isValidId(req.params.id)) return res.status(400).json({ message: 'Invalid classroom ID' });
+    const classroom = await VirtualClassroom.findById(req.params.id);
+    if (!classroom) return res.status(404).json({ message: 'Classroom not found' });
+    const allowed = await canUserAccessClassroom(classroom, req.user);
+    if (!allowed) return res.status(403).json({ message: 'Unauthorized access to whiteboard' });
+
+    res.json({
+      strokes: classroom.whiteboardStrokes || [],
+      version: classroom.whiteboardVersion || 0
+    });
+  } catch {
+    res.status(500).json({ message: 'Failed to load whiteboard' });
+  }
+});
+
+router.post('/:id/whiteboard/stroke', authMiddleware, actionRateLimiter, async (req, res) => {
+  try {
+    if (!isValidId(req.params.id)) return res.status(400).json({ message: 'Invalid classroom ID' });
+    const classroom = await VirtualClassroom.findById(req.params.id);
+    if (!classroom) return res.status(404).json({ message: 'Classroom not found' });
+    const isHost = isPrivilegedHost(classroom, req.user);
+    const allowed = await canUserAccessClassroom(classroom, req.user);
+    if (!allowed) return res.status(403).json({ message: 'Unauthorized' });
+    if (!isHost && classroom.room_settings?.allow_whiteboard === false) {
+      return res.status(403).json({ message: 'Whiteboard editing is disabled for participants' });
+    }
+
+    const stroke = req.body?.stroke;
+    if (!stroke || typeof stroke !== 'object') return res.status(400).json({ message: 'Stroke payload required' });
+
+    const cleanStroke = {
+      id: String(stroke.id || `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`).slice(0, 48),
+      userId: req.user.id,
+      tool: ['pen', 'rect', 'circle', 'line', 'text', 'eraser'].includes(stroke.tool) ? stroke.tool : 'pen',
+      color: String(stroke.color || '#0f172a').slice(0, 24),
+      width: Math.min(24, Math.max(1, Number(stroke.width) || 2)),
+      points: Array.isArray(stroke.points)
+        ? stroke.points.slice(0, 250).map(pt => ({ x: Number(pt.x) || 0, y: Number(pt.y) || 0 }))
+        : [],
+      text: typeof stroke.text === 'string' ? stroke.text.slice(0, 300) : undefined,
+      x1: Number.isFinite(Number(stroke.x1)) ? Number(stroke.x1) : undefined,
+      y1: Number.isFinite(Number(stroke.y1)) ? Number(stroke.y1) : undefined,
+      x2: Number.isFinite(Number(stroke.x2)) ? Number(stroke.x2) : undefined,
+      y2: Number.isFinite(Number(stroke.y2)) ? Number(stroke.y2) : undefined
+    };
+
+    classroom.whiteboardStrokes = [...(classroom.whiteboardStrokes || []).slice(-599), cleanStroke];
+    classroom.whiteboardVersion = (classroom.whiteboardVersion || 0) + 1;
+    await classroom.save();
+
+    if (req.io) {
+      req.io.to(`classroom_${classroom._id}`).emit('session:whiteboard-stroke', {
+        classroomId: classroom._id.toString(),
+        stroke: cleanStroke,
+        version: classroom.whiteboardVersion
+      });
+    }
+
+    res.status(201).json({ stroke: cleanStroke, version: classroom.whiteboardVersion });
+  } catch {
+    res.status(500).json({ message: 'Failed to record stroke' });
+  }
+});
+
+router.delete('/:id/whiteboard', authMiddleware, async (req, res) => {
+  try {
+    if (!isValidId(req.params.id)) return res.status(400).json({ message: 'Invalid classroom ID' });
+    const classroom = await VirtualClassroom.findById(req.params.id);
+    if (!classroom) return res.status(404).json({ message: 'Classroom not found' });
+    if (!isPrivilegedHost(classroom, req.user)) {
+      return res.status(403).json({ message: 'Only the host can clear the whiteboard' });
+    }
+
+    classroom.whiteboardStrokes = [];
+    classroom.whiteboardVersion = (classroom.whiteboardVersion || 0) + 1;
+    await classroom.save();
+
+    if (req.io) {
+      req.io.to(`classroom_${classroom._id}`).emit('session:whiteboard-clear', {
+        classroomId: classroom._id.toString(),
+        version: classroom.whiteboardVersion
+      });
+    }
+
+    res.json({ message: 'Whiteboard cleared' });
+  } catch {
+    res.status(500).json({ message: 'Failed to clear whiteboard' });
+  }
+});
+
+// POST /api/classrooms/:id/timer - Shared Study Room / Classroom Timer
+router.post('/:id/timer', authMiddleware, actionRateLimiter, async (req, res) => {
+  try {
+    if (!isValidId(req.params.id)) return res.status(400).json({ message: 'Invalid classroom ID' });
+    const classroom = await VirtualClassroom.findById(req.params.id);
+    if (!classroom) return res.status(404).json({ message: 'Classroom not found' });
+    const isHost = isPrivilegedHost(classroom, req.user);
+    const allowed = await canUserAccessClassroom(classroom, req.user);
+    if (!allowed) return res.status(403).json({ message: 'Unauthorized' });
+    if (!isHost && classroom.sessionCategory !== 'study_room') {
+      return res.status(403).json({ message: 'Only the host can control the classroom timer' });
+    }
+
+    const { action, durationSeconds, durationMinutes, label } = req.body;
+    const resolvedDurationSecs = Number(durationSeconds) || (Number(durationMinutes) ? Number(durationMinutes) * 60 : 0);
+    const current = classroom.sharedTimer?.toObject ? classroom.sharedTimer.toObject() : (classroom.sharedTimer || {
+      durationSeconds: 1500,
+      remainingSeconds: 1500,
+      isRunning: false,
+      startedAt: null,
+      label: 'Focus Sprint'
+    });
+
+    if (action === 'reset') {
+      const secs = Math.min(7200, Math.max(60, resolvedDurationSecs || current.durationSeconds || 1500));
+      current.durationSeconds = secs;
+      current.remainingSeconds = secs;
+      current.isRunning = false;
+      current.startedAt = null;
+    } else if (action === 'start') {
+      if (resolvedDurationSecs > 0 && !current.isRunning && current.remainingSeconds <= 0) {
+        current.durationSeconds = Math.min(7200, Math.max(60, resolvedDurationSecs));
+        current.remainingSeconds = current.durationSeconds;
+      }
+      current.isRunning = true;
+      current.startedAt = new Date();
+    } else if (action === 'pause') {
+      if (current.isRunning && current.startedAt) {
+        const elapsed = Math.floor((Date.now() - new Date(current.startedAt).getTime()) / 1000);
+        current.remainingSeconds = Math.max(0, (current.remainingSeconds || 0) - elapsed);
+      }
+      current.isRunning = false;
+      current.startedAt = null;
+    }
+
+    if (typeof label === 'string' && label.trim()) {
+      current.label = label.trim().slice(0, 60);
+    }
+
+    classroom.sharedTimer = current;
+    await classroom.save();
+
+    if (req.io) {
+      req.io.to(`classroom_${classroom._id}`).emit('session:timer-updated', {
+        classroomId: classroom._id.toString(),
+        sharedTimer: classroom.sharedTimer
+      });
+    }
+
+    res.json({ sharedTimer: classroom.sharedTimer });
+  } catch {
+    res.status(500).json({ message: 'Failed to update timer' });
   }
 });
 
@@ -1154,7 +1833,11 @@ router.post('/:id/report', authMiddleware, actionRateLimiter, async (req, res) =
 router.get('/:id/recap', authMiddleware, async (req, res) => {
   try {
     if (!isValidId(req.params.id)) return res.status(400).json({ message: 'Invalid classroom ID' });
-    const classroom = await VirtualClassroom.findById(req.params.id);
+    const classroom = await VirtualClassroom.findById(req.params.id)
+      .populate('host_id', 'first_name last_name full_name username avatar avatar_url')
+      .populate('communityId', 'name slug')
+      .populate('studyGroupId', 'name category')
+      .populate('teamId', 'title');
     if (!classroom) return res.status(404).json({ message: 'Classroom not found' });
 
     const allowed = await canUserAccessClassroom(classroom, req.user);
@@ -1163,10 +1846,15 @@ router.get('/:id/recap', authMiddleware, async (req, res) => {
     const participant = await ClassroomParticipant.findOne({ classroom_id: classroom._id, user_id: req.user.id });
     const feedbackSubmitted = Boolean(participant && participant.rating != null);
 
+    const [polls, messages] = await Promise.all([
+      ClassroomPoll.find({ classroom_id: classroom._id }).sort({ createdAt: 1 }).lean(),
+      ClassroomMessage.find({ classroom_id: classroom._id }).sort({ createdAt: -1 }).limit(30).lean()
+    ]);
+
     let analytics = null;
     if (isPrivilegedHost(classroom, req.user)) {
       const participants = await ClassroomParticipant.find({ classroom_id: classroom._id }).lean();
-      const totalRSVP = participants.filter(p => p.status !== 'waitlisted').length;
+      const totalRSVP = participants.filter(p => !['waitlisted', 'waiting_admission', 'rejected', 'removed'].includes(p.status)).length;
       const attendees = participants.filter(p => p.status === 'attending' || p.joined_live_at != null);
       const totalChatMessages = await ClassroomMessage.countDocuments({ classroom_id: classroom._id });
       const activeDurations = attendees.map(p => Number(p.attendance_minutes || classroom.duration_minutes || 0));
@@ -1185,10 +1873,15 @@ router.get('/:id/recap', authMiddleware, async (req, res) => {
       };
     }
 
+    const recentMessages = messages.reverse();
     res.json({
       classroom: sanitizeClassroomForClient(classroom, isPrivilegedHost(classroom, req.user) || Boolean(participant)),
       feedbackSubmitted,
-      analytics
+      analytics,
+      polls,
+      recentMessages,
+      messages: recentMessages,
+      whiteboardStrokeCount: Array.isArray(classroom.whiteboardStrokes) ? classroom.whiteboardStrokes.length : 0
     });
   } catch (err) {
     res.status(500).json({ message: 'Server error' });
@@ -1289,20 +1982,36 @@ router.get('/:id', authMiddleware.optionalAuth, async (req, res) => {
   try {
     if (!isValidId(req.params.id)) return res.status(400).json({ message: 'Invalid classroom ID' });
     const classroom = await VirtualClassroom.findById(req.params.id)
-      .populate('host_id', 'first_name last_name full_name username avatar is_verified_host');
+      .populate('host_id', 'first_name last_name full_name username avatar avatar_url is_verified_host')
+      .populate('communityId', 'name slug')
+      .populate('studyGroupId', 'name category')
+      .populate('teamId', 'title');
     if (!classroom) return res.status(404).json({ message: 'Not found' });
 
     const isMemberOrHost = await canUserAccessClassroom(classroom, req.user, req.query.join_code);
     if (classroom.visibility === 'invite-only' && !isMemberOrHost) {
       return res.status(403).json({ message: 'This is an invite-only classroom. Sign in or enter a valid invite code.' });
     }
+    if (req.user) {
+      const removed = await ClassroomParticipant.exists({ classroom_id: classroom._id, user_id: req.user.id, status: 'removed' });
+      if (removed && !isPrivilegedHost(classroom, req.user)) {
+        return res.status(403).json({ message: 'You no longer have access to this classroom.' });
+      }
+    }
+
+    let myParticipation = null;
+    if (req.user) {
+      myParticipation = await ClassroomParticipant.findOne({ classroom_id: classroom._id, user_id: req.user.id }).lean();
+    }
 
     const exposeCode = Boolean(req.user) && (
       isPrivilegedHost(classroom, req.user) ||
-      Boolean(await ClassroomParticipant.exists({ classroom_id: classroom._id, user_id: req.user.id, status: { $in: ['registered', 'attending'] } }))
+      Boolean(myParticipation && ['registered', 'attending'].includes(myParticipation.status))
     );
 
-    res.json(sanitizeClassroomForClient(classroom, exposeCode));
+    const payload = sanitizeClassroomForClient(classroom, exposeCode);
+    payload.myParticipation = myParticipation;
+    res.json(payload);
   } catch (err) {
     res.status(500).json({ message: 'Server error' });
   }
@@ -2133,12 +2842,30 @@ async function canUserAccessClassroom(classroom, user, suppliedJoinCode) {
   if (!classroom) return false;
   if (user && isPrivilegedHost(classroom, user)) return true;
   if (user) {
-    const enrolled = await ClassroomParticipant.exists({
+    const row = await ClassroomParticipant.findOne({
       classroom_id: classroom._id,
-      user_id: user.id,
-      status: { $in: ['registered', 'attending'] }
-    });
-    if (enrolled) return true;
+      user_id: user.id
+    }).select('status').lean();
+    if (row?.status === 'removed') return false;
+    if (row && ['registered', 'attending', 'left'].includes(row.status)) return true;
+
+    if (classroom.studyGroupId) {
+      const inGrp = await StudyGroup.exists({
+        _id: classroom.studyGroupId,
+        $or: [
+          { owner_id: user.id },
+          { memberships: { $elemMatch: { user: user.id, status: 'active' } } }
+        ]
+      });
+      if (inGrp) return true;
+    }
+    if (classroom.teamId) {
+      const inTeam = await Team.exists({
+        _id: classroom.teamId,
+        $or: [{ creator: user.id }, { 'members.user': user.id }]
+      });
+      if (inTeam) return true;
+    }
   }
   if (classroom.visibility === 'public' || classroom.visibility === 'unlisted') return true;
   if (classroom.visibility === 'invite-only' && suppliedJoinCode) {

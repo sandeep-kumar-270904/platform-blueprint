@@ -27,6 +27,7 @@ router.post('/', auth, async (req, res) => {
       targetUserId = null,
       studyGroupId = null,
       communityId = null,
+      classroomId = null,
       role = 'member',
       note = '',
       expiresInDays = 7,
@@ -40,6 +41,7 @@ router.post('/', auth, async (req, res) => {
       targetUserId,
       studyGroupId,
       communityId,
+      classroomId,
       role,
       note,
       expiresInDays,
@@ -64,6 +66,7 @@ router.get('/sent', auth, async (req, res) => {
       .limit(50)
       .populate('studyGroup', 'name category privacy')
       .populate('community', 'name slug category visibility')
+      .populate('classroom', 'title subject scheduled_at status sessionCategory studyRoomType')
       .populate('targetUser', 'username full_name avatar_url')
       .populate('acceptedBy.user', 'username full_name avatar_url')
       .lean();
@@ -92,6 +95,7 @@ router.get('/received', auth, async (req, res) => {
       .populate('inviter', 'username full_name avatar_url university')
       .populate('studyGroup', 'name description category privacy member_limit')
       .populate('community', 'name slug description category visibility memberCount spaceCount')
+      .populate('classroom', 'title subject scheduled_at status sessionCategory studyRoomType')
       .lean();
 
     res.json({ invites });
@@ -148,6 +152,16 @@ router.post('/:id/revoke', auth, async (req, res) => {
         role: { $in: ['owner', 'admin', 'moderator'] }
       }).lean();
       authorized = Boolean(mem);
+    }
+
+    if (!authorized && invite.classroom) {
+      const VirtualClassroom = require('../models/VirtualClassroom');
+      const cls = await VirtualClassroom.findById(invite.classroom).select('host_id co_hosts').lean();
+      if (cls) {
+        authorized =
+          toIdString(cls.host_id) === req.user.id ||
+          (cls.co_hosts || []).some((id) => toIdString(id) === req.user.id);
+      }
     }
 
     if (!authorized) {

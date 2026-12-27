@@ -1619,6 +1619,142 @@ export const DashboardOverview = ({
               )}
             </div>
           </motion.div>
+
+          {/* Phase 3: Live Classrooms, Study Rooms & Recent Learning */}
+          <motion.div
+            variants={itemVariants}
+            className="rounded-[24px] bg-white dark:bg-card border border-slate-100 dark:border-white/10 p-5 sm:p-6 shadow-[0_10px_30px_-12px_rgba(15,23,42,0.06)] space-y-5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="h-9 w-9 rounded-xl bg-teal-500/10 text-teal-600 dark:text-teal-400 flex items-center justify-center">
+                  <Radio className="h-4 w-4" />
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                    Live Classrooms &amp; Study Rooms
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Active live sessions, peer study rooms, invites, and recent recaps
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button size="sm" variant="outline" className="rounded-full h-8 text-xs" onClick={() => navigate("/study-rooms")}>
+                  <Plus className="h-3.5 w-3.5 mr-1" /> Study Rooms
+                </Button>
+                <Button size="sm" variant="ghost" className="rounded-full h-8 text-xs" onClick={() => navigate("/classrooms")}>
+                  All Sessions <ArrowRight className="h-3.5 w-3.5 ml-1" />
+                </Button>
+              </div>
+            </div>
+
+            {((cmdData.social?.learningLive?.liveNow?.length || 0) === 0 &&
+              (cmdData.social?.learningLive?.myStudyRooms?.length || 0) === 0 &&
+              (cmdData.social?.learningLive?.upcomingClasses?.length || 0) === 0 &&
+              (cmdData.social?.learningLive?.classroomInvitations?.length || 0) === 0) ? (
+              <EmptyState
+                icon={Video}
+                title="No live classrooms or study rooms right now"
+                description="Join an upcoming classroom, open a collaborative study room with a shared timer, or review past session notes."
+                actionLabel="Explore Virtual Classrooms"
+                onAction={() => navigate("/classrooms")}
+              />
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                {[
+                  ...(cmdData.social?.learningLive?.liveNow || []).slice(0, 2).map((item: any) => ({
+                    ...item,
+                    _badge: "Live Now",
+                    _badgeCls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/20",
+                    _href: `/classroom/${item._id}`,
+                  })),
+                  ...(cmdData.social?.learningLive?.myStudyRooms || []).slice(0, 2).map((item: any) => ({
+                    ...item,
+                    _badge: `Study Room${item.studyRoomType ? ` · ${item.studyRoomType}` : ""}`,
+                    _badgeCls: "bg-primary/10 text-primary border-primary/20",
+                    _href: `/classroom/${item._id}`,
+                  })),
+                  ...(cmdData.social?.learningLive?.upcomingClasses || []).slice(0, 2).map((item: any) => ({
+                    ...item,
+                    _badge: "Upcoming",
+                    _badgeCls: "bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/20",
+                    _href: `/class-preview/${item._id}`,
+                  })),
+                ]
+                  .filter((v, idx, arr) => arr.findIndex((x) => x._id === v._id) === idx)
+                  .slice(0, 4)
+                  .map((sess: any) => (
+                    <Link
+                      key={sess._id}
+                      to={sess._href}
+                      className="rounded-2xl border border-slate-100 dark:border-white/10 p-3.5 hover:bg-slate-50/70 dark:hover:bg-white/[0.04] transition-colors flex flex-col justify-between gap-2.5"
+                    >
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <Badge variant="outline" className={cn("text-[10px] rounded-full capitalize", sess._badgeCls)}>
+                            {sess._badge}
+                          </Badge>
+                          <span className="text-[11px] text-slate-400">
+                            {sess.scheduled_at ? format(new Date(sess.scheduled_at), "MMM d · HH:mm") : "Instant"}
+                          </span>
+                        </div>
+                        <p className="text-sm font-semibold text-slate-900 dark:text-white line-clamp-1">
+                          {sess.title}
+                        </p>
+                        <p className="text-xs text-slate-500 truncate">
+                          {sess.subject || "General"} · Host: {sess.host_id?.full_name || sess.host_id?.username || "Instructor"}
+                        </p>
+                      </div>
+                      <div className="flex items-center justify-between text-xs text-primary font-medium pt-1">
+                        <span>{sess._badge === "Live Now" ? "Enter Live Room" : "Open Details"}</span>
+                        <ArrowUpRight className="h-3.5 w-3.5" />
+                      </div>
+                    </Link>
+                  ))}
+              </div>
+            )}
+
+            {((cmdData.social?.learningLive?.classroomInvitations?.length || 0) > 0 ||
+              (cmdData.social?.learningLive?.recentLearningActivity?.length || 0) > 0) && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100 dark:border-white/10">
+                {(cmdData.social?.learningLive?.classroomInvitations || []).slice(0, 2).map((inv: any) => (
+                  <Link
+                    key={inv._id}
+                    to={`/invite/${inv.token}`}
+                    className="flex items-center justify-between gap-2 rounded-xl bg-amber-50/60 dark:bg-amber-500/10 border border-amber-200/70 dark:border-amber-500/20 px-3 py-2 text-xs hover:bg-amber-50 transition"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-semibold text-slate-900 dark:text-white truncate">
+                        Invite: {inv.classroom?.title || "Live Session"}
+                      </p>
+                      <p className="text-[11px] text-slate-500 truncate">
+                        From {inv.inviter?.full_name || inv.inviter?.username || "Peer"}
+                      </p>
+                    </div>
+                    <Badge className="shrink-0 text-[10px]">Accept</Badge>
+                  </Link>
+                ))}
+                {(cmdData.social?.learningLive?.recentLearningActivity || []).slice(0, 2).map((rec: any) => (
+                  <Link
+                    key={`rec-${rec._id}`}
+                    to={`/classroom/${rec._id}/recap`}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 dark:border-white/10 px-3 py-2 text-xs hover:bg-slate-50 dark:hover:bg-white/[0.04] transition"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-semibold text-slate-900 dark:text-white truncate">
+                        Recap: {rec.title}
+                      </p>
+                      <p className="text-[11px] text-slate-500 truncate">
+                        {rec.sharedNotes ? "Includes collaborative notes" : "View attendance & polls"}
+                      </p>
+                    </div>
+                    <ChevronRight className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                  </Link>
+                ))}
+              </div>
+            )}
+          </motion.div>
         </div>
 
         {/* ============================================================

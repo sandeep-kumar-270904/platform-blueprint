@@ -21,21 +21,64 @@ export const ChatTab = ({ classroomId, isHost, socket, chatMode }: { classroomId
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!socket) return;
-    
-    socket.on('chat_message_received', (msg: ChatMessage) => {
-      // Only show private messages if user is sender or user is host
-      if (msg.isPrivate && !isHost && msg.senderId !== user?.id) return;
-      setMessages(prev => [...prev, msg]);
-    });
+    const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+    const token = localStorage.getItem('token');
+    fetch(`${API_URL}/api/classrooms/${classroomId}/messages`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      credentials: 'include'
+    })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((rows) => {
+        if (!Array.isArray(rows) || rows.length === 0) return;
+        const mapped: ChatMessage[] = rows.map((m: any) => ({
+          id: m._id || m.id,
+          sender: m.sender_name || m.profile?.full_name || m.profile?.username || 'Member',
+          senderId: String(m.user_id || ''),
+          text: m.content || m.text || '',
+          timestamp: m.created_at
+            ? new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            : '',
+          isPrivate: false,
+        }));
+        setMessages((prev) => {
+          const seen = new Set(mapped.map((x) => x.id));
+          const extra = prev.filter((x) => !seen.has(x.id));
+          return [...mapped, ...extra];
+        });
+      })
+      .catch(() => {});
+  }, [classroomId]);
 
-    socket.on('chat_message_deleted', (msgId: string) => {
-      setMessages(prev => prev.filter(m => m.id !== msgId));
-    });
+  useEffect(() => {
+    if (!socket) return;
+
+    const onHistory = (history: ChatMessage[]) => {
+      if (!Array.isArray(history)) return;
+      setMessages((prev) => {
+        const map = new Map<string, ChatMessage>();
+        for (const m of prev) map.set(m.id, m);
+        for (const m of history) map.set(m.id, m);
+        return Array.from(map.values());
+      });
+    };
+
+    const onMsg = (msg: ChatMessage) => {
+      if (msg.isPrivate && !isHost && msg.senderId !== user?.id) return;
+      setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+    };
+
+    const onDeleted = (msgId: string) => {
+      setMessages((prev) => prev.filter((m) => m.id !== msgId));
+    };
+
+    socket.on('chat_history', onHistory);
+    socket.on('chat_message_received', onMsg);
+    socket.on('chat_message_deleted', onDeleted);
 
     return () => {
-      socket.off('chat_message_received');
-      socket.off('chat_message_deleted');
+      socket.off('chat_history', onHistory);
+      socket.off('chat_message_received', onMsg);
+      socket.off('chat_message_deleted', onDeleted);
     };
   }, [socket, isHost, user?.id]);
 

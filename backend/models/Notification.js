@@ -144,7 +144,15 @@ const notificationSchema = new mongoose.Schema({
       'community_question_answered',
       'community_moderation_action',
       'community_role_updated',
-      'community_reply'
+      'community_reply',
+      'classroom_invite',
+      'classroom_admission_request',
+      'classroom_admitted',
+      'classroom_rejected',
+      'classroom_rescheduled',
+      'classroom_ended',
+      'study_room_invite',
+      'study_room_started'
     ],
     required: true
   },

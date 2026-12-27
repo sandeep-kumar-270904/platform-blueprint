@@ -969,6 +969,83 @@ router.get('/social-overview', authMiddleware, async (req, res) => {
         : Promise.resolve([])
     ]);
 
+    // Phase 3: Learning & Live Collaboration overview (strictly visibility-scoped)
+    const [myClassParticipations, myTeamsForRooms, pendingClassroomInvites] = await Promise.all([
+      ClassroomParticipant.find({
+        user_id: userId,
+        status: { $in: ['registered', 'attending', 'waiting_admission'] }
+      })
+        .select('classroom_id status joined_at')
+        .lean(),
+      TeamMember.find({ user_id: userId, status: { $in: ['active', 'accepted', null] } })
+        .select('team_id')
+        .lean(),
+      Invite.find({
+        type: 'classroom',
+        targetUser: userId,
+        status: 'pending',
+        expiresAt: { $gt: new Date() }
+      })
+        .populate('inviter', 'username full_name avatar_url')
+        .populate('classroom', 'title subject scheduled_at status sessionCategory studyRoomType')
+        .limit(4)
+        .lean()
+    ]);
+
+    const enrolledClassIds = myClassParticipations.map((p) => p.classroom_id);
+    const myTeamIds = myTeamsForRooms.map((t) => t.team_id).filter(Boolean);
+    const scopedAccessOr = [
+      { visibility: 'public' },
+      { host_id: userId },
+      { co_hosts: userId },
+      ...(enrolledClassIds.length ? [{ _id: { $in: enrolledClassIds } }] : []),
+      ...(joinedCommIds.length ? [{ communityId: { $in: joinedCommIds } }] : []),
+      ...(groupIds.length ? [{ studyGroupId: { $in: groupIds } }] : []),
+      ...(myTeamIds.length ? [{ teamId: { $in: myTeamIds } }] : [])
+    ];
+
+    const [liveNowRaw, upcomingClassesRaw, myStudyRoomsRaw, recentLearningRaw] = await Promise.all([
+      VirtualClassroom.find({ status: 'live', $or: scopedAccessOr })
+        .sort({ scheduled_at: -1 })
+        .limit(4)
+        .populate('host_id', 'username full_name avatar_url')
+        .populate('communityId', 'name slug')
+        .populate('studyGroupId', 'name')
+        .select('title subject scheduled_at duration_minutes status sessionCategory studyRoomType current_participants max_participants host_id communityId studyGroupId transportMode')
+        .lean(),
+      VirtualClassroom.find({
+        status: 'scheduled',
+        sessionCategory: { $ne: 'study_room' },
+        scheduled_at: { $gte: new Date(Date.now() - 3600000) },
+        $or: scopedAccessOr
+      })
+        .sort({ scheduled_at: 1 })
+        .limit(4)
+        .populate('host_id', 'username full_name avatar_url')
+        .populate('communityId', 'name slug')
+        .select('title subject scheduled_at duration_minutes status sessionCategory current_participants max_participants host_id communityId transportMode')
+        .lean(),
+      VirtualClassroom.find({
+        sessionCategory: 'study_room',
+        status: { $in: ['live', 'scheduled'] },
+        $or: scopedAccessOr
+      })
+        .sort({ status: 1, created_at: -1 })
+        .limit(4)
+        .populate('host_id', 'username full_name avatar_url')
+        .select('title subject scheduled_at status sessionCategory studyRoomType current_participants max_participants host_id sharedTimer')
+        .lean(),
+      VirtualClassroom.find({
+        status: 'completed',
+        $or: [{ host_id: userId }, { co_hosts: userId }, ...(enrolledClassIds.length ? [{ _id: { $in: enrolledClassIds } }] : [])]
+      })
+        .sort({ endedAt: -1, updatedAt: -1 })
+        .limit(4)
+        .populate('host_id', 'username full_name avatar_url')
+        .select('title subject scheduled_at endedAt status sessionCategory sharedNotes')
+        .lean()
+    ]);
+
     res.json({
       suggestions,
       connectionStats: {
@@ -1013,6 +1090,13 @@ router.get('/social-overview', authMiddleware, async (req, res) => {
             href: `/class-preview/${c._id}`
           }))
         ].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+      },
+      learningLive: {
+        liveNow: liveNowRaw,
+        upcomingClasses: upcomingClassesRaw,
+        myStudyRooms: myStudyRoomsRaw,
+        recentLearningActivity: recentLearningRaw,
+        classroomInvitations: pendingClassroomInvites
       }
     });
   } catch (error) {
@@ -1027,7 +1111,7 @@ router.get('/activity-feed', authMiddleware, async (req, res) => {
     const userId = req.user.id;
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 12, 1), 30);
 
-    const [recentNotifs, myGroups, recentConns, recentInvites, myCommJoins, myCommSpaces] = await Promise.all([
+    const [recentNotifs, myGroups, recentConns, recentInvites, myCommJoins, recentClassParticipations] = await Promise.all([
       Notification.find({
         userId,
         type: { $ne: 'direct_message' } // Never place private DM text inside general activity stream
@@ -1050,13 +1134,18 @@ router.get('/activity-feed', authMiddleware, async (req, res) => {
         .limit(3)
         .populate('studyGroup', 'name')
         .populate('community', 'name slug')
+        .populate('classroom', 'title')
         .lean(),
       CommunityMembership.find({ user: userId, status: 'active' })
         .sort({ joinedAt: -1 })
         .limit(5)
         .populate('community', 'name slug category owner')
         .lean(),
-      Space.find({}).limit(0).lean() // placeholder for destructuring
+      ClassroomParticipant.find({ user_id: userId, status: { $in: ['registered', 'attending', 'left'] } })
+        .sort({ updatedAt: -1 })
+        .limit(4)
+        .populate('classroom_id', 'title status sessionCategory scheduled_at endedAt')
+        .lean()
     ]);
 
     const items = [];
@@ -1162,10 +1251,30 @@ router.get('/activity-feed', authMiddleware, async (req, res) => {
           ? `Invitation accepted for ${inv.studyGroup.name}`
           : inv.community
           ? `Invitation accepted for ${inv.community.name}`
+          : inv.classroom
+          ? `Invitation accepted for ${inv.classroom.title}`
           : 'Friend invitation accepted',
         subtitle: 'Invitations',
-        href: inv.community ? `/communities/${inv.community.slug}` : '/people?tab=invitations',
+        href: inv.community
+          ? `/communities/${inv.community.slug}`
+          : inv.classroom
+          ? `/classroom/${inv.classroom._id}`
+          : '/people?tab=invitations',
         timestamp: inv.updatedAt
+      });
+    }
+
+    for (const cp of recentClassParticipations) {
+      const cls = cp.classroom_id;
+      if (!cls) continue;
+      const isRoom = cls.sessionCategory === 'study_room';
+      pushItem({
+        id: `classroom_${cp._id}`,
+        kind: isRoom ? 'study_room' : 'classroom',
+        title: cls.status === 'completed' ? `Completed ${cls.title}` : cls.status === 'live' ? `Live now: ${cls.title}` : `Registered for ${cls.title}`,
+        subtitle: isRoom ? 'Study Room' : 'Virtual Classroom',
+        href: cls.status === 'completed' ? `/classroom/${cls._id}/recap` : `/classroom/${cls._id}`,
+        timestamp: cls.endedAt || cp.updatedAt || cls.scheduled_at
       });
     }
 

@@ -74,6 +74,13 @@ export interface CommandCenterData {
       pendingJoinRequestsCount: number;
       upcomingSessions: Array<any>;
     };
+    learningLive?: {
+      liveNow: Array<any>;
+      upcomingClasses: Array<any>;
+      myStudyRooms: Array<any>;
+      recentLearningActivity: Array<any>;
+      classroomInvitations: Array<any>;
+    };
   } | null;
   activityFeed: Array<{
     id: string;

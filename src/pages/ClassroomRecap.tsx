@@ -22,6 +22,9 @@ const ClassroomRecap = () => {
   const [translating, setTranslating] = useState(false);
   const [feedbackSubmitted, setFeedbackSubmitted] = useState(false);
   const [analytics, setAnalytics] = useState<any>(null);
+  const [polls, setPolls] = useState<any[]>([]);
+  const [messages, setMessages] = useState<any[]>([]);
+  const [whiteboardStrokeCount, setWhiteboardStrokeCount] = useState(0);
   const [aiGenerating, setAiGenerating] = useState(false);
 
   useEffect(() => {
@@ -39,6 +42,9 @@ const ClassroomRecap = () => {
           const data = await res.json();
           setClassroom(data.classroom);
           setFeedbackSubmitted(data.feedbackSubmitted);
+          setPolls(Array.isArray(data.polls) ? data.polls : []);
+          setMessages(Array.isArray(data.recentMessages) ? data.recentMessages : Array.isArray(data.messages) ? data.messages : []);
+          setWhiteboardStrokeCount(Number(data.whiteboardStrokeCount || 0));
           if (data.analytics) {
             setAnalytics(data.analytics);
           }
@@ -176,7 +182,22 @@ const ClassroomRecap = () => {
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 flex-wrap mb-1">
                 <Badge variant="secondary" className="rounded-full text-[11px]">Post-Session Recap</Badge>
+                {classroom.sessionCategory === 'study_room' && (
+                  <Badge variant="outline" className="rounded-full text-[11px] capitalize">
+                    Study Room ({classroom.studyRoomType || 'group'})
+                  </Badge>
+                )}
                 {classroom.subject && <Badge variant="outline" className="rounded-full text-[11px]">{classroom.subject}</Badge>}
+                {classroom.communityId?.slug && (
+                  <Link to={`/communities/${classroom.communityId.slug}`} className="text-xs text-primary hover:underline">
+                    Community: {classroom.communityId.name} ↗
+                  </Link>
+                )}
+                {classroom.studyGroupId?._id && (
+                  <Link to={`/study-groups/${classroom.studyGroupId._id}`} className="text-xs text-primary hover:underline">
+                    Study Group: {classroom.studyGroupId.name} ↗
+                  </Link>
+                )}
               </div>
               <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Session Recap: {classroom.title}</h1>
               <p className="text-sm text-muted-foreground mt-1">
@@ -258,6 +279,92 @@ const ClassroomRecap = () => {
                 )}
               </CardContent>
             </Card>
+
+            {/* Collaborative Shared Notes */}
+            {(classroom.sharedNotes || whiteboardStrokeCount > 0) && (
+              <Card className="rounded-[20px] border-slate-200/80 dark:border-border bg-white/95 dark:bg-card shadow-xs">
+                <CardHeader className="flex flex-row items-center justify-between gap-2">
+                  <div>
+                    <CardTitle className="text-lg flex items-center gap-2">
+                      <FileText className="h-5 w-5 text-primary" /> Collaborative Session Notes
+                    </CardTitle>
+                    {whiteboardStrokeCount > 0 && (
+                      <CardDescription>{whiteboardStrokeCount} whiteboard annotations saved during this session.</CardDescription>
+                    )}
+                  </div>
+                  {classroom.sharedNotes && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        const blob = new Blob([classroom.sharedNotes], { type: 'text/markdown;charset=utf-8' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `session-notes-${id}.md`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                      }}
+                    >
+                      Download .md
+                    </Button>
+                  )}
+                </CardHeader>
+                {classroom.sharedNotes && (
+                  <CardContent>
+                    <pre className="bg-muted/40 p-4 rounded-xl text-sm whitespace-pre-wrap font-mono leading-relaxed max-h-72 overflow-y-auto">
+                      {classroom.sharedNotes}
+                    </pre>
+                  </CardContent>
+                )}
+              </Card>
+            )}
+
+            {/* Polls & Chat Archive */}
+            {(polls.length > 0 || messages.length > 0) && (
+              <Card className="rounded-[20px] border-slate-200/80 dark:border-border bg-white/95 dark:bg-card shadow-xs">
+                <CardHeader>
+                  <CardTitle className="text-lg">Polls &amp; Discussion Archive</CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {polls.length > 0 && (
+                    <div className="space-y-2">
+                      <h4 className="text-xs uppercase font-semibold text-muted-foreground">Session Polls ({polls.length})</h4>
+                      {polls.map((poll: any) => (
+                        <div key={poll._id} className="p-3 rounded-xl border bg-muted/20 space-y-1.5">
+                          <p className="text-sm font-medium">{poll.question}</p>
+                          <div className="flex flex-wrap gap-2">
+                            {(poll.options || []).map((opt: any) => (
+                              <Badge key={opt._id || opt.text} variant="outline" className="text-xs">
+                                {opt.text}: {Array.isArray(opt.votes) ? opt.votes.length : (opt.vote_count || 0)}
+                              </Badge>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {messages.length > 0 && (
+                    <div className="space-y-2">
+                      <h4 className="text-xs uppercase font-semibold text-muted-foreground">Recent Chat ({messages.length})</h4>
+                      <div className="space-y-1.5 max-h-56 overflow-y-auto">
+                        {messages.map((m: any) => (
+                          <div key={m._id || m.id} className="text-xs p-2 rounded-lg bg-muted/30 flex justify-between gap-2">
+                            <span>
+                              <strong className="text-foreground">{m.sender_name || m.sender || 'Student'}:</strong>{' '}
+                              <span className="text-muted-foreground">{m.content || m.text}</span>
+                            </span>
+                            <span className="text-[10px] text-muted-foreground shrink-0">
+                              {m.createdAt ? new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            )}
 
             {/* Auto-Transcript Section */}
             {classroom.transcript_text && (

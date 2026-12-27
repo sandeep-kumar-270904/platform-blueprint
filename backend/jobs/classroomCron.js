@@ -1,6 +1,6 @@
 const VirtualClassroom = require('../models/VirtualClassroom');
 const ClassroomParticipant = require('../models/ClassroomParticipant');
-const Notification = require('../models/Notification');
+const notificationService = require('../services/notificationService');
 
 let cronStarted = false;
 
@@ -18,29 +18,31 @@ const startCron = () => {
 
       const upcomingClasses = await VirtualClassroom.find({
         scheduled_at: { $gte: in14Mins, $lte: in16Mins },
-        status: { $ne: 'cancelled' }
-      });
+        status: { $nin: ['cancelled', 'completed', 'draft'] }
+      }).lean();
 
       for (const classroom of upcomingClasses) {
-        // Find participants who opted in for reminders
         const participants = await ClassroomParticipant.find({
           classroom_id: classroom._id,
           reminders_opt_in: true,
-          status: { $in: ['registered', 'waitlisted'] }
-        });
+          status: { $in: ['registered', 'waitlisted', 'attending'] }
+        }).lean();
 
         if (participants.length > 0) {
-          const notifications = participants.map(p => ({
-            userId: p.user_id,
-            type: 'event_reminder',
-            message: `Reminder: The class "${classroom.title}" starts in 15 minutes!`,
-            relatedLiveSession: classroom._id
-          }));
-          
-          await Notification.insertMany(notifications);
-          console.log(`[Cron] Sent ${notifications.length} reminders for class ${classroom._id}`);
-          
-          // Disable opt-in so we don't send multiple times if the interval runs twice in the minute window
+          for (const p of participants) {
+            await notificationService.sendNotification({
+              userId: p.user_id,
+              type: 'classroom_reminder',
+              relatedLiveSession: classroom._id,
+              relatedContentId: classroom._id,
+              dedupKey: `cls_rem_15m:${classroom._id}:${p.user_id}`,
+              title: 'Classroom Starting Soon',
+              message: `Reminder: "${classroom.title}" starts in 15 minutes!`,
+              actionUrl: `/class-preview/${classroom._id}`
+            });
+          }
+
+          console.log(`[Cron] Sent ${participants.length} reminders for class ${classroom._id}`);
           await ClassroomParticipant.updateMany(
             { classroom_id: classroom._id, reminders_opt_in: true },
             { $set: { reminders_opt_in: false } }
@@ -50,7 +52,7 @@ const startCron = () => {
     } catch (err) {
       console.error('[Cron] Error in classroom reminder job', err);
     }
-  }, 60000); // Check every minute
+  }, 60000);
 };
 
 module.exports = { startCron };

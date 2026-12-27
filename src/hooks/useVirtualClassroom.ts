@@ -27,6 +27,24 @@ export interface ClassroomRow {
   join_code?: string;
   visibility: string;
   type: string;
+  sessionCategory?: 'classroom' | 'study_room' | 'community_session' | 'group_session' | 'team_meeting';
+  studyRoomType?: 'silent' | 'group' | 'discussion' | 'subject' | 'exam_prep' | null;
+  transportMode?: 'webrtc' | 'jitsi';
+  waitingRoomEnabled?: boolean;
+  timezone?: string;
+  isInstant?: boolean;
+  communityId?: any;
+  studyGroupId?: any;
+  teamId?: any;
+  sharedNotes?: string;
+  sharedTimer?: {
+    durationSeconds: number;
+    remainingSeconds: number;
+    isRunning: boolean;
+    startedAt?: string | null;
+    label?: string;
+  };
+  room_settings?: Record<string, any>;
   is_paid?: boolean;
   price?: number;
   is_featured?: boolean;
@@ -76,7 +94,7 @@ export const useVirtualClassroom = () => {
   const pageRef = useRef(1);
   const joinedRef = useRef<Record<string, ParticipantRow>>({});
 
-  const fetchAll = useCallback(async (isLoadMore = false, query = '', subject = 'All') => {
+  const fetchAll = useCallback(async (isLoadMore = false, query = '', subject = 'All', tab = '', sessionCategory = '') => {
     const currentPage = isLoadMore ? pageRef.current + 1 : 1;
     if (!isLoadMore) setLoading(true);
     setError(null);
@@ -98,8 +116,17 @@ export const useVirtualClassroom = () => {
     }
 
     try {
+      const params = new URLSearchParams({
+        page: String(currentPage),
+        limit: String(limit),
+        subject: subject || 'All',
+      });
+      if (query) params.set('q', query);
+      if (tab) params.set('tab', tab);
+      if (sessionCategory) params.set('sessionCategory', sessionCategory);
+
       const res = await fetch(
-        `${API_URL}/api/classrooms?page=${currentPage}&limit=${limit}${query ? `&q=${encodeURIComponent(query)}` : ''}&subject=${encodeURIComponent(subject)}`,
+        `${API_URL}/api/classrooms?${params.toString()}`,
         { headers: getAuthHeaders(), credentials: 'include' }
       );
       if (!res.ok) throw new Error('Failed to fetch classrooms');
@@ -143,9 +170,9 @@ export const useVirtualClassroom = () => {
     }
   }, [user?.id]);
 
-  const loadMore = (query = '', subject = 'All') => {
+  const loadMore = (query = '', subject = 'All', tab = '', sessionCategory = '') => {
     if (!loading && hasMore) {
-      fetchAll(true, query, subject);
+      fetchAll(true, query, subject, tab, sessionCategory);
     }
   };
 
@@ -222,8 +249,11 @@ export const useVirtualClassroom = () => {
     }
   };
 
-  const create = async (payload: Partial<ClassroomRow>) => {
-    if (!user) return toast({ title: "Sign in required", variant: "destructive" });
+  const create = async (payload: Partial<ClassroomRow> & { timerMinutes?: number }) => {
+    if (!user) {
+      toast({ title: "Sign in required", variant: "destructive" });
+      return null;
+    }
     try {
       const { is_paid: _paid, price: _price, ...safePayload } = payload as any;
       const res = await fetch(`${API_URL}/api/classrooms`, {
@@ -236,10 +266,57 @@ export const useVirtualClassroom = () => {
         const errData = await res.json().catch(() => ({}));
         throw new Error(errData.message || 'Failed to create');
       }
-      toast({ title: "Classroom scheduled" });
+      const created = await res.json();
+      toast({ title: payload.sessionCategory === 'study_room' ? "Study room created" : payload.isInstant ? "Instant classroom live" : "Classroom scheduled" });
       fetchAll();
+      return { ...created, id: created._id || created.id };
     } catch (err: any) {
       toast({ title: "Failed", description: err.message, variant: "destructive" });
+      return null;
+    }
+  };
+
+  const joinByCode = async (code: string) => {
+    if (!user) {
+      toast({ title: "Sign in required", variant: "destructive" });
+      return null;
+    }
+    try {
+      const res = await fetch(`${API_URL}/api/classrooms/join-by-code`, {
+        method: 'POST',
+        headers: getAuthHeaders(true),
+        credentials: 'include',
+        body: JSON.stringify({ code: code.trim().toUpperCase() })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.message || 'Invalid join code');
+      toast({
+        title: data.status === 'waiting_admission' ? 'Entered waiting room' : 'Joined session',
+        description: data.classroom?.title || ''
+      });
+      fetchAll();
+      return data;
+    } catch (err: any) {
+      toast({ title: "Unable to join by code", description: err.message, variant: "destructive" });
+      return null;
+    }
+  };
+
+  const endSession = async (id: string) => {
+    if (!user) return false;
+    try {
+      const res = await fetch(`${API_URL}/api/classrooms/${id}/end`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        credentials: 'include'
+      });
+      if (!res.ok) throw new Error('Failed to end session');
+      toast({ title: 'Session ended' });
+      fetchAll();
+      return true;
+    } catch (err: any) {
+      toast({ title: 'Failed', description: err.message, variant: 'destructive' });
+      return false;
     }
   };
 
@@ -465,7 +542,7 @@ export const useVirtualClassroom = () => {
 
   return { 
     classrooms, joined, loading, error, status: (isOffline ? 'offline' : 'live') as SyncStatus, isOffline,
-    join, leave, create, remove, refetch: fetchAll, loadMore, hasMore,
+    join, joinByCode, leave, create, endSession, remove, refetch: fetchAll, loadMore, hasMore,
     editClassroom, cancelClassroom, toggleReminder, addRecording, submitRating,
     downloadCertificate, createPoll, votePoll, fetchHistory, addMaterial, addAnnouncement
   };

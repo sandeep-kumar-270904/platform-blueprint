@@ -349,8 +349,9 @@ const App = () => (
           <Route path="/repair" element={<ProtectedRoute><Repair /></ProtectedRoute>} />
           <Route path="/dashboard/repair-requests" element={<ProtectedRoute><RepairRequests /></ProtectedRoute>} />
           <Route path="/qa-board" element={<ProtectedRoute><QABoard /></ProtectedRoute>} />
-          {/* Virtual Classroom */}
+          {/* Virtual Classroom & Study Rooms */}
           <Route path="/classrooms" element={<VirtualClassroom />} />
+          <Route path="/study-rooms" element={<VirtualClassroom initialTab="study_rooms" />} />
           <Route path="/class-preview/:id" element={<ClassPreview />} />
           <Route path="/classroom/:id" element={<ProtectedRoute><MeetingRoom /></ProtectedRoute>} />
           <Route path="/host-dashboard" element={<ProtectedRoute><HostDashboard /></ProtectedRoute>} />
