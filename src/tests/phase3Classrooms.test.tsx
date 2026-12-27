@@ -166,6 +166,34 @@ describe("Phase 3: Virtual Classroom, Study Rooms, WebRTC Pre-Join & Collaborati
     });
   });
 
+  it("ParticipantsTab safely handles raw Mongoose user_id rows, waitingAdmission key, and missing names", async () => {
+    (global.fetch as any).mockImplementation((url: string, opts?: any) => {
+      if (url.includes("/participants") && (!opts?.method || opts.method === "GET")) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            participants: [
+              { _id: "raw-1", user_id: { _id: "u-9", full_name: "Dr. Rao" }, role: "host", status: "attending", hand_raised: false },
+              { _id: "raw-2", user_id: "u-10", role: "participant", status: "attending" },
+            ],
+            waitingAdmission: [
+              { _id: "raw-w1", user_id: { _id: "u-11", username: "sam_wait" }, role: "participant", status: "waiting_admission" },
+            ],
+          }),
+        });
+      }
+      return Promise.resolve({ ok: true, json: async () => ({}) });
+    });
+
+    render(<ParticipantsTab classroomId="cls1" isHost={true} socket={null} />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Dr. Rao")).toBeTruthy();
+      expect(screen.getByText("sam_wait")).toBeTruthy();
+      expect(screen.getByText("Participant")).toBeTruthy();
+    });
+  });
+
   it("SharedNotesTab loads and persists session notes", async () => {
     (global.fetch as any).mockImplementation((url: string, opts?: any) => {
       if (url.endsWith("/notes") && (!opts?.method || opts.method === "GET")) {

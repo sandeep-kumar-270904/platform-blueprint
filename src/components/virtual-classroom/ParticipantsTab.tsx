@@ -44,6 +44,23 @@ interface ParticipantsTabProps {
   socket: Socket | null;
 }
 
+function normalizeParticipant(raw: any): ParticipantItem {
+  const u = raw?.user_id && typeof raw.user_id === "object" ? raw.user_id : null;
+  const uid = String(raw?.userId || u?._id || raw?.user_id || raw?._id || "");
+  const name = String(raw?.name || u?.full_name || u?.username || raw?.username || "Participant").trim() || "Participant";
+  return {
+    _id: String(raw?._id || uid || name),
+    userId: uid,
+    name,
+    username: raw?.username || u?.username,
+    avatarUrl: raw?.avatarUrl || u?.avatar_url,
+    role: raw?.role || "participant",
+    status: raw?.status || "attending",
+    handRaised: Boolean(raw?.handRaised ?? raw?.hand_raised),
+    isMutedByHost: Boolean(raw?.isMutedByHost ?? raw?.is_muted_by_host),
+  };
+}
+
 export const ParticipantsTab: React.FC<ParticipantsTabProps> = ({ classroomId, isHost, socket }) => {
   const [participants, setParticipants] = useState<ParticipantItem[]>([]);
   const [waitingQueue, setWaitingQueue] = useState<ParticipantItem[]>([]);
@@ -59,8 +76,15 @@ export const ParticipantsTab: React.FC<ParticipantsTabProps> = ({ classroomId, i
       });
       if (!res.ok) return;
       const data = await res.json();
-      setParticipants(Array.isArray(data.participants) ? data.participants : []);
-      setWaitingQueue(Array.isArray(data.waitingRoom) ? data.waitingRoom : []);
+      setParticipants(
+        Array.isArray(data.participants) ? data.participants.map(normalizeParticipant) : []
+      );
+      const rawWaiting = Array.isArray(data.waitingRoom)
+        ? data.waitingRoom
+        : Array.isArray(data.waitingAdmission)
+        ? data.waitingAdmission
+        : [];
+      setWaitingQueue(rawWaiting.map(normalizeParticipant));
     } catch {
       // Non-fatal
     } finally {
@@ -165,7 +189,7 @@ export const ParticipantsTab: React.FC<ParticipantsTabProps> = ({ classroomId, i
     if (!a.handRaised && b.handRaised) return 1;
     if (a.role === "host" && b.role !== "host") return -1;
     if (a.role !== "host" && b.role === "host") return 1;
-    return a.name.localeCompare(b.name);
+    return (a.name || "Participant").localeCompare(b.name || "Participant");
   });
 
   if (loading) {
@@ -257,7 +281,7 @@ export const ParticipantsTab: React.FC<ParticipantsTabProps> = ({ classroomId, i
             <div className="flex items-center gap-2.5 min-w-0">
               <Avatar className="h-8 w-8">
                 <AvatarImage src={p.avatarUrl} alt={p.name} />
-                <AvatarFallback className="text-xs">{p.name.slice(0, 2).toUpperCase()}</AvatarFallback>
+                <AvatarFallback className="text-xs">{(p.name || p.username || "P").slice(0, 2).toUpperCase()}</AvatarFallback>
               </Avatar>
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">

@@ -1110,11 +1110,26 @@ router.get('/:id/participants', authMiddleware, async (req, res) => {
       .populate('user_id', 'username full_name avatar_url university department')
       .lean();
 
-    const participants = rows.filter(r => ['registered', 'attending'].includes(r.status));
-    const waitingAdmission = isHost ? rows.filter(r => r.status === 'waiting_admission') : [];
-    const removed = isHost ? rows.filter(r => r.status === 'removed') : [];
+    const formatRow = (r) => {
+      const u = r.user_id && typeof r.user_id === 'object' ? r.user_id : null;
+      const uid = u?._id ? u._id.toString() : (r.user_id ? r.user_id.toString() : '');
+      const name = (u?.full_name || u?.username || r.name || 'Participant').trim() || 'Participant';
+      return {
+        ...r,
+        userId: r.userId || uid,
+        name,
+        username: r.username || u?.username || '',
+        avatarUrl: r.avatarUrl || u?.avatar_url || '',
+        handRaised: typeof r.handRaised === 'boolean' ? r.handRaised : Boolean(r.hand_raised),
+        isMutedByHost: typeof r.isMutedByHost === 'boolean' ? r.isMutedByHost : Boolean(r.is_muted_by_host),
+      };
+    };
 
-    res.json({ participants, waitingAdmission, removed });
+    const participants = rows.filter(r => ['registered', 'attending'].includes(r.status)).map(formatRow);
+    const waitingAdmission = isHost ? rows.filter(r => r.status === 'waiting_admission').map(formatRow) : [];
+    const removed = isHost ? rows.filter(r => r.status === 'removed').map(formatRow) : [];
+
+    res.json({ participants, waitingAdmission, waitingRoom: waitingAdmission, removed });
   } catch (err) {
     res.status(500).json({ message: 'Failed to load participants' });
   }

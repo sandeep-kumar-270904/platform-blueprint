@@ -101,7 +101,7 @@ const StreamTile: React.FC<VideoTileProps> = ({
           <Avatar className="h-16 w-16 border border-slate-700">
             <AvatarImage src={avatarUrl} alt={name} />
             <AvatarFallback className="bg-slate-800 text-slate-200 font-semibold">
-              {name.slice(0, 2).toUpperCase()}
+              {(name || "P").slice(0, 2).toUpperCase()}
             </AvatarFallback>
           </Avatar>
           <p className="text-sm font-medium text-slate-200">{name}</p>
