@@ -1,7 +1,90 @@
 const nodemailer = require('nodemailer');
 
+const getFrontendUrl = () => (process.env.FRONTEND_URL || 'http://localhost:8080').replace(/\/$/, '');
+
+const escapeHTML = (str) => {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+};
+exports.escapeHTML = escapeHTML;
+
+const safeMailUrl = (rawUrl, fallbackPath = '/dashboard') => {
+  const base = getFrontendUrl();
+  if (!rawUrl || typeof rawUrl !== 'string') {
+    return `${base}${fallbackPath}`;
+  }
+  const trimmed = rawUrl.trim();
+  if (trimmed.startsWith('/')) {
+    return `${base}${trimmed}`;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.toString();
+    }
+  } catch {
+    // Reject invalid URLs
+  }
+  return `${base}${fallbackPath}`;
+};
+
+const getEmailTransportMode = () => {
+  if (process.env.MOCK_EMAIL === 'true') return 'mock';
+  if (process.env.RESEND_API_KEY && process.env.RESEND_API_KEY.trim()) return 'resend';
+  if (process.env.SMTP_HOST && process.env.SMTP_HOST.trim()) return 'smtp';
+  if (process.env.EMAIL_CLIENT_ID && process.env.EMAIL_USER) return 'gmail_oauth2';
+  if (process.env.EMAIL_USER && process.env.EMAIL_PASS) return 'gmail_app_password';
+  if (process.env.EMAIL_USER) return 'gmail_unverified';
+  return 'unconfigured';
+};
+
+const isEmailConfigured = () => getEmailTransportMode() !== 'unconfigured';
+
+const getFromAddress = () => {
+  if (process.env.EMAIL_FROM && process.env.EMAIL_FROM.trim()) {
+    return process.env.EMAIL_FROM.trim();
+  }
+  const senderEmail = (process.env.SMTP_USER || process.env.EMAIL_USER || 'no-reply@studenthub.local').trim();
+  return `"StudentHub" <${senderEmail}>`;
+};
+
+const getEmailStatus = () => {
+  const mode = getEmailTransportMode();
+  return {
+    configured: isEmailConfigured(),
+    transportMode: mode,
+    fromDomain: getFromAddress().includes('@') ? getFromAddress().split('@')[1].replace(/[>\s]/g, '') : 'studenthub.local',
+    frontendUrl: getFrontendUrl(),
+  };
+};
+
+exports.getEmailTransportMode = getEmailTransportMode;
+exports.isEmailConfigured = isEmailConfigured;
+exports.getEmailStatus = getEmailStatus;
+
 const createTransporter = () => {
-  // Use OAuth2 if EMAIL_CLIENT_ID is provided, otherwise fallback to plain password
+  if (process.env.SMTP_HOST && process.env.SMTP_HOST.trim()) {
+    const port = Number(process.env.SMTP_PORT || 587);
+    const secure = process.env.SMTP_SECURE === 'true' || port === 465;
+    const smtpUser = process.env.SMTP_USER || process.env.EMAIL_USER;
+    const smtpPass = process.env.SMTP_PASS || process.env.EMAIL_PASS;
+
+    return nodemailer.createTransport({
+      host: process.env.SMTP_HOST.trim(),
+      port,
+      secure,
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 15000,
+      ...(smtpUser && smtpPass ? { auth: { user: smtpUser, pass: smtpPass } } : {}),
+    });
+  }
+
   if (process.env.EMAIL_CLIENT_ID) {
     return nodemailer.createTransport({
       service: 'gmail',
@@ -13,335 +96,527 @@ const createTransporter = () => {
         user: process.env.EMAIL_USER,
         clientId: process.env.EMAIL_CLIENT_ID,
         clientSecret: process.env.EMAIL_CLIENT_SECRET,
-        refreshToken: process.env.EMAIL_REFRESH_TOKEN
-      }
-    });
-  } else {
-    // Fallback for standard App Password (less secure app or 2FA app password)
-    return nodemailer.createTransport({
-      service: 'gmail',
-      connectionTimeout: 10000,
-      greetingTimeout: 10000,
-      socketTimeout: 15000,
-      auth: {
-        user: process.env.EMAIL_USER || 'mock@example.com',
-        pass: process.env.EMAIL_PASS || 'mockpass'
-      }
+        refreshToken: process.env.EMAIL_REFRESH_TOKEN,
+      },
     });
   }
-};
 
-const escapeHTML = (str) => {
-  if (!str) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+  return nodemailer.createTransport({
+    service: 'gmail',
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
+    auth: {
+      user: process.env.EMAIL_USER || 'mock@example.com',
+      pass: process.env.EMAIL_PASS || 'mockpass',
+    },
+  });
 };
-exports.escapeHTML = escapeHTML;
 
 const sendEmailBase = async (to, subject, htmlContent, retries = 1) => {
-  if (process.env.MOCK_EMAIL === 'true') {
-    exports.mockEmailOutbox = exports.mockEmailOutbox || [];
-    exports.mockEmailOutbox.push({ to, subject, htmlContent, template: 'MOCK', timestamp: new Date() });
-    console.log(`[MOCK EMAIL CAPTURED] To: ${to} | Subject: ${subject}`);
+  if (!to || typeof to !== 'string' || !to.includes('@')) {
     return;
   }
-  
-  if (!process.env.EMAIL_USER) {
-    const recipientDomain = typeof to === 'string' && to.includes('@') ? to.split('@')[1] : 'unknown';
-    console.log(`[EMAIL UNCONFIGURED] Skipped dispatch to *@${recipientDomain} | Subject: ${subject}`);
+
+  const safeSubject = String(subject || 'Notification from StudentHub').replace(/[\r\n]+/g, ' ').slice(0, 200);
+  const plainText = htmlContent.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+
+  if (process.env.MOCK_EMAIL === 'true') {
+    exports.mockEmailOutbox = exports.mockEmailOutbox || [];
+    exports.mockEmailOutbox.push({
+      to,
+      subject: safeSubject,
+      htmlContent,
+      textContent: plainText,
+      template: 'MOCK',
+      timestamp: new Date(),
+    });
+    console.log(`[MOCK EMAIL CAPTURED] To: ${to} | Subject: ${safeSubject}`);
     return;
+  }
+
+  if (!isEmailConfigured()) {
+    const recipientDomain = to.includes('@') ? to.split('@')[1] : 'unknown';
+    console.log(`[EMAIL UNCONFIGURED] Skipped dispatch to *@${recipientDomain} | Subject: ${safeSubject}`);
+    return;
+  }
+
+  const fromAddress = getFromAddress();
+
+  if (process.env.RESEND_API_KEY && process.env.RESEND_API_KEY.trim()) {
+    try {
+      const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${process.env.RESEND_API_KEY.trim()}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: fromAddress,
+          to: [to],
+          subject: safeSubject,
+          html: htmlContent,
+          text: plainText,
+        }),
+      });
+      if (!res.ok) {
+        const bodyErr = await res.text().catch(() => '');
+        throw new Error(`Resend HTTP ${res.status}: ${bodyErr.slice(0, 180)}`);
+      }
+      return;
+    } catch (error) {
+      if (retries > 0) {
+        await new Promise((r) => setTimeout(r, 1000));
+        return sendEmailBase(to, safeSubject, htmlContent, retries - 1);
+      }
+      console.error('Resend email dispatch failed:', error.message);
+      throw new Error('Something went wrong sending that email — try again in a moment');
+    }
   }
 
   const transporter = createTransporter();
+  const domainPart = fromAddress.includes('@') ? fromAddress.split('@')[1].replace(/[>\s]/g, '') : 'studenthub.local';
   const mailOptions = {
-    from: `"NotesHub" <${process.env.EMAIL_USER}>`,
+    from: fromAddress,
     to,
-    subject,
+    subject: safeSubject,
     html: htmlContent,
-    // Add simple plain text fallback by stripping HTML tags loosely
-    text: htmlContent.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(),
+    text: plainText,
     headers: {
-      'List-Unsubscribe': `<mailto:unsubscribe@${process.env.EMAIL_USER ? process.env.EMAIL_USER.split('@')[1] : 'noteshub.com'}>`,
-    }
+      'List-Unsubscribe': `<mailto:unsubscribe@${domainPart}>, <${safeMailUrl('/settings/notifications')}>`,
+    },
   };
 
   try {
     await transporter.sendMail(mailOptions);
+    return;
   } catch (error) {
     if (retries > 0) {
       console.warn(`Email failed to send. Retrying... (${retries} left)`);
-      // Simple backoff
-      await new Promise(res => setTimeout(res, 1000));
-      return sendEmailBase(to, subject, htmlContent, retries - 1);
+      await new Promise((res) => setTimeout(res, 1000));
+      return sendEmailBase(to, safeSubject, htmlContent, retries - 1);
     }
-    console.error(`Failed to send email to ${to}:`, error);
+    console.error('Failed to send email:', error.message || error);
     throw new Error('Something went wrong sending that email — try again in a moment');
   }
 };
 
-const getBaseTemplate = (headline, bodyText, buttonText, buttonLink, plainTextLink) => `
-<div style="background-color: #FDFBF7; font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; padding: 40px 20px; color: #09090b; max-width: 600px; margin: 0 auto;">
-  <div style="text-align: center; margin-bottom: 30px;">
-    <!-- Open Book Icon SVG (inline representation) -->
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;">
-      <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
-      <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
-    </svg>
-  </div>
-  
-  <h1 style="font-family: 'Georgia', serif; font-size: 24px; font-weight: normal; margin-bottom: 16px; text-align: center;">${headline}</h1>
-  
-  <p style="font-size: 16px; line-height: 1.5; text-align: center; margin-bottom: 32px; color: #3f3f46;">
-    ${bodyText}
-  </p>
+const getBaseTemplate = (headline, bodyHtml, buttonText, buttonLink, plainTextLink, extraHtml = '') => {
+  const safeHeadline = escapeHTML(headline);
+  const safeBtnHref = buttonLink ? safeMailUrl(buttonLink) : null;
+  const safeBtnText = buttonText ? escapeHTML(buttonText) : null;
+  const footerHref =
+    plainTextLink && typeof plainTextLink === 'object'
+      ? safeMailUrl(plainTextLink.href)
+      : typeof plainTextLink === 'string'
+      ? safeMailUrl(plainTextLink)
+      : null;
+  const footerText =
+    plainTextLink && typeof plainTextLink === 'object'
+      ? escapeHTML(plainTextLink.text || 'Manage preferences')
+      : "That wasn't me";
 
-  ${buttonText && buttonLink ? `
-  <div style="text-align: center; margin-bottom: 32px;">
-    <a href="${buttonLink}" style="display: inline-block; background-color: #09090b; color: #fafafa; padding: 12px 24px; text-decoration: none; font-weight: 500; border-bottom: 3px solid #f59e0b; border-radius: 2px;">
-      ${buttonText}
-    </a>
-  </div>
-  ` : ''}
+  return `
+<div style="background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; padding: 36px 16px; color: #0f172a;">
+  <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 36px 32px;">
+    <div style="text-align: center; margin-bottom: 24px;">
+      <div style="display: inline-block; background-color: #0f172a; color: #ffffff; font-weight: 700; font-size: 16px; letter-spacing: 0.4px; padding: 8px 16px; border-radius: 10px;">
+        StudentHub
+      </div>
+    </div>
 
-  ${plainTextLink ? `
-  <div style="text-align: center;">
-    <a href="${plainTextLink}" style="font-size: 14px; color: #71717a; text-decoration: underline;">
-      ${plainTextLink.text || 'That wasn\'t me'}
-    </a>
+    <h1 style="font-size: 22px; line-height: 1.3; font-weight: 700; margin: 0 0 16px; text-align: center; color: #0f172a;">${safeHeadline}</h1>
+
+    <div style="font-size: 15px; line-height: 1.6; text-align: center; margin-bottom: 24px; color: #334155;">
+      ${bodyHtml}
+    </div>
+
+    ${extraHtml || ''}
+
+    ${
+      safeBtnText && safeBtnHref
+        ? `
+    <div style="text-align: center; margin: 28px 0;">
+      <a href="${escapeHTML(safeBtnHref)}" style="display: inline-block; background-color: #0ea5e9; color: #ffffff; padding: 12px 26px; text-decoration: none; font-weight: 600; font-size: 15px; border-radius: 10px;">
+        ${safeBtnText}
+      </a>
+    </div>
+    `
+        : ''
+    }
+
+    ${
+      footerHref
+        ? `
+    <div style="text-align: center; margin-top: 12px;">
+      <a href="${escapeHTML(footerHref)}" style="font-size: 13px; color: #64748b; text-decoration: underline;">
+        ${footerText}
+      </a>
+    </div>
+    `
+        : ''
+    }
+
+    <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 32px 0 18px;" />
+    <p style="font-size: 12px; color: #94a3b8; text-align: center; margin: 0;">
+      © ${new Date().getFullYear()} StudentHub · Built for student collaboration, learning, and career growth.
+    </p>
   </div>
-  ` : ''}
-  
-  <hr style="border: none; border-top: 1px solid #e4e4e7; margin: 40px 0 20px;" />
-  <p style="font-size: 12px; color: #a1a1aa; text-align: center;">
-    © ${new Date().getFullYear()} NotesHub. Keep learning.
-  </p>
 </div>
 `;
+};
+
+const preferencesLink = () => ({ text: 'Notification Preferences', href: `${getFrontendUrl()}/settings/notifications` });
+
+// --- Authentication & Onboarding Emails ---
+
+exports.sendWelcomeEmail = async (email, fullName, verifyToken = null) => {
+  const safeName = escapeHTML(fullName || 'Student');
+  const dashUrl = `${getFrontendUrl()}/dashboard`;
+  const verifyUrl = verifyToken ? `${getFrontendUrl()}/verify-email?token=${encodeURIComponent(verifyToken)}` : null;
+
+  const highlightsHtml = `
+    <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px 20px; text-align: left; margin-bottom: 12px;">
+      <p style="margin: 0 0 10px; font-size: 14px; font-weight: 600; color: #0f172a;">What you can do right away on StudentHub:</p>
+      <ul style="margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.7; color: #334155;">
+        <li><strong>Virtual Classrooms &amp; Live Study Rooms:</strong> Join free classes or start peer focus sprints with WebRTC, shared notes, and whiteboards.</li>
+        <li><strong>Communities &amp; Study Groups:</strong> Connect with classmates, ask Q&amp;A questions, and organize shared resources.</li>
+        <li><strong>Career &amp; Quiz Prep:</strong> Practice DSA, mock interviews, and interactive quiz sessions.</li>
+      </ul>
+    </div>
+  `;
+
+  const bodyHtml = verifyUrl
+    ? `Welcome to StudentHub, <strong>${safeName}</strong>! Your account is ready. Please confirm your email address so classmates can collaborate with you and you receive important session reminders.`
+    : `Welcome to StudentHub, <strong>${safeName}</strong>! Your account is active and ready for live classrooms, communities, and study groups.`;
+
+  const html = getBaseTemplate(
+    `Welcome to StudentHub, ${safeName}`,
+    bodyHtml,
+    verifyUrl ? 'Verify Email & Get Started' : 'Open Your Dashboard',
+    verifyUrl || dashUrl,
+    preferencesLink(),
+    highlightsHtml
+  );
+
+  return sendEmailBase(email, 'Welcome to StudentHub!', html);
+};
+
+exports.sendWelcomeVerifiedEmail = async (email, fullName) => {
+  const safeName = escapeHTML(fullName || 'Student');
+  const html = getBaseTemplate(
+    'Your email is verified',
+    `Thanks for verifying your email, <strong>${safeName}</strong>. You now have full access to StudentHub Classrooms, Study Rooms, Communities, and Peer Connections.`,
+    'Explore Classrooms & Communities',
+    `${getFrontendUrl()}/dashboard`,
+    preferencesLink()
+  );
+  return sendEmailBase(email, 'Email Verified — Welcome to StudentHub', html);
+};
 
 exports.sendResetPasswordEmail = async (email, resetToken) => {
-  const resetLink = `${process.env.FRONTEND_URL || 'http://localhost:8080'}/reset-password?token=${resetToken}`;
+  const resetLink = `${getFrontendUrl()}/reset-password?token=${encodeURIComponent(resetToken || '')}`;
   const html = getBaseTemplate(
     'Reset your password',
-    'We received a request to reset your password. This link expires in 1 hour.',
+    'We received a request to reset your StudentHub password. This link expires in 1 hour. If you did not request this, you can safely ignore this message.',
     'Set a new password',
     resetLink
   );
-  await sendEmailBase(email, 'Reset your NotesHub password', html);
+  return sendEmailBase(email, 'Reset your StudentHub password', html);
 };
 
 exports.sendPasswordChangedEmail = async (email) => {
   const html = getBaseTemplate(
     'Password successfully changed',
-    'Your password has been successfully updated. If you did not make this change, please contact support immediately.',
+    'Your StudentHub password has been updated. If you did not make this change, secure your account immediately.',
     'Log into your account',
-    `${process.env.FRONTEND_URL || 'http://localhost:8080'}/auth`
+    `${getFrontendUrl()}/auth`
   );
-  await sendEmailBase(email, 'Your password has been changed', html);
+  return sendEmailBase(email, 'Your StudentHub password was changed', html);
 };
 
 exports.sendVerifyEmail = async (email, verifyToken) => {
-  const verifyLink = `${process.env.FRONTEND_URL || 'http://localhost:8080'}/verify-email?token=${verifyToken}`;
+  const verifyLink = `${getFrontendUrl()}/verify-email?token=${encodeURIComponent(verifyToken || '')}`;
   const html = getBaseTemplate(
     'Confirm your email',
-    'Welcome to NotesHub. Please confirm your email address to get started.',
+    'Welcome to StudentHub. Please confirm your email address to verify your student account.',
     'Confirm email',
     verifyLink
   );
-  await sendEmailBase(email, 'Confirm your NotesHub email', html);
+  return sendEmailBase(email, 'Confirm your StudentHub email', html);
 };
 
 exports.sendEmailChangeConfirmation = async (newEmail, oldEmail, changeToken) => {
-  const confirmLink = `${process.env.FRONTEND_URL || 'http://localhost:8080'}/settings/confirm-email?token=${changeToken}`;
+  const confirmLink = `${getFrontendUrl()}/verify-email?token=${encodeURIComponent(changeToken || '')}&type=email-change`;
   const html = getBaseTemplate(
     'Confirm your new email',
-    `You requested to change your email from ${oldEmail}. Click below to confirm this new address.`,
+    `You requested to update your account email from <strong>${escapeHTML(oldEmail)}</strong>. Click below to confirm this new address.`,
     'Confirm new email',
     confirmLink
   );
-  await sendEmailBase(newEmail, 'Confirm your new NotesHub email', html);
+  return sendEmailBase(newEmail, 'Confirm your new StudentHub email', html);
 };
 
 exports.sendNewDeviceAlert = async (email, os, browser, region) => {
   const html = getBaseTemplate(
     'New sign-in to your account',
-    `We noticed a new sign-in from <strong>${browser} on ${os}</strong> near <strong>${region}</strong> at ${new Date().toLocaleString()}.`,
-    null,
-    null,
-    { text: 'That wasn\'t me? Secure your account', href: `${process.env.FRONTEND_URL || 'http://localhost:8080'}/settings/security` }
+    `We noticed a new sign-in from <strong>${escapeHTML(browser || 'Browser')} on ${escapeHTML(os || 'Device')}</strong> near <strong>${escapeHTML(region || 'Unknown location')}</strong> at ${escapeHTML(new Date().toUTCString())}.`,
+    'Review Account Settings',
+    `${getFrontendUrl()}/settings/account`,
+    preferencesLink()
   );
-  await sendEmailBase(email, 'New sign-in to NotesHub', html);
+  return sendEmailBase(email, 'New sign-in to StudentHub', html);
+};
+
+// --- Community, Study Group & Virtual Classroom Emails ---
+
+exports.sendInvitationEmail = async (email, { inviterName, type, targetTitle, inviteToken, note }) => {
+  const safeInviter = escapeHTML(inviterName || 'A fellow student');
+  const safeTarget = escapeHTML(targetTitle || '');
+  const safeNote = note ? `<p style="margin-top: 12px; padding: 10px 14px; background:#f8fafc; border-left:3px solid #0ea5e9; text-align:left; font-style:italic;">"${escapeHTML(note)}"</p>` : '';
+
+  let headline = 'You received a StudentHub invitation';
+  let body = `<strong>${safeInviter}</strong> invited you to collaborate on StudentHub.`;
+  let subject = `${safeInviter} invited you to StudentHub`;
+
+  if (type === 'study_group') {
+    headline = `Join ${safeTarget || 'Study Group'}`;
+    body = `<strong>${safeInviter}</strong> invited you to join the <strong>${safeTarget || 'Study Group'}</strong> study group on StudentHub.`;
+    subject = `Invitation to join study group: ${targetTitle || 'Study Group'}`;
+  } else if (type === 'community') {
+    headline = `Join ${safeTarget || 'Community'}`;
+    body = `<strong>${safeInviter}</strong> invited you to join the <strong>${safeTarget || 'Student'}</strong> community and its learning spaces.`;
+    subject = `Community Invitation: ${targetTitle || 'StudentHub Community'}`;
+  } else if (type === 'classroom') {
+    headline = safeTarget ? `Join "${safeTarget}"` : 'Session Invitation';
+    body = `<strong>${safeInviter}</strong> invited you to join the live session <strong>${safeTarget || 'Virtual Classroom'}</strong>.`;
+    subject = `Live Session Invite: ${targetTitle || 'StudentHub Classroom'}`;
+  }
+
+  const inviteUrl = `${getFrontendUrl()}/invite/${encodeURIComponent(inviteToken || '')}`;
+  const html = getBaseTemplate(headline, `${body}${safeNote}`, 'View & Accept Invitation', inviteUrl, preferencesLink());
+  return sendEmailBase(email, subject, html);
+};
+
+exports.sendClassroomReminderEmail = async (email, { title, isStudyRoom, scheduledAt, classroomId }) => {
+  const safeTitle = escapeHTML(title || 'Upcoming Session');
+  const label = isStudyRoom ? 'Study Room' : 'Virtual Classroom';
+  const whenText = scheduledAt ? escapeHTML(new Date(scheduledAt).toLocaleString()) : 'soon';
+  const html = getBaseTemplate(
+    `${label} Starting in 15 Minutes`,
+    `Reminder: <strong>${safeTitle}</strong> is starting at <strong>${whenText}</strong>. Test your mic and camera in the Pre-Join Lobby before entering.`,
+    `Open ${label}`,
+    `${getFrontendUrl()}/classroom/${encodeURIComponent(String(classroomId || ''))}`,
+    preferencesLink()
+  );
+  return sendEmailBase(email, `Starting Soon: ${title || label}`, html);
+};
+
+exports.sendClassroomAdmissionEmail = async (email, { title, admitted, classroomId }) => {
+  const safeTitle = escapeHTML(title || 'Session');
+  const html = getBaseTemplate(
+    admitted ? 'Admitted to Live Room' : 'Session Entry Update',
+    admitted
+      ? `The host admitted you to <strong>${safeTitle}</strong>. You can enter the live room now.`
+      : `Your request to enter <strong>${safeTitle}</strong> was declined by the host.`,
+    admitted ? 'Enter Live Room' : 'Browse Open Sessions',
+    admitted ? `${getFrontendUrl()}/classroom/${encodeURIComponent(String(classroomId || ''))}` : `${getFrontendUrl()}/classrooms`,
+    preferencesLink()
+  );
+  return sendEmailBase(email, admitted ? `Admitted: ${title}` : `Admission Update: ${title}`, html);
+};
+
+exports.sendCommunityAnnouncementEmail = async (email, { communityName, communitySlug, authorName, title }) => {
+  const html = getBaseTemplate(
+    `Announcement in ${communityName}`,
+    `<strong>${escapeHTML(authorName || 'Organizer')}</strong> posted an announcement in <strong>${escapeHTML(communityName)}</strong>: <strong>${escapeHTML(title)}</strong>.`,
+    'View Announcement',
+    `${getFrontendUrl()}/communities/${encodeURIComponent(String(communitySlug || ''))}`,
+    preferencesLink()
+  );
+  return sendEmailBase(email, `[${communityName}] ${title || 'New Announcement'}`, html);
+};
+
+exports.sendGenericNotificationEmail = async (email, { title, message, actionUrl }) => {
+  const safeMsg = escapeHTML(message || 'You have a new update on StudentHub.');
+  const html = getBaseTemplate(
+    title || 'New StudentHub Notification',
+    safeMsg,
+    actionUrl ? 'Open on StudentHub' : null,
+    actionUrl ? safeMailUrl(actionUrl) : null,
+    preferencesLink()
+  );
+  return sendEmailBase(email, title || 'New Notification from StudentHub', html);
 };
 
 // --- Job Board Phase 3 Emails ---
 
-const getFrontendUrl = () => process.env.FRONTEND_URL || 'http://localhost:8080';
-const preferencesLink = { text: 'Notification Preferences', href: `${getFrontendUrl()}/settings/notifications` };
-
 exports.sendApplicationSubmittedEmail = async (email, jobTitle, actionUrl) => {
+  const safeTitle = escapeHTML(jobTitle);
   const html = getBaseTemplate(
     'Application Submitted',
-    `Your application for <strong>${jobTitle}</strong> has been successfully submitted. We will notify you when the status changes.`,
+    `Your application for <strong>${safeTitle}</strong> has been successfully submitted. We will notify you when the status changes.`,
     'View Application',
-    `${getFrontendUrl()}${actionUrl}`,
-    preferencesLink
+    safeMailUrl(actionUrl),
+    preferencesLink()
   );
-  await sendEmailBase(email, `Application Submitted: ${jobTitle}`, html);
+  return sendEmailBase(email, `Application Submitted: ${jobTitle}`, html);
 };
 
 exports.sendApplicationStatusEmail = async (email, jobTitle, newStatus, actionUrl) => {
+  const safeTitle = escapeHTML(jobTitle);
+  const safeStatus = escapeHTML(newStatus);
   const html = getBaseTemplate(
     'Application Status Updated',
-    `The status of your application for <strong>${jobTitle}</strong> has been updated to: <strong>${newStatus}</strong>.`,
+    `The status of your application for <strong>${safeTitle}</strong> has been updated to: <strong>${safeStatus}</strong>.`,
     'View Application',
-    `${getFrontendUrl()}${actionUrl}`,
-    preferencesLink
+    safeMailUrl(actionUrl),
+    preferencesLink()
   );
-  await sendEmailBase(email, `Application Update: ${jobTitle}`, html);
+  return sendEmailBase(email, `Application Update: ${jobTitle}`, html);
 };
 
 exports.sendNewApplicantEmail = async (email, jobTitle, applicantName, actionUrl) => {
+  const safeTitle = escapeHTML(jobTitle);
+  const safeApplicant = escapeHTML(applicantName);
   const html = getBaseTemplate(
     'New Applicant',
-    `<strong>${applicantName}</strong> has just applied to your job posting for <strong>${jobTitle}</strong>.`,
+    `<strong>${safeApplicant}</strong> has just applied to your job posting for <strong>${safeTitle}</strong>.`,
     'Review Application',
-    `${getFrontendUrl()}${actionUrl}`,
-    preferencesLink
+    safeMailUrl(actionUrl),
+    preferencesLink()
   );
-  await sendEmailBase(email, `New Applicant for ${jobTitle}`, html);
+  return sendEmailBase(email, `New Applicant for ${jobTitle}`, html);
 };
 
 exports.sendRecruiterVerificationEmail = async (email, isApproved) => {
-  const status = isApproved ? 'approved' : 'rejected';
-  const message = isApproved 
-    ? 'Your recruiter profile has been verified! You can now post jobs and hire top talent.' 
+  const message = isApproved
+    ? 'Your recruiter profile has been verified! You can now post jobs and connect with student talent.'
     : 'Your recruiter verification request was rejected. Please review your details and try again.';
   const html = getBaseTemplate(
     `Verification ${isApproved ? 'Approved' : 'Rejected'}`,
     message,
     'Go to Dashboard',
     `${getFrontendUrl()}/jobs`,
-    preferencesLink
+    preferencesLink()
   );
-  await sendEmailBase(email, `Recruiter Verification ${isApproved ? 'Approved' : 'Rejected'}`, html);
+  return sendEmailBase(email, `Recruiter Verification ${isApproved ? 'Approved' : 'Rejected'}`, html);
 };
 
 exports.sendJobHiddenEmail = async (email, jobTitle) => {
   const html = getBaseTemplate(
     'Job Hidden',
-    `Your job posting for <strong>${jobTitle}</strong> has received multiple reports and was automatically hidden pending review.`,
+    `Your job posting for <strong>${escapeHTML(jobTitle)}</strong> has received multiple reports and was automatically hidden pending review.`,
     'View Dashboard',
     `${getFrontendUrl()}/jobs`,
-    preferencesLink
+    preferencesLink()
   );
-  await sendEmailBase(email, `Action Required: Job Hidden - ${jobTitle}`, html);
+  return sendEmailBase(email, `Action Required: Job Hidden - ${jobTitle}`, html);
 };
 
 exports.sendJobDeletedEmail = async (email, jobTitle, adminNote) => {
   const html = getBaseTemplate(
     'Job Deleted',
-    `Your job posting for <strong>${jobTitle}</strong> has been deleted by an administrator. ${adminNote ? `<br/><br/>Reason: ${adminNote}` : ''}`,
+    `Your job posting for <strong>${escapeHTML(jobTitle)}</strong> has been deleted by an administrator.${adminNote ? `<br/><br/>Reason: ${escapeHTML(adminNote)}` : ''}`,
     null,
     null,
-    preferencesLink
+    preferencesLink()
   );
-  await sendEmailBase(email, `Job Deleted - ${jobTitle}`, html);
+  return sendEmailBase(email, `Job Deleted - ${jobTitle}`, html);
 };
 
 exports.sendRecruiterBannedEmail = async (email) => {
   const html = getBaseTemplate(
     'Account Suspended',
-    'Your recruiter privileges have been suspended by an administrator due to violations of our policies.',
+    'Your recruiter privileges have been suspended by an administrator due to policy violations.',
     null,
     null,
-    preferencesLink
+    preferencesLink()
   );
-  await sendEmailBase(email, 'Important: Account Suspended', html);
+  return sendEmailBase(email, 'Important: Account Suspended', html);
 };
 
 exports.sendDeadlineApproachingEmail = async (email, jobTitle, actionUrl) => {
   const html = getBaseTemplate(
     'Application Deadline Approaching',
-    `The application deadline for your job posting <strong>${jobTitle}</strong> is in less than 48 hours.`,
+    `The application deadline for your job posting <strong>${escapeHTML(jobTitle)}</strong> is in less than 48 hours.`,
     'View Applicants',
-    `${getFrontendUrl()}${actionUrl}`,
-    preferencesLink
+    safeMailUrl(actionUrl),
+    preferencesLink()
   );
-  await sendEmailBase(email, `Deadline Approaching: ${jobTitle}`, html);
+  return sendEmailBase(email, `Deadline Approaching: ${jobTitle}`, html);
 };
 
-// --- Quiz & Live Session Phase 3 Emails ---
+// --- Quiz & Live Session Emails ---
 
 exports.sendLiveSessionReminderEmail = async (email, quizTitle, joinCode, actionUrl) => {
   const html = getBaseTemplate(
     'Live Session Starting Soon',
-    `A live session for <strong>${quizTitle}</strong> is starting in about 10 minutes. <br/><br/>Join Code: <strong>${joinCode}</strong>`,
+    `A live session for <strong>${escapeHTML(quizTitle)}</strong> is starting in about 10 minutes.<br/><br/>Join Code: <strong>${escapeHTML(joinCode)}</strong>`,
     'Join Session',
-    `${getFrontendUrl()}${actionUrl}`,
-    preferencesLink
+    safeMailUrl(actionUrl),
+    preferencesLink()
   );
-  await sendEmailBase(email, `Starting Soon: Live Quiz - ${quizTitle}`, html);
+  return sendEmailBase(email, `Starting Soon: Live Quiz - ${quizTitle}`, html);
 };
 
 exports.sendLiveSessionInviteEmail = async (email, quizTitle, inviterName, joinCode, actionUrl) => {
   const html = getBaseTemplate(
     'You are invited to a Live Quiz',
-    `<strong>${inviterName}</strong> has invited you to join a live session for <strong>${quizTitle}</strong>. <br/><br/>Join Code: <strong>${joinCode}</strong>`,
+    `<strong>${escapeHTML(inviterName)}</strong> has invited you to join a live session for <strong>${escapeHTML(quizTitle)}</strong>.<br/><br/>Join Code: <strong>${escapeHTML(joinCode)}</strong>`,
     'Join Session',
-    `${getFrontendUrl()}${actionUrl}`,
-    preferencesLink
+    safeMailUrl(actionUrl),
+    preferencesLink()
   );
-  await sendEmailBase(email, `Invite: Live Quiz - ${quizTitle}`, html);
+  return sendEmailBase(email, `Invite: Live Quiz - ${quizTitle}`, html);
 };
 
 exports.sendQuizReportedEmail = async (email, quizTitle) => {
   const html = getBaseTemplate(
     'Quiz Under Review',
-    `Your quiz <strong>${quizTitle}</strong> has received multiple reports from the community and has been temporarily hidden pending review by an administrator.`,
+    `Your quiz <strong>${escapeHTML(quizTitle)}</strong> has received multiple reports and has been temporarily hidden pending administrator review.`,
     'Go to Dashboard',
     `${getFrontendUrl()}/my-quizzes`,
-    preferencesLink
+    preferencesLink()
   );
-  await sendEmailBase(email, `Notice: Quiz Under Review - ${quizTitle}`, html);
+  return sendEmailBase(email, `Notice: Quiz Under Review - ${quizTitle}`, html);
 };
 
 exports.sendQuizDeletedEmail = async (email, quizTitle, adminNote) => {
   const html = getBaseTemplate(
     'Quiz Deleted',
-    `Your quiz <strong>${quizTitle}</strong> has been deleted by an administrator. ${adminNote ? `<br/><br/>Reason: ${adminNote}` : ''}`,
+    `Your quiz <strong>${escapeHTML(quizTitle)}</strong> has been deleted by an administrator.${adminNote ? `<br/><br/>Reason: ${escapeHTML(adminNote)}` : ''}`,
     null,
     null,
-    preferencesLink
+    preferencesLink()
   );
-  await sendEmailBase(email, `Quiz Deleted - ${quizTitle}`, html);
+  return sendEmailBase(email, `Quiz Deleted - ${quizTitle}`, html);
 };
 
 exports.sendLeaderboardOvertakenEmail = async (email, quizTitle, actionUrl) => {
   const html = getBaseTemplate(
     'Leaderboard Update',
-    `Someone just beat your high score on <strong>${quizTitle}</strong>! You've been bumped down the leaderboard.`,
+    `Someone just beat your high score on <strong>${escapeHTML(quizTitle)}</strong>!`,
     'Reclaim your spot',
-    `${getFrontendUrl()}${actionUrl}`,
-    preferencesLink
+    safeMailUrl(actionUrl),
+    preferencesLink()
   );
-  await sendEmailBase(email, `You were overtaken on ${quizTitle}!`, html);
+  return sendEmailBase(email, `You were overtaken on ${quizTitle}!`, html);
 };
 
 exports.sendLiveSessionResultsEmail = async (email, quizTitle, score, actionUrl) => {
   const html = getBaseTemplate(
     'Live Quiz Completed',
-    `The live session for <strong>${quizTitle}</strong> has concluded. Your final score was <strong>${score}</strong>.`,
+    `The live session for <strong>${escapeHTML(quizTitle)}</strong> has concluded. Your final score was <strong>${escapeHTML(score)}</strong>.`,
     'View Full Results',
-    `${getFrontendUrl()}${actionUrl}`,
-    preferencesLink
+    safeMailUrl(actionUrl),
+    preferencesLink()
   );
-  await sendEmailBase(email, `Results: Live Quiz - ${quizTitle}`, html);
+  return sendEmailBase(email, `Results: Live Quiz - ${quizTitle}`, html);
 };
 
 // --- Connections Hub Emails ---
+
 exports.sendConnectionRequestReceivedEmail = async (email, studentName, requestPurpose, requestQuestion, actionUrl) => {
   const safeName = escapeHTML(studentName);
   const safePurpose = escapeHTML(requestPurpose);
@@ -350,57 +625,57 @@ exports.sendConnectionRequestReceivedEmail = async (email, studentName, requestP
     'New Connection Request',
     `<strong>${safeName}</strong> wants to connect regarding <strong>${safePurpose}</strong>.<br/><br/>"${safeQuestion}"`,
     'Review Request',
-    `${getFrontendUrl()}${actionUrl}`,
-    preferencesLink
+    safeMailUrl(actionUrl),
+    preferencesLink()
   );
-  await sendEmailBase(email, `New Connection Request from ${safeName}`, html);
+  return sendEmailBase(email, `New Connection Request from ${safeName}`, html);
 };
 
 exports.sendConnectionRequestAcceptedEmail = async (email, alumniName, actionUrl) => {
   const safeName = escapeHTML(alumniName);
   const html = getBaseTemplate(
     'Connection Request Accepted',
-    `Good news! <strong>${safeName}</strong> has accepted your connection request.`,
+    `Good news! <strong>${safeName}</strong> accepted your connection request.`,
     'View Conversation',
-    `${getFrontendUrl()}${actionUrl}`,
-    preferencesLink
+    safeMailUrl(actionUrl),
+    preferencesLink()
   );
-  await sendEmailBase(email, `${safeName} accepted your request`, html);
+  return sendEmailBase(email, `${safeName} accepted your request`, html);
 };
 
 exports.sendConnectionRequestDeclinedEmail = async (email, alumniName, actionUrl) => {
   const safeName = escapeHTML(alumniName);
   const html = getBaseTemplate(
     'Connection Request Update',
-    `<strong>${safeName}</strong> is unable to accept your connection request at this time. Keep exploring the Alumni Directory to find other mentors.`,
+    `<strong>${safeName}</strong> is unable to accept your connection request at this time.`,
     'View Alumni Directory',
-    `${getFrontendUrl()}${actionUrl}`,
-    preferencesLink
+    safeMailUrl(actionUrl),
+    preferencesLink()
   );
-  await sendEmailBase(email, `Update on your connection request to ${safeName}`, html);
+  return sendEmailBase(email, `Update on your connection request to ${safeName}`, html);
 };
 
 exports.sendSessionBookedEmail = async (email, participantName, sessionDetails, actionUrl) => {
   const safeName = escapeHTML(participantName);
   const html = getBaseTemplate(
     'Session Confirmed',
-    `A session has been booked with <strong>${safeName}</strong>.<br/><br/>Date: ${escapeHTML(sessionDetails.date)}<br/>Time: ${escapeHTML(sessionDetails.time)}`,
+    `A session has been booked with <strong>${safeName}</strong>.<br/><br/>Date: ${escapeHTML(sessionDetails?.date)}<br/>Time: ${escapeHTML(sessionDetails?.time)}`,
     'View Session Details',
-    `${getFrontendUrl()}${actionUrl}`,
-    preferencesLink
+    safeMailUrl(actionUrl),
+    preferencesLink()
   );
-  await sendEmailBase(email, `Session Confirmed with ${safeName}`, html);
+  return sendEmailBase(email, `Session Confirmed with ${safeName}`, html);
 };
 
 exports.sendSessionReminderEmail = async (email, sessionDetails, actionUrl) => {
   const html = getBaseTemplate(
     'Upcoming Session Reminder',
-    `You have a session scheduled in 24 hours.<br/><br/>Date: ${escapeHTML(sessionDetails.date)}<br/>Time: ${escapeHTML(sessionDetails.time)}`,
+    `You have a session scheduled soon.<br/><br/>Date: ${escapeHTML(sessionDetails?.date)}<br/>Time: ${escapeHTML(sessionDetails?.time)}`,
     'Go to Classroom',
-    `${getFrontendUrl()}${actionUrl}`,
-    preferencesLink
+    safeMailUrl(actionUrl),
+    preferencesLink()
   );
-  await sendEmailBase(email, `Reminder: Upcoming Session Tomorrow`, html);
+  return sendEmailBase(email, 'Reminder: Upcoming Session', html);
 };
 
 exports.sendSessionCancelledEmail = async (email, participantName, actionUrl) => {
@@ -409,10 +684,10 @@ exports.sendSessionCancelledEmail = async (email, participantName, actionUrl) =>
     'Session Cancelled',
     `Your scheduled session with <strong>${safeName}</strong> has been cancelled.`,
     'View Details',
-    `${getFrontendUrl()}${actionUrl}`,
-    preferencesLink
+    safeMailUrl(actionUrl),
+    preferencesLink()
   );
-  await sendEmailBase(email, `Session Cancelled`, html);
+  return sendEmailBase(email, 'Session Cancelled', html);
 };
 
 exports.sendAlumniInvitation = async (email, claimUrl, collegeName, adminName) => {
@@ -420,12 +695,12 @@ exports.sendAlumniInvitation = async (email, claimUrl, collegeName, adminName) =
   const safeAdmin = escapeHTML(adminName);
   const html = getBaseTemplate(
     'Join Your Official Alumni Network',
-    `You have been invited by <strong>${safeAdmin}</strong> to claim your official alumni profile for <strong>${safeCollege}</strong> on StudentHub.<br/><br/>Join your peers, mentor students, and stay connected with your alma mater. Click below to securely verify your identity and activate your account.`,
+    `You have been invited by <strong>${safeAdmin}</strong> to claim your official alumni profile for <strong>${safeCollege}</strong> on StudentHub.<br/><br/>Join your peers, mentor students, and stay connected with your alma mater.`,
     'Claim My Alumni Profile',
-    `${getFrontendUrl()}${claimUrl}`,
-    preferencesLink
+    safeMailUrl(claimUrl),
+    preferencesLink()
   );
-  await sendEmailBase(email, `Invitation: Join ${safeCollege} Alumni Network`, html);
+  return sendEmailBase(email, `Invitation: Join ${safeCollege} Alumni Network`, html);
 };
 
 exports.sendEmail = sendEmailBase;

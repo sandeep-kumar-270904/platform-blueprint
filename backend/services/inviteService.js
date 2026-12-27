@@ -8,6 +8,8 @@ const VirtualClassroom = require('../models/VirtualClassroom');
 const ClassroomParticipant = require('../models/ClassroomParticipant');
 const User = require('../models/User');
 const notificationService = require('./notificationService');
+const emailService = require('./emailService');
+const NotificationPreference = require('../models/NotificationPreference');
 const { getConnectionState, isEitherBlocked, toIdString } = require('./socialPrivacyService');
 
 function isGroupOwnerOrAdmin(group, userId) {
@@ -248,6 +250,42 @@ async function createInvite({
     if (targetUserId) {
       io.to(`user:${targetUserId}`).emit('invitation:created', { inviteId: invite._id.toString(), type });
     }
+  }
+
+  // Send invite email when inviteeEmail is supplied or targetUser has not disabled invite alerts
+  try {
+    const emailRecipient = normalizedEmail || targetUser?.email || null;
+    if (emailRecipient && emailRecipient.includes('@')) {
+      let allowEmail = true;
+      if (targetUser?._id) {
+        const pref = await NotificationPreference.findOne({ user_id: targetUser._id }).lean();
+        if (pref?.toggles) {
+          if (type === 'study_group' && pref.toggles.phase1?.group_invites === false) allowEmail = false;
+          if (type === 'community' && pref.toggles.phase2?.community_invites === false) allowEmail = false;
+          if (type === 'classroom') {
+            const isRoom = classroomDoc?.sessionCategory === 'study_room';
+            if (isRoom && pref.toggles.phase3?.study_room_invites === false) allowEmail = false;
+            if (!isRoom && pref.toggles.phase3?.classroom_invites === false) allowEmail = false;
+          }
+        }
+      }
+      if (allowEmail) {
+        const inviterUser = await User.findById(inviterId).select('full_name username').lean();
+        const inviterName = inviterUser?.full_name || inviterUser?.username || 'A student';
+        const targetTitle = group?.name || communityDoc?.name || classroomDoc?.title || '';
+        emailService
+          .sendInvitationEmail(emailRecipient, {
+            inviterName,
+            type,
+            targetTitle,
+            inviteToken: invite.token,
+            note: invite.note,
+          })
+          .catch((e) => console.error('Invite email dispatch failed:', e?.message || e));
+      }
+    }
+  } catch (e) {
+    console.error('Invite email preference check error:', e?.message || e);
   }
 
   return invite;

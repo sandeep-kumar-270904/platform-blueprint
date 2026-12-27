@@ -1695,6 +1695,36 @@ router.get('/roommates/connections', authMiddleware, isAdmin, async (req, res) =
   }
 });
 
+// GET /api/admin/email-status - Safe email transport configuration summary (never leaks credentials)
+router.get('/email-status', authMiddleware, isAdmin, async (_req, res) => {
+  try {
+    const emailService = require('../services/emailService');
+    res.json(emailService.getEmailStatus());
+  } catch (error) {
+    res.status(500).json({ message: 'Failed to inspect email transport configuration' });
+  }
+});
+
+// POST /api/admin/email-test - Dispatch a test StudentHub email to confirm SMTP/Resend delivery
+router.post('/email-test', authMiddleware, isAdmin, async (req, res) => {
+  try {
+    const emailService = require('../services/emailService');
+    const recipient = typeof req.body?.recipientEmail === 'string' && req.body.recipientEmail.includes('@')
+      ? req.body.recipientEmail.trim().toLowerCase()
+      : req.adminUser?.email;
+    if (!recipient || !recipient.includes('@')) {
+      return res.status(400).json({ message: 'Valid recipient email required' });
+    }
+    const result = await emailService.sendWelcomeEmail(
+      recipient,
+      req.adminUser?.full_name || req.adminUser?.username || 'StudentHub Admin'
+    );
+    res.json({ message: 'Test email dispatched', status: emailService.getEmailStatus(), result });
+  } catch (error) {
+    res.status(500).json({ message: error?.message || 'Failed to send test email' });
+  }
+});
+
 module.exports = router;
 
 

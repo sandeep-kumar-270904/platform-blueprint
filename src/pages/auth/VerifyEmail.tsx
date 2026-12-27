@@ -8,11 +8,13 @@ import { useAuth } from "@/hooks/useAuth";
 const VerifyEmail = () => {
   const [searchParams] = useSearchParams();
   const token = searchParams.get("token");
+  const verifyType = searchParams.get("type");
   const navigate = useNavigate();
-  const { fetchUser } = useAuth();
+  const { user, fetchUser } = useAuth();
   
   const [status, setStatus] = useState<"loading" | "success" | "error">("loading");
   const [message, setMessage] = useState("");
+  const [resending, setResending] = useState(false);
   const verifiedRef = useRef(false);
 
   useEffect(() => {
@@ -28,9 +30,14 @@ const VerifyEmail = () => {
 
       try {
         const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-        const res = await fetch(`${API_URL}/api/auth/verify-email`, {
+        const endpoint =
+          verifyType === "email-change"
+            ? `${API_URL}/api/settings/confirm-email-change`
+            : `${API_URL}/api/auth/verify-email`;
+        const res = await fetch(endpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          credentials: "include",
           body: JSON.stringify({ token }),
         });
 
@@ -39,7 +46,6 @@ const VerifyEmail = () => {
         if (res.ok) {
           setStatus("success");
           setMessage(data.message || "Your email has been verified successfully!");
-          // Refresh user session to update isEmailVerified flag
           await fetchUser();
         } else {
           setStatus("error");
@@ -52,7 +58,27 @@ const VerifyEmail = () => {
     };
 
     verifyToken();
-  }, [token, fetchUser]);
+  }, [token, verifyType, fetchUser]);
+
+  const handleResend = async () => {
+    setResending(true);
+    try {
+      const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+      const authToken = localStorage.getItem("token");
+      const res = await fetch(`${API_URL}/api/auth/resend-verification`, {
+        method: "POST",
+        headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
+        credentials: "include",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.message || "Unable to resend verification email");
+      toast.success(data.message || "Verification email sent!");
+    } catch (err: any) {
+      toast.error(err?.message || "Unable to resend verification email");
+    } finally {
+      setResending(false);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-[var(--paper)] flex flex-col items-center justify-center p-4">
@@ -85,7 +111,12 @@ const VerifyEmail = () => {
             </div>
             <h3 className="text-xl font-semibold">Verification Failed</h3>
             <p className="text-muted-foreground text-sm">{message}</p>
-            <Button variant="outline" className="w-full mt-4" onClick={() => navigate("/dashboard")}>
+            {user && !user.isEmailVerified && (
+              <Button className="w-full mt-2" onClick={handleResend} disabled={resending}>
+                {resending ? "Sending..." : "Resend Verification Email"}
+              </Button>
+            )}
+            <Button variant="outline" className="w-full mt-2" onClick={() => navigate("/dashboard")}>
               Continue to Dashboard
             </Button>
           </div>

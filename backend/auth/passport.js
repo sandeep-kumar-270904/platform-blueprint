@@ -52,6 +52,7 @@ const handleOAuth = async (provider, profile, done) => {
       authProvider: provider,
       full_name: profile.displayName || profile.username || 'Anonymous User',
       username,
+      isEmailVerified: Boolean(email),
       consent: {
         accepted_at: new Date(),
         terms_version: 'oauth_implicit',
@@ -60,6 +61,10 @@ const handleOAuth = async (provider, profile, done) => {
     });
 
     await user.save();
+    if (email && user.email) {
+      const emailService = require('../services/emailService');
+      emailService.sendWelcomeEmail(user.email, user.full_name || user.username).catch(console.error);
+    }
     return done(null, user);
   } catch (err) {
     return done(err, null);

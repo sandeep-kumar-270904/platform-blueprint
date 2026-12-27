@@ -1574,15 +1574,11 @@ const NewsDigestLog = require('../models/NewsDigestLog');
               await emailService.sendAlumniInvitation(user.email, actionUrl, collegeName, adminName);
               break;
             default:
-              const safeMessage = emailService.escapeHTML ? emailService.escapeHTML(notification.message) : notification.message;
-              const emailHtml = `
-                <div style="font-family: sans-serif; padding: 20px;">
-                   <h2>Notification from NotesHub</h2>
-                   <p>${safeMessage}</p>
-                   <a href="${process.env.FRONTEND_URL || 'http://localhost:8080'}${actionUrl}">View details</a>
-                </div>
-              `;
-              await emailService.sendEmail(user.email, notification.title || 'New Notification', emailHtml);
+              await emailService.sendGenericNotificationEmail(user.email, {
+                title: notification.title || 'New Notification from StudentHub',
+                message: notification.message,
+                actionUrl
+              });
               break;
           }
 

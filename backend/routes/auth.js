@@ -156,7 +156,9 @@ router.post('/register', verifyCaptcha, async (req, res) => {
 
     await user.save();
 
-    emailService.sendVerifyEmail(normalizedEmail, verificationToken).catch(console.error);
+    emailService
+      .sendWelcomeEmail(normalizedEmail, user.full_name || resolvedUsername, verificationToken)
+      .catch(console.error);
 
     const { accessToken, refreshToken } = generateTokens(user);
     user.refreshToken = refreshToken;
@@ -455,9 +457,33 @@ router.post('/verify-email', async (req, res) => {
     user.emailVerificationToken = null;
     await user.save();
 
+    emailService
+      .sendWelcomeVerifiedEmail(user.email, user.full_name || user.username)
+      .catch(console.error);
+
     res.json({ message: 'Email successfully verified!' });
   } catch (err) {
     res.status(500).json({ message: 'Server error' });
+  }
+});
+
+router.post('/resend-verification', authMiddleware, async (req, res) => {
+  try {
+    const user = await User.findById(req.user.id);
+    if (!user || user.banned || user.deletedAt) {
+      return res.status(404).json({ message: 'User account not found.' });
+    }
+    if (user.isEmailVerified) {
+      return res.json({ message: 'Your email address is already verified.' });
+    }
+    const verificationToken = crypto.randomBytes(32).toString('hex');
+    user.emailVerificationToken = verificationToken;
+    await user.save();
+
+    await emailService.sendVerifyEmail(user.email, verificationToken);
+    res.json({ message: 'Verification email sent.' });
+  } catch (err) {
+    res.status(500).json({ message: err?.message || 'Failed to send verification email.' });
   }
 });
 

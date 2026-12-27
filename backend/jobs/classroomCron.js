@@ -1,6 +1,9 @@
 const VirtualClassroom = require('../models/VirtualClassroom');
 const ClassroomParticipant = require('../models/ClassroomParticipant');
+const User = require('../models/User');
+const NotificationPreference = require('../models/NotificationPreference');
 const notificationService = require('../services/notificationService');
+const emailService = require('../services/emailService');
 
 let cronStarted = false;
 
@@ -29,6 +32,14 @@ const startCron = () => {
         }).lean();
 
         if (participants.length > 0) {
+          const userIds = participants.map((p) => p.user_id);
+          const [users, prefs] = await Promise.all([
+            User.find({ _id: { $in: userIds } }).select('email').lean(),
+            NotificationPreference.find({ user_id: { $in: userIds } }).select('user_id toggles.phase3').lean()
+          ]);
+          const emailByUser = new Map(users.map((u) => [String(u._id), u.email]));
+          const prefByUser = new Map(prefs.map((pr) => [String(pr.user_id), pr]));
+
           for (const p of participants) {
             await notificationService.sendNotification({
               userId: p.user_id,
@@ -40,6 +51,19 @@ const startCron = () => {
               message: `Reminder: "${classroom.title}" starts in 15 minutes!`,
               actionUrl: `/class-preview/${classroom._id}`
             });
+
+            const recipientEmail = emailByUser.get(String(p.user_id));
+            const pref = prefByUser.get(String(p.user_id));
+            if (recipientEmail && pref?.toggles?.phase3?.session_reminders !== false) {
+              emailService
+                .sendClassroomReminderEmail(recipientEmail, {
+                  title: classroom.title,
+                  isStudyRoom: classroom.sessionCategory === 'study_room',
+                  scheduledAt: classroom.scheduled_at,
+                  classroomId: classroom._id.toString()
+                })
+                .catch((err) => console.error('Classroom reminder email failed:', err?.message || err));
+            }
           }
 
           console.log(`[Cron] Sent ${participants.length} reminders for class ${classroom._id}`);
