@@ -20,8 +20,8 @@ export function AdminEventsPanel() {
     try {
       setLoading(true);
       const res = await api.get(`/events?status=${statusFilter}`);
-      // Based on our implementation, this should return a list of events with populated host
-      setEvents(res.data || []);
+      const list = Array.isArray(res.data) ? res.data : (res.data?.events || []);
+      setEvents(list);
     } catch (err) {
       console.error(err);
       toast.error('Failed to load events');

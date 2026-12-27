@@ -312,28 +312,48 @@ router.get('/bookmarks/me', authMiddleware, async (req, res) => {
 // GET /api/events - Permission-aware event discovery
 router.get('/', authMiddleware.optionalAuth, async (req, res) => {
   try {
-    const { type, status, filter, search, sort, mode, communityId, studyGroupId, department, dateFrom, dateTo } = req.query;
+    const {
+      type,
+      eventType,
+      status,
+      filter,
+      timeFilter,
+      search,
+      sort,
+      mode,
+      eventMode,
+      isVirtual,
+      scope,
+      communityId,
+      studyGroupId,
+      department,
+      dateFrom,
+      dateTo,
+    } = req.query;
     const userId = req.user?.id || null;
+    const activeType = eventType || type;
+    const activeMode = eventMode || mode || (isVirtual === 'true' ? 'online' : isVirtual === 'false' ? 'in_person' : '');
+    const activeFilter = timeFilter || filter;
 
     const query = {
       draft: { $ne: true },
     };
 
-    if (status && status !== 'all') {
-      query.status = status;
-    } else if (!status) {
+    if (req.user?.role === 'admin') {
+      if (status && status !== 'all') query.status = status;
+    } else {
       query.status = 'approved';
     }
 
-    if (type && type !== 'all') {
-      query.eventType = type;
+    if (activeType && activeType !== 'all') {
+      query.eventType = activeType;
     }
 
-    if (mode === 'online') {
+    if (activeMode === 'online') {
       query.$or = [{ eventMode: 'online' }, { isVirtual: true }];
-    } else if (mode === 'in_person') {
+    } else if (activeMode === 'in_person') {
       query.$or = [{ eventMode: 'in_person' }, { isVirtual: false, eventMode: { $ne: 'hybrid' } }];
-    } else if (mode === 'hybrid') {
+    } else if (activeMode === 'hybrid') {
       query.eventMode = 'hybrid';
     }
 
@@ -343,11 +363,11 @@ router.get('/', authMiddleware.optionalAuth, async (req, res) => {
       query.department = new RegExp(department.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
     }
 
-    if (filter === 'upcoming') {
+    if (activeFilter === 'upcoming') {
       query.lifecycleStatus = { $in: ['upcoming', 'live', 'rescheduled', 'postponed'] };
-    } else if (filter === 'past') {
+    } else if (activeFilter === 'past') {
       query.lifecycleStatus = { $in: ['completed', 'archived'] };
-    } else if (filter === 'this_week') {
+    } else if (activeFilter === 'this_week') {
       const now = new Date();
       const in7Days = new Date();
       in7Days.setDate(in7Days.getDate() + 7);
@@ -368,19 +388,18 @@ router.get('/', authMiddleware.optionalAuth, async (req, res) => {
 
     // Visibility gating: never leak private / invite-only / non-member community/group events
     let visibilityClause;
-    if (req.user?.role === 'admin') {
+    if (req.user?.role === 'admin' && scope !== 'mine') {
       visibilityClause = null;
     } else if (userId) {
       const ctx = await getUserScopedContextIds(userId);
       visibilityClause = {
         $or: [
-          { visibility: { $in: ['public', 'college', null] } },
-          { visibility: { $exists: false } },
+          ...(scope === 'mine' ? [] : [{ visibility: { $in: ['public', 'college', null] } }, { visibility: { $exists: false } }]),
           { hostedBy: userId },
           { coOrganizers: userId },
           ...(ctx.registeredEventIds.length ? [{ _id: { $in: ctx.registeredEventIds } }] : []),
-          ...(ctx.communityIds.length ? [{ visibility: 'community', communityId: { $in: ctx.communityIds } }] : []),
-          ...(ctx.groupIds.length ? [{ visibility: 'group', studyGroupId: { $in: ctx.groupIds } }] : []),
+          ...(ctx.communityIds.length ? [{ communityId: { $in: ctx.communityIds } }] : []),
+          ...(ctx.groupIds.length ? [{ studyGroupId: { $in: ctx.groupIds } }] : []),
         ],
       };
     } else {

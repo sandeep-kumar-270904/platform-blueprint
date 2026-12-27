@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useState, useEffect } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { ChevronRight, ChevronLeft, CheckCircle2, Calendar, MapPin, Clock, Users, ArrowLeft, Image as ImageIcon, Check, AlertTriangle, AlertCircle } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
@@ -39,9 +39,12 @@ const EVENT_TYPES = [
 export default function EventCreate() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [currentStep, setCurrentStep] = useState(1);
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [myCommunities, setMyCommunities] = useState<any[]>([]);
+  const [myGroups, setMyGroups] = useState<any[]>([]);
   
   const [form, setForm] = useState({
     title: "",
@@ -50,9 +53,13 @@ export default function EventCreate() {
     description: "",
     tags: "",
     bannerImage: "",
-    visibility: "public",
-    communityId: "",
-    studyGroupId: "",
+    visibility: searchParams.get("communityId")
+      ? "community"
+      : searchParams.get("studyGroupId")
+      ? "group"
+      : "public",
+    communityId: searchParams.get("communityId") || "",
+    studyGroupId: searchParams.get("studyGroupId") || "",
 
     // Schedule
     startDate: "",
@@ -80,7 +87,28 @@ export default function EventCreate() {
     prizes: "",
     agendaText: "",
     speakersText: "",
+    questionsText: "",
   });
+
+  useEffect(() => {
+    const token = localStorage.getItem("token") || localStorage.getItem("accessToken");
+    if (!token) return;
+    const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+    fetch(`${API_URL}/api/communities?scope=mine`, { headers: { Authorization: `Bearer ${token}` } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        const list = Array.isArray(d?.communities) ? d.communities : Array.isArray(d) ? d : [];
+        setMyCommunities(list);
+      })
+      .catch(() => {});
+    fetch(`${API_URL}/api/study-groups?scope=mine`, { headers: { Authorization: `Bearer ${token}` } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        const list = Array.isArray(d?.groups) ? d.groups : Array.isArray(d) ? d : [];
+        setMyGroups(list);
+      })
+      .catch(() => {});
+  }, []);
 
   const validateStep = (step: number) => {
     const newErrors: Record<string, string> = {};
@@ -194,6 +222,15 @@ export default function EventCreate() {
         draft: isDraft,
         ...(parsedAgenda.length > 0 ? { agenda: parsedAgenda } : {}),
         ...(parsedSpeakers.length > 0 ? { speakers: parsedSpeakers } : {}),
+        ...(form.questionsText.trim()
+          ? {
+              registrationQuestions: form.questionsText
+                .split("\n")
+                .map((q) => q.trim())
+                .filter(Boolean)
+                .map((q) => ({ question: q, required: false })),
+            }
+          : {}),
       };
 
       if (['hackathon', 'competition', 'coding_contest'].includes(form.eventType)) {
@@ -383,11 +420,41 @@ export default function EventCreate() {
                             <SelectContent>
                               <SelectItem value="public">Public (Anyone on StudentHub)</SelectItem>
                               <SelectItem value="college">Campus / College Only</SelectItem>
+                              <SelectItem value="community">Community Members</SelectItem>
+                              <SelectItem value="group">Study Group Members</SelectItem>
                               <SelectItem value="invite_only">Invite Only</SelectItem>
                             </SelectContent>
                           </Select>
                         </div>
                       </div>
+
+                      {form.visibility === "community" && (
+                        <div className="space-y-2 animate-in fade-in">
+                          <Label>Associated Community</Label>
+                          <Select value={form.communityId} onValueChange={v => setForm({...form, communityId: v})}>
+                            <SelectTrigger><SelectValue placeholder="Select one of your communities..." /></SelectTrigger>
+                            <SelectContent>
+                              {myCommunities.map((c: any) => (
+                                <SelectItem key={c._id || c.id} value={String(c._id || c.id)}>{c.name}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      )}
+
+                      {form.visibility === "group" && (
+                        <div className="space-y-2 animate-in fade-in">
+                          <Label>Associated Study Group</Label>
+                          <Select value={form.studyGroupId} onValueChange={v => setForm({...form, studyGroupId: v})}>
+                            <SelectTrigger><SelectValue placeholder="Select one of your study groups..." /></SelectTrigger>
+                            <SelectContent>
+                              {myGroups.map((g: any) => (
+                                <SelectItem key={g._id || g.id} value={String(g._id || g.id)}>{g.name}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      )}
 
                       <div className="space-y-2">
                         <Label>Department or Club (Optional)</Label>
@@ -738,6 +805,15 @@ export default function EventCreate() {
                             placeholder={"Dr. Ananya Rao | Principal Architect | Distributed Systems lead"}
                             value={form.speakersText}
                             onChange={e => setForm({...form, speakersText: e.target.value})}
+                            rows={2}
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label>Registration Questions (Optional — one question per line)</Label>
+                          <Textarea
+                            placeholder={"What track or experience level are you joining with?\nDietary / accessibility notes"}
+                            value={form.questionsText}
+                            onChange={e => setForm({...form, questionsText: e.target.value})}
                             rows={2}
                           />
                         </div>

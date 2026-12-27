@@ -63,6 +63,8 @@ const EventDetail = () => {
   const [scanModalOpen, setScanModalOpen] = useState(false);
   const [ticketQr, setTicketQr] = useState<string | null>(null);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
+  const [regQuestionsOpen, setRegQuestionsOpen] = useState(false);
+  const [questionAnswers, setQuestionAnswers] = useState<Record<string, string>>({});
 
   const [countdown, setCountdown] = useState<string>("");
 
@@ -197,12 +199,7 @@ const EventDetail = () => {
     }
   };
 
-  const handleRegister = async () => {
-    if (!user) {
-      navigate("/auth");
-      return;
-    }
-    
+  const submitRegistration = async (answersPayload: Array<{ question: string; answer: string }> = []) => {
     const isFull = event?.capacity && (event?.registrationCount || 0) >= event?.capacity;
     const optimisticStatus = isFull ? 'waitlisted' : 'registered';
     const prevStatus = myStatus;
@@ -212,7 +209,8 @@ const EventDetail = () => {
       const token = localStorage.getItem('token');
       const res = await fetch(`${API_URL}/api/events/${id}/register`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' }
+        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ answers: answersPayload })
       });
       const data = await res.json();
       if (!res.ok) {
@@ -225,11 +223,24 @@ const EventDetail = () => {
       }
       setMyStatus(data.status); 
       setMyRegDetails({});
-      toast({ title: "Successfully Registered!" });
+      setRegQuestionsOpen(false);
+      toast({ title: data.status === 'pending' ? "Registration Submitted for Approval" : data.status === 'waitlisted' ? "Added to Waitlist!" : "Successfully Registered!" });
     } catch (err: any) {
       setMyStatus(prevStatus); // revert
       toast({ title: "Error", description: err.message, variant: "destructive" });
     }
+  };
+
+  const handleRegister = async () => {
+    if (!user) {
+      navigate("/auth");
+      return;
+    }
+    if (Array.isArray(event?.registrationQuestions) && event.registrationQuestions.length > 0 && !regQuestionsOpen) {
+      setRegQuestionsOpen(true);
+      return;
+    }
+    await submitRegistration([]);
   };
 
 
@@ -688,6 +699,26 @@ const EventDetail = () => {
               </section>
             )}
 
+            {/* ATTENDEE FEEDBACK / REVIEWS */}
+            {feedbacks.length > 0 && (
+              <section className="bg-card p-6 md:p-8 rounded-2xl border shadow-sm space-y-4">
+                <h2 className="text-xl font-bold flex items-center gap-2">
+                  <Star className="h-5 w-5 text-amber-500" /> Attendee Reviews ({feedbacks.length})
+                </h2>
+                <div className="space-y-3">
+                  {feedbacks.map((fb: any, idx: number) => (
+                    <div key={fb._id || idx} className="p-4 rounded-xl border bg-muted/15 space-y-1.5">
+                      <div className="flex items-center justify-between text-xs text-muted-foreground">
+                        <span className="font-semibold text-foreground">{fb.userId?.full_name || fb.userId?.username || "Attendee"}</span>
+                        <span className="text-amber-500 font-bold">{fb.rating}/5 ★</span>
+                      </div>
+                      {fb.reviewText && <p className="text-sm text-muted-foreground">{fb.reviewText}</p>}
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
             {/* EVENT DISCUSSION */}
             <section className="border-t pt-8">
               <h2 className="text-2xl font-bold mb-6 flex items-center gap-2"><MessageSquare className="h-5 w-5" /> Discussion</h2>
@@ -911,6 +942,43 @@ const EventDetail = () => {
           </div>
         </div>
       </div>
+
+      {/* Registration Questions Dialog */}
+      <Dialog open={regQuestionsOpen} onOpenChange={setRegQuestionsOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Complete Registration</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            {(event.registrationQuestions || []).map((q: any, idx: number) => {
+              const label = typeof q === 'string' ? q : q.question;
+              return (
+                <div key={idx} className="space-y-1.5">
+                  <Label>{label}</Label>
+                  <Input
+                    value={questionAnswers[label] || ""}
+                    onChange={(e) => setQuestionAnswers((prev) => ({ ...prev, [label]: e.target.value }))}
+                    placeholder="Your response..."
+                  />
+                </div>
+              );
+            })}
+            <Button
+              className="w-full"
+              onClick={() =>
+                submitRegistration(
+                  (event.registrationQuestions || []).map((q: any) => {
+                    const label = typeof q === 'string' ? q : q.question;
+                    return { question: label, answer: questionAnswers[label] || "" };
+                  })
+                )
+              }
+            >
+              Submit Registration
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* MOBILE STICKY ACTION BAR */}
       <div className="md:hidden fixed bottom-0 left-0 right-0 p-4 bg-background/80 backdrop-blur-xl border-t shadow-[0_-8px_30px_rgb(0,0,0,0.08)] z-50 animate-in slide-in-from-bottom-full duration-300">
