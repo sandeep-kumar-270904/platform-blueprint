@@ -369,16 +369,36 @@ const VirtualClassroom = ({ initialTab = 'all' }: VirtualClassroomProps) => {
 
             <div className="flex items-center gap-2 flex-wrap">
               <SyncStatusIndicator status={status} />
-              {user && (
-                <Button variant="outline" size="sm" className="rounded-xl" onClick={() => setCodeModal(true)}>
-                  <Hash className="h-3.5 w-3.5 mr-1" /> Join by Code
-                </Button>
-              )}
-              {user && (
-                <Button variant="outline" size="sm" className="rounded-xl border-primary/30 text-primary hover:bg-primary/5" onClick={() => setStudyRoomModal(true)}>
-                  <Timer className="h-3.5 w-3.5 mr-1" /> Open Study Room
-                </Button>
-              )}
+              <Button
+                variant="outline"
+                size="sm"
+                className="rounded-xl"
+                onClick={() => {
+                  if (!user) {
+                    toast({ title: "Sign in required", description: "Sign in to join a session by code." });
+                    navigate("/auth?redirect=/classrooms");
+                    return;
+                  }
+                  setCodeModal(true);
+                }}
+              >
+                <Hash className="h-3.5 w-3.5 mr-1" /> Join by Code
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="rounded-xl border-primary/30 text-primary hover:bg-primary/5"
+                onClick={() => {
+                  if (!user) {
+                    toast({ title: "Sign in required", description: "Sign in to open a live study room." });
+                    navigate("/auth?redirect=/study-rooms");
+                    return;
+                  }
+                  setStudyRoomModal(true);
+                }}
+              >
+                <Timer className="h-3.5 w-3.5 mr-1" /> Open Study Room
+              </Button>
               {user && (
                 <Button variant="outline" size="sm" className="rounded-xl" onClick={handleOpenHistory}>
                   My History
@@ -556,7 +576,7 @@ const VirtualClassroom = ({ initialTab = 'all' }: VirtualClassroomProps) => {
               {[
                 { key: "all", label: "Sessions", value: classrooms.length, tint: "bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300", icon: Video, interactive: true },
                 { key: "live", label: "Live Now", value: liveCount, tint: "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300", icon: Radio, interactive: true },
-                { key: "joined", label: "Your RSVPs", value: joinedCount, tint: "bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300", icon: CheckCircle2, interactive: true },
+                { key: "joined", label: "Joined", value: joinedCount, tint: "bg-amber-50 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300", icon: CheckCircle2, interactive: true },
                 { key: "free", label: "Access", value: "Free", tint: "bg-sky-50 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300", icon: Sparkles, interactive: false },
               ].map((stat) => {
                 const Icon = stat.icon;
@@ -809,8 +829,8 @@ const VirtualClassroom = ({ initialTab = 'all' }: VirtualClassroomProps) => {
               </Button>
             ))}
           </div>
-          <div className="flex items-center gap-2 shrink-0 md:w-auto">
-            <div className="flex items-center rounded-full border border-slate-200 dark:border-border bg-white dark:bg-card p-0.5">
+          <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+            <div className="flex items-center rounded-full border border-slate-200 dark:border-border bg-white dark:bg-card p-0.5 shrink-0">
               <Button
                 type="button"
                 size="icon"
@@ -833,7 +853,7 @@ const VirtualClassroom = ({ initialTab = 'all' }: VirtualClassroomProps) => {
               </Button>
             </div>
             <Select value={languageFilter} onValueChange={setLanguageFilter}>
-              <SelectTrigger className="w-[145px] rounded-full bg-white dark:bg-card">
+              <SelectTrigger className="w-[130px] sm:w-[145px] rounded-full bg-white dark:bg-card">
                 <SelectValue placeholder="Language" />
               </SelectTrigger>
               <SelectContent>
@@ -845,7 +865,7 @@ const VirtualClassroom = ({ initialTab = 'all' }: VirtualClassroomProps) => {
                 <SelectItem value="Hindi">Hindi</SelectItem>
               </SelectContent>
             </Select>
-            <div className="relative shrink-0 md:w-64 flex items-center gap-1">
+            <div className="relative flex-1 min-w-[200px] sm:flex-initial sm:w-64 flex items-center gap-1">
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input 
                 type="text" 
