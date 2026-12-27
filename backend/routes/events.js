@@ -350,7 +350,7 @@ router.post('/:id/register', authMiddleware, async (req, res) => {
       return res.status(400).json({ message: 'Already registered' });
     }
     
-    const skills = req.body.skills || '';
+    const skills = (req.body && req.body.skills) || '';
     
     // Atomic capacity check and reservation
     let status = 'registered';

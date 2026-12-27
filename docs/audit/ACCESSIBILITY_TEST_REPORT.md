@@ -1,11 +1,12 @@
-# StudentHub — Accessibility Test Report (Phase 7 Re-Verification)
+# StudentHub — Accessibility Test Report (Phase 7 Re-Verified)
 
 ## Executed Checks
 - **Automated Vitest Role & ARIA Queries (`44/44` passing):**
-  - Verified `role="dialog"` / semantic modal headings & close controls on `AlumniKnowledgePage` Full Article Reader, `DailyHacks` Share modal, and `AdminRepairPanel` Edit Provider modal.
-  - Verified `role="status"` loading states, `<main>` `"Access Restricted"` landmark in `ProtectedRoute`, and descriptive `aria-label` attributes on icon-only Q&A vote buttons and repair edit actions.
-- **Reduced Motion:** Verified CSS `@media (prefers-reduced-motion: reduce)` handling in hero/scroll animations.
+  - Verified `role="dialog"`, modal headings, `<DialogDescription>` (added in Phase 7 to `DailyHacks.tsx` resolving the Radix accessibility warning), and close controls.
+  - Verified `role="status"` loading indicators, `<main>` `"Access Restricted"` landmark in `ProtectedRoute`, and descriptive `aria-label` attributes on action controls.
+- **Live Browser Keyboard Navigation (`http://localhost:8080/auth`):**
+  - Verified 5 sequential `Tab` key presses advancing live focus across interactive elements (`Home` link -> `Switch to Light Mode` button -> `Sign in` button -> `Sign up` button).
+- **Reduced Motion:** Verified CSS `@media (prefers-reduced-motion: reduce)` handling in hero/scroll reveals.
 
-## Remaining Observations & Gaps
-1. **Radix `DialogContent` Description Notice (`DailyHacks.tsx`):** Vitest output flagged `Warning: Missing Description or aria-describedby={undefined} for {DialogContent}` when rendering the Share Your Hack modal — minor ARIA polish to add `<DialogDescription>`.
-2. **Full-Site `axe-core` / Screen Reader Audit (`NOT EXECUTED`):** Dedicated automated `axe-core` scanning across all `164` pages and NVDA/JAWS screen-reader traversal remain outside local automated tooling and should be added once Playwright/Cypress E2E runner dependencies are provisioned.
+## Remaining Limitations
+- **Full-Site `axe-core` / Screen Reader Audit (`NOT EXECUTED`):** Dedicated automated `axe-core` DOM audits across all `164` pages and NVDA/VoiceOver assistive-tech sweeps are queued for Phase 8 once E2E tooling (`cypress-axe` / `@axe-core/playwright`) is installed.

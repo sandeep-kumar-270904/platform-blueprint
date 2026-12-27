@@ -9,7 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Lightbulb, Heart, Bookmark, Loader2, Award, AlertCircle } from "lucide-react";
 import { api } from "@/lib/api";
@@ -205,6 +205,9 @@ const DailyHacks = () => {
                       <DialogTitle>
                         {selectedTab === "achievements" ? "Share an Achievement" : "Share a Daily Hack"}
                       </DialogTitle>
+                      <DialogDescription>
+                        Publish a practical workflow tip or learning milestone to the StudentHub community feed.
+                      </DialogDescription>
                     </DialogHeader>
                     <form onSubmit={handleShare} className="space-y-4">
                       <div className="space-y-1.5">

@@ -1,14 +1,14 @@
-# StudentHub — Reliability Test Report (Phase 7)
+# StudentHub — Reliability Test Report (Post-Phase 6 & 7)
 
 ## Verified Reliability Controls
-1. **Atomic Seat Accounting & Waitlist Promotion (`events.test.js`, `reservations.test.js`):**
-   - Concurrent registrations and cancellation waitlist promotion preserve exact capacity invariants (`registrationCount <= capacity`).
-2. **Brute-Force Account Lockout & Recovery (`auth.test.js`):**
-   - Verified `5` consecutive bad passwords enforce temporary `429 locked` state even when the 6th attempt uses the correct password.
-3. **Malformed Payload & Fuzz Stability (`qaReliabilityLoad.test.js`):**
-   - Malformed JSON requests return `400 Malformed JSON payload` cleanly without unhandled exceptions; invalid ObjectIds return `404`; ReDoS / NoSQL operator strings fail cleanly without `500` errors.
-4. **External Dependency Degradation (`phase3BackendRepairs.test.js`, `qaReliabilityLoad.test.js`):**
-   - Unconfigured `emailService` skips dispatch safely without crashing (`resolves.toBeUndefined()`), and unconfigured AI endpoints return explicit `503` errors rather than polluting MongoDB with synthetic transcripts (`aiService.js`).
+1. **Atomic Seat Allocation, Waitlist Promotion & Double-Cancel Prevention (`events.test.js`, `reservations.test.js`, `qaReliabilityLoad.test.js`):**
+   - Concurrent registrations preserve `registrationCount <= capacity`; cancelling a registration twice returns `404` without negative counts or orphan promotions.
+2. **Concurrent Stripe Webhook Atomic Lock (`qaReliabilityLoad.test.js`, `phase6Integrations.test.js`):**
+   - Unique `StripeEvent.eventId` claim blocks concurrent duplicate webhook deliveries (`E11000` -> `{ received: true, duplicate: true }`) and allows retry recovery on `'failed'` status.
+3. **Express 5 Empty-Body Resilience (`events.js`):**
+   - Repaired `req.body.skills` crash on body-less `POST /api/events/:id/register` (`200 OK`).
+4. **Brute-Force Lockout (`auth.test.js`), Fuzzing & External Failure Isolation (`qaReliabilityLoad.test.js`, `phase6Integrations.test.js`):**
+   - `5` bad passwords enforce `429` lock; malformed JSON returns `400`; unconfigured AI/Stripe/Video/Calendar/Push services fail closed (`503`) cleanly without corrupting state.
 
-## Long-Running Soak & Worker Caveat
-- Extended multi-hour memory/connection soak tests were not executed during Phase 7; hourly cron workers in `backend/server.js` were inspected cleanly in Phase 3 without long-duration runtime soak telemetry.
+## Multi-Hour Soak Limitation
+- Multi-hour background soak runs for long-lived worker memory drift were not executed in Phase 7 and should be monitored under staging APM.

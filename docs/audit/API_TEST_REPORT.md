@@ -1,18 +1,19 @@
 # StudentHub — Backend API Test Report (Phase 7)
 
 **Command:** `npm --prefix backend test -- --runInBand`  
-**Result:** **PASSED — `11 / 11` test suites, `39 / 39` tests passed** (`38.65s`, zero skipped).
+**Result:** **PASSED — `12 / 12` test suites, `46 / 46` tests passed** (`55.49s`, zero skipped).
 
-| Suite | Scope & Status | Verified Behaviors |
-|---|---|---|
-| `tests/auth.test.js` *(Repaired)* | **PASSED (`3`)** | Register field validation (`400`), bcrypt hashing + JWT signing, duplicate registration (`400`), wrong password (`401`), 5-strike account lockout (`429`). |
-| `tests/events.test.js` *(Repaired)* | **PASSED (`2`)** | Missing fields/zero capacity rejection (`400`), event creation (`201`), atomic capacity registration, duplicate registration rejection (`400`), waitlisting, waitlist promotion on `DELETE /register`. |
-| `tests/teams.test.js` *(Repaired)* | **PASSED (`1`)** | Team creation (`201`), pagination `limit=1` enforcement, non-owner `PUT`/`DELETE` `403`, owner update & soft delete. |
-| `tests/reservations.test.js` *(Repaired)* | **PASSED (`1`)** | 5 simultaneous `POST /api/events/:id/register` requests against `capacity: 2` admit exactly `2` registered and `3` waitlisted (`registrationCount === 2`). |
-| `tests/resume.test.js` *(Repaired)* | **PASSED (`1`)** | Anonymous `401`, resume create (`201` + `isDefault: true`), cross-user `403` on read/write, stripping `atsScore` & `user_id` mass assignment, owner delete. |
-| `tests/health.test.js` *(Repaired)* | **PASSED (`1`)** | Verifies `/api/health` schema, DB state reporting, and disabled `x-powered-by` / security headers. |
-| `tests/integration/qaReliabilityLoad.test.js` *(New)* | **PASSED (`4`)** | Malformed JSON `400` recovery, invalid ObjectId `404`, ReDoS/NoSQL operator fuzzing (`200`), real `middleware/sanitize.js` script stripping, unconfigured `emailService` tolerance, 60-request burst load (`0` errors). |
-| `tests/classrooms.test.js` | **PASSED** | Free/invite-code virtual classroom lifecycle & Socket.IO room authorization. |
-| `tests/phase1Security.test.js` | **PASSED** | Auth, uploads private ACL, OA answer filtering, role middleware, socket JWT handshake. |
-| `tests/phase3BackendRepairs.test.js` | **PASSED** | Admin RBAC, Stripe webhook fail-closed & tier protection, referral/roommate OTP CSPRNG, repair routes, mentors, AI `503` unconfigured behavior. |
-| `tests/phase4SecurityAudit.test.js` | **PASSED** | `/api/creators/admin/*` BFLA, SSRF blocklist, Calendar OAuth state purpose, headers, `/api/admin/{collections,analytics}` RBAC + user hash projection. |
+| Suite | Tests | Scope & Status | Verified Behaviors |
+|---|---|---|---|
+| `tests/auth.test.js` | `3` | **PASSED** | Register validation, bcrypt + JWT, duplicate rejection, wrong password `401`, 5-strike account lockout (`429`). |
+| `tests/events.test.js` | `2` | **PASSED** | Capacity registration, duplicate rejection, waitlist + atomic promotion on `DELETE /register`. |
+| `tests/teams.test.js` | `1` | **PASSED** | Team creation (`201`), pagination `limit=1`, non-owner `403`, owner update & delete. |
+| `tests/reservations.test.js` | `1` | **PASSED** | 5 concurrent registrations on capacity-2 event admit `2` & waitlist `3` safely. |
+| `tests/resume.test.js` | `1` | **PASSED** | Unauth `401`, create `201`, cross-user `403`, mass-assignment stripping (`atsScore`, `user_id`), delete. |
+| `tests/health.test.js` | `1` | **PASSED** | `/api/health` payload, DB state, security headers & disabled `x-powered-by`. |
+| `tests/classrooms.test.js` | `3` | **PASSED** | Free/invite-code classroom lifecycle & Socket.IO room authorization. |
+| `tests/phase1Security.test.js` | `13` | **PASSED** | Auth, uploads private ACL, OA filtering, role middleware, socket JWT handshake. |
+| `tests/phase3BackendRepairs.test.js` | `10` | **PASSED** | Admin RBAC, Stripe webhook fail-closed, referral/roommate OTP CSPRNG, repair/mentor routes, AI `503`. |
+| `tests/phase4SecurityAudit.test.js` | `6` | **PASSED** | `/creators/admin/*` BFLA, SSRF blocklist, Calendar state JWT `purpose`, headers, ReDoS, `/admin/*` RBAC + projections. |
+| `tests/integration/phase6Integrations.test.js` | `5` | **PASSED** | Phase 6 AI fail-closed (`503`) + mocked SDK parsing/quota, Stripe checkout `503`, `/mock-success` `410`, webhook lifecycle/idempotency/refunds, Push/Calendar/OAuth `503`, `notifyUser`, `apiSyncService` SSRF block. |
+| `tests/integration/qaReliabilityLoad.test.js` | `6` | **PASSED** | Malformed JSON `400`, invalid ID `404`, ReDoS/NoSQL fuzzing, direct `sanitizeMiddleware` XSS scrubbing, `emailService` outage resilience, 60-req burst, double-cancel `404` guard, concurrent Stripe webhook `event.id` race dedup. |

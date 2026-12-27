@@ -245,6 +245,7 @@ describe("Phase 5 Frontend Engineering & Repair Verification", () => {
     });
 
     fireEvent.click(screen.getByRole("button", { name: /Share Your Hack/i }));
+    expect(screen.getByText(/Publish a practical workflow tip or learning milestone/i)).toBeTruthy();
     fireEvent.change(screen.getByLabelText(/Details/i), {
       target: { value: "Review flashcards for 15 minutes right after lecture." },
     });

@@ -1,11 +1,11 @@
 # StudentHub — Browser & Device Compatibility Report (Phase 7)
 
-## Tested Combinations (`http://localhost:8080`)
-| Browser / Engine | Viewport(s) | Routes Tested | Result & Observed Notes |
+## Tested Combinations (`http://localhost:8080` + `:5000`)
+| Browser / Engine | Viewport(s) | Scope Executed | Result & Observed Notes |
 |---|---|---|---|
-| **Chromium (Playwright Browser Verifier)** | Desktop `1280x800` | `/`, `/admin` -> `/auth`, `Sign in` modal | **PASSED:** `0` console errors, `0` failed HTTP requests, `0` horizontal overflow (`scrollWidth <= innerWidth`). Minor visual overlap of top-right floating `Home` / theme pill over `/auth` decorative background artwork. |
-| **Chromium (Playwright Browser Verifier)** | Mobile `390x844` | `/`, `/admin` -> `/auth`, `Sign in` modal | **PASSED:** `0` console errors, `0` horizontal overflow (`overflowing: []`). `End`-key instant jump left mobile footer invisible until incremental wheel scroll triggered `IntersectionObserver`. |
+| **Chromium (Playwright Browser Verifier)** | Desktop `1280x800` | `/`, `/auth` sign-up flow, `/dashboard`, `/notes`, `/events`, `/mentors`, `/team-hunt`, `/notifications` -> `/settings/notifications`, `/admin` RBAC | **PASSED:** `0` console errors, `0` HTTP `>= 400` / `>= 500` failures across all routes after `/notifications` redirect fix. |
+| **Chromium (Playwright Browser Verifier)** | Mobile `390x844` | `/`, `/events`, `/dashboard` + mobile nav drawer | **PASSED:** `0` console errors, `0` document horizontal overflow (`html`/`body`/`header` width `382.4px <= 390px`, `main` `342.4px–345.8px <= 390px`, `wideEls: []`). Mobile drawer (`300px x 844px`) opened cleanly. |
 
 ## Untested Combinations (`NOT EXECUTED`)
-- **Firefox (Gecko)** & **Safari (WebKit / iOS):** Not installed / unavailable in this Windows verification environment; cross-browser testing on WebKit and Gecko remains unverified and is recommended prior to broad public release.
-- **Tablet (`768px–1024px`) Dedicated Live Audit:** Audited structurally via Tailwind `md:`/`lg:` breakpoints in Vitest/code review; interactive tablet browser verification pending CI E2E matrix expansion.
+- **Firefox (Gecko)** & **Safari (WebKit / iOS):** Unavailable in this Windows host environment; cross-browser testing on Gecko and WebKit remains unverified.
+- **Dedicated Tablet (`768px–1024px`) Live Matrix:** Tailwind `md:`/`lg:` responsive breakpoints inspected structurally; live tablet Playwright session queued for CI cross-browser matrix.

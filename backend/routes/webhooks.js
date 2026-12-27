@@ -61,17 +61,23 @@ router.post('/stripe', express.raw({ type: 'application/json' }), async (req, re
     return res.status(400).send(`Webhook Error: ${err.message}`);
   }
 
-  // Idempotency check across webhook deliveries
+  // Atomic idempotency claim across concurrent webhook deliveries & replays
   if (event?.id) {
-    const existing = await StripeEvent.findOne({ eventId: event.id });
-    if (existing && existing.status === 'processed') {
-      return res.json({ received: true, duplicate: true });
+    try {
+      const retryClaim = await StripeEvent.findOneAndUpdate(
+        { eventId: event.id, status: 'failed' },
+        { $set: { type: event.type, status: 'processing', errorMessage: null } },
+        { returnDocument: 'after' }
+      );
+      if (!retryClaim) {
+        await StripeEvent.create({ eventId: event.id, type: event.type, status: 'processing' });
+      }
+    } catch (dupErr) {
+      if (dupErr && dupErr.code === 11000) {
+        return res.json({ received: true, duplicate: true });
+      }
+      throw dupErr;
     }
-    await StripeEvent.findOneAndUpdate(
-      { eventId: event.id },
-      { $set: { type: event.type, status: 'processing', errorMessage: null } },
-      { upsert: true }
-    );
   }
 
   try {
