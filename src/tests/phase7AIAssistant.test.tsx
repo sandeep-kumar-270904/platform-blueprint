@@ -191,11 +191,19 @@ describe('Phase 7 StudentHub AI Assistant & Intelligence UI', () => {
     expect(screen.getByText('StudentHub AI Quick Helper')).toBeTruthy();
     expect(screen.getByText('SWE Intern')).toBeTruthy();
 
-    global.fetch = vi.fn().mockResolvedValue({
+    const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({ preferences: { toggles: { phase7: { ai_study_reminders: false, ai_document_analysis: true } } } }),
     } as any);
+    global.fetch = fetchMock;
     renderWithProviders(<NotificationSettings />, '/settings/notifications');
     await waitFor(() => expect(screen.getByText('AI Assistant & Smart Study Alerts')).toBeTruthy());
+
+    fireEvent.click(screen.getByRole('button', { name: /Save Preferences/i }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('/api/settings/notifications'), expect.objectContaining({ method: 'PUT' })));
+    const putCall = fetchMock.mock.calls.find((c) => c[1]?.method === 'PUT');
+    const sentBody = JSON.parse(putCall?.[1]?.body || '{}');
+    expect(sentBody.preferences?.toggles?.phase6).toBeTruthy();
+    expect(sentBody.preferences?.toggles?.phase7).toBeTruthy();
   });
 });

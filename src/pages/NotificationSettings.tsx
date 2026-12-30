@@ -447,7 +447,9 @@ export default function NotificationSettings() {
               phase2: preferences.phase2,
               phase3: preferences.phase3,
               phase4: preferences.phase4,
-              phase5: preferences.phase5
+              phase5: preferences.phase5,
+              phase6: preferences.phase6,
+              phase7: preferences.phase7
             }
           }
         })
