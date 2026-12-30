@@ -581,7 +581,7 @@ export default function SkillSwap() {
                               {session.status === 'scheduled' && (
                                 <>
                                   <Button size="sm" variant="outline" onClick={() => {
-                                    window.open(`${import.meta.env.VITE_API_URL || 'http://localhost:5000/api'}/skill-swap/sessions/${session._id}/ics`, '_blank');
+                                    window.open(`${import.meta.env.VITE_API_URL || 'http://localhost:5000/api'}/skill-swap/sessions/${encodeURIComponent(session._id)}/ics`, '_blank', 'noopener,noreferrer');
                                   }}>
                                     <Calendar className="mr-2 h-4 w-4" /> Add to Calendar
                                   </Button>

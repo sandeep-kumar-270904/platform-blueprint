@@ -166,6 +166,90 @@ router.get('/import-template', (req, res) => {
   res.send(template);
 });
 
+// GET /api/quizzes/check-skill?skill=X (registered before /:id)
+router.get('/check-skill', authMiddleware, async (req, res) => {
+  try {
+    const { skill } = req.query;
+    if (!skill) return res.status(400).json({ message: 'Skill required' });
+    
+    // Check if any quiz category exactly matches (case-insensitive) the skill
+    const quiz = await Quiz.findOne({ category: { $regex: buildSafeRegex(skill, 'i', true) }, status: 'published' });
+    if (quiz) {
+      return res.json({ exists: true, quizId: quiz._id });
+    }
+    res.json({ exists: false });
+  } catch (err) {
+    res.status(500).json({ message: 'Server error', error: err.message });
+  }
+});
+
+
+// Global Leaderboard (registered before /:id)
+router.get('/leaderboards', async (req, res) => {
+  try {
+    const { scope, institutionId } = req.query; // 'global' or 'institution'
+    
+    let matchStage = { status: 'completed' };
+    
+    if (scope === 'institution' && institutionId) {
+      const User = require('../models/User');
+      const usersInInst = await User.find({ institutionId }).select('_id');
+      const userIds = usersInInst.map(u => u._id);
+      matchStage.user = { $in: userIds };
+    }
+
+    const leaders = await QuizAttempt.aggregate([
+      { $match: matchStage },
+      { $group: {
+        _id: "$user",
+        totalScore: { $sum: "$score" },
+        quizzesTaken: { $sum: 1 }
+      }},
+      { $sort: { totalScore: -1 } },
+      { $limit: 10 }
+    ]);
+    
+    const User = require('../models/User');
+    const populated = await User.populate(leaders, { path: '_id', select: 'username full_name avatar_url' });
+    
+    res.json(populated.map(p => ({
+      user: p._id,
+      score: p.totalScore,
+      quizzesTaken: p.quizzesTaken
+    })));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+
+router.get('/recommendations', authMiddleware, async (req, res) => {
+  try {
+    const QuizAttempt = require('../models/QuizAttempt');
+    // Simple recommendation: quizzes in categories where user scored < 70% recently
+    const recent = await QuizAttempt.find({ user: req.user.id, status: 'completed' })
+      .sort({ completedAt: -1 })
+      .limit(10)
+      .populate('quiz');
+      
+    const weakCategories = new Set();
+    recent.forEach(att => {
+      if (att.percentageScore < 70 && att.quiz?.category) {
+        weakCategories.add(att.quiz.category);
+      }
+    });
+
+    const recs = await Quiz.find({ 
+      status: 'published',
+      category: { $in: Array.from(weakCategories) }
+    }).limit(5);
+
+    res.json(recs);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // GET /api/quizzes/:id
 router.get('/:id', async (req, res) => {
   try {
@@ -598,6 +682,77 @@ router.get('/:id/leaderboard', async (req, res) => {
   }
 });
 
+// POST /api/quizzes/adaptive/start (registered before /:id/start)
+router.post('/adaptive/start', authMiddleware, async (req, res) => {
+  try {
+    const { bankId } = req.body;
+    if (!bankId) return res.status(400).json({ message: 'bankId is required' });
+
+    const bank = await QuestionBank.findById(bankId);
+    if (!bank) return res.status(404).json({ message: 'Bank not found' });
+    if (bank.questions.length === 0) return res.status(400).json({ message: 'Bank has no questions' });
+
+    const quiz = new Quiz({
+      title: `Adaptive Practice: ${bank.title}`,
+      description: 'System-generated adaptive practice session',
+      category: bank.category,
+      createdBy: req.user.id,
+      mode: 'adaptive_practice',
+      difficulty: 'medium',
+      durationMinutes: 60,
+      questions: bank.questions.map(q => ({
+        bankQuestionId: q._id,
+        questionText: q.questionText,
+        options: q.options,
+        correctOptionIndex: q.correctOptionIndex,
+        explanation: q.explanation,
+        points: 1,
+        authorDifficulty: q.authorDifficulty,
+        calibratedDifficulty: q.calibratedDifficulty,
+        source: q.source
+      })),
+      status: 'draft'
+    });
+    await quiz.save();
+
+    const answers = quiz.questions.map((q, idx) => ({
+      questionIndex: idx,
+      questionSnapshot: {
+        text: q.questionText,
+        options: q.options,
+        correctIndex: q.correctOptionIndex,
+        explanation: q.explanation,
+        authorDifficulty: q.authorDifficulty,
+        calibratedDifficulty: q.calibratedDifficulty,
+        bankQuestionId: q.bankQuestionId,
+        points: q.points || 1
+      },
+      selectedOptionIndex: -1,
+      isCorrect: false,
+      timeTakenSeconds: 0
+    }));
+
+    const newAttempt = new QuizAttempt({
+      quiz: quiz._id,
+      user: req.user.id,
+      startedAt: new Date(),
+      status: 'in_progress',
+      score: 0,
+      totalPossibleScore: 0,
+      percentageScore: 0,
+      answers,
+      mode: 'adaptive_practice'
+    });
+    await newAttempt.save();
+
+    const takingQuiz = serializeQuizForTaking(quiz);
+
+    res.status(201).json({ attempt: serializeAttemptForTaking(newAttempt), quiz: takingQuiz });
+  } catch (error) {
+    res.status(500).json({ message: 'Server error', error: error.message });
+  }
+});
+
 // POST /api/quizzes/:id/start
 router.post('/:id/start', authMiddleware, async (req, res) => {
   try {
@@ -683,81 +838,6 @@ router.post('/:id/start', authMiddleware, async (req, res) => {
     await newAttempt.save();
 
     res.status(201).json({ attempt: serializeAttemptForTaking(newAttempt), quiz: serializeQuizForTaking(quiz) });
-  } catch (error) {
-    res.status(500).json({ message: 'Server error', error: error.message });
-  }
-});
-
-// POST /api/quizzes/adaptive/start
-router.post('/adaptive/start', authMiddleware, async (req, res) => {
-  try {
-    const { bankId } = req.body;
-    if (!bankId) return res.status(400).json({ message: 'bankId is required' });
-
-    const bank = await QuestionBank.findById(bankId);
-    if (!bank) return res.status(404).json({ message: 'Bank not found' });
-    if (bank.questions.length === 0) return res.status(400).json({ message: 'Bank has no questions' });
-
-    // Create an ephemeral Quiz for this session
-    const quiz = new Quiz({
-      title: `Adaptive Practice: ${bank.title}`,
-      description: 'System-generated adaptive practice session',
-      category: bank.category,
-      createdBy: req.user.id,
-      mode: 'adaptive_practice',
-      difficulty: 'medium',
-      durationMinutes: 60, // Arbitrary large number
-      questions: bank.questions.map(q => ({
-        bankQuestionId: q._id,
-        questionText: q.questionText,
-        options: q.options,
-        correctOptionIndex: q.correctOptionIndex,
-        explanation: q.explanation,
-        points: 1,
-        authorDifficulty: q.authorDifficulty,
-        calibratedDifficulty: q.calibratedDifficulty,
-        source: q.source
-      })),
-      status: 'draft' // Hide from public listings
-    });
-    await quiz.save();
-
-    const answers = quiz.questions.map((q, idx) => ({
-      questionIndex: idx,
-      questionSnapshot: {
-        text: q.questionText,
-        options: q.options,
-        correctIndex: q.correctOptionIndex,
-        explanation: q.explanation,
-        authorDifficulty: q.authorDifficulty,
-        calibratedDifficulty: q.calibratedDifficulty,
-        bankQuestionId: q.bankQuestionId,
-        points: q.points || 1
-      },
-      selectedOptionIndex: -1,
-      isCorrect: false,
-      timeTakenSeconds: 0
-    }));
-
-    const newAttempt = new QuizAttempt({
-      quiz: quiz._id,
-      user: req.user.id,
-      startedAt: new Date(),
-      status: 'in_progress',
-      score: 0,
-      totalPossibleScore: 0,
-      percentageScore: 0,
-      answers,
-      mode: 'adaptive_practice'
-    });
-    await newAttempt.save();
-
-    // Include calibratedDifficulty/authorDifficulty in the taking payload so frontend can sort
-    const takingQuiz = serializeQuizForTaking(quiz);
-    // serialize strips correctOptionIndex and explanation, which is correct.
-    // It keeps calibratedDifficulty and authorDifficulty.
-
-    res.status(201).json({ attempt: serializeAttemptForTaking(newAttempt), quiz: takingQuiz });
   } catch (error) {
     res.status(500).json({ message: 'Server error', error: error.message });
   }
@@ -1010,98 +1090,6 @@ Return ONLY a valid JSON object matching this schema (do not include markdown bl
   }
 });
 
-
-
-// GET /api/quizzes/check-skill?skill=X
-router.get('/check-skill', authMiddleware, async (req, res) => {
-  try {
-    const { skill } = req.query;
-    if (!skill) return res.status(400).json({ message: 'Skill required' });
-    
-    // Check if any quiz category exactly matches (case-insensitive) the skill
-    const quiz = await Quiz.findOne({ category: { $regex: buildSafeRegex(skill, 'i', true) }, status: 'published' });
-    if (quiz) {
-      return res.json({ exists: true, quizId: quiz._id });
-    }
-    res.json({ exists: false });
-  } catch (err) {
-    res.status(500).json({ message: 'Server error', error: err.message });
-  }
-});
-
-
-// Global Leaderboard
-router.get('/leaderboards', async (req, res) => {
-  try {
-    const { scope, institutionId } = req.query; // 'global' or 'institution'
-    
-    let matchStage = { status: 'completed' };
-    
-    // If we want institution scoped, we must join Quiz to check its institutionId
-    // Alternatively, filter by users who belong to the same institution
-    // The requirement says: "Institution-scoped leaderboards: 'top scorers at [Institution]' in addition to global"
-    // So we filter QuizAttempts by users who have the same institutionId.
-    
-    if (scope === 'institution' && institutionId) {
-      // Find all users in this institution
-      const User = require('../models/User');
-      const usersInInst = await User.find({ institutionId }).select('_id');
-      const userIds = usersInInst.map(u => u._id);
-      matchStage.user = { $in: userIds };
-    }
-
-    const leaders = await QuizAttempt.aggregate([
-      { $match: matchStage },
-      { $group: {
-        _id: "$user",
-        totalScore: { $sum: "$score" },
-        quizzesTaken: { $sum: 1 }
-      }},
-      { $sort: { totalScore: -1 } },
-      { $limit: 10 }
-    ]);
-    
-    const User = require('../models/User');
-    const populated = await User.populate(leaders, { path: '_id', select: 'username full_name avatar_url' });
-    
-    res.json(populated.map(p => ({
-      user: p._id,
-      score: p.totalScore,
-      quizzesTaken: p.quizzesTaken
-    })));
-  } catch (err) {
-    res.status(500).json({ message: err.message });
-  }
-});
-
-
-router.get('/recommendations', authMiddleware, async (req, res) => {
-  try {
-    const QuizAttempt = require('../models/QuizAttempt');
-    // Simple recommendation: quizzes in categories where user scored < 70% recently
-    const recent = await QuizAttempt.find({ user: req.user.id, status: 'completed' })
-      .sort({ completedAt: -1 })
-      .limit(10)
-      .populate('quiz');
-      
-    const weakCategories = new Set();
-    recent.forEach(att => {
-      if (att.percentageScore < 70 && att.quiz?.category) {
-        weakCategories.add(att.quiz.category);
-      }
-    });
-
-    // Find new quizzes in these categories
-    const recs = await Quiz.find({ 
-      status: 'published',
-      category: { $in: Array.from(weakCategories) }
-    }).limit(5);
-
-    res.json(recs);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
 
 
 router.post('/:id/dispute', authMiddleware, async (req, res) => {

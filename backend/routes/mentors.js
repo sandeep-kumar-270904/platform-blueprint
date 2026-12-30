@@ -211,6 +211,45 @@ router.get('/recommendations', authMiddleware, async (req, res) => {
   }
 });
 
+// GET /api/mentors/analytics - Mentor Analytics Dashboard (registered before /:id)
+router.get('/analytics', authMiddleware, async (req, res) => {
+  try {
+    const mentor = await MentorProfile.findOne({ user_id: req.user.id });
+    if (!mentor) return res.status(404).json({ message: 'Mentor profile not found' });
+
+    const bookings = await MentorBooking.find({ mentorId: mentor._id }).lean();
+    
+    // Calculate metrics
+    const totalEarnings = bookings
+      .filter(b => b.paymentStatus === 'paid' && b.status === 'completed')
+      .reduce((sum, b) => sum + (b.chargedAmount || b.pricePaid), 0);
+      
+    const totalBookings = bookings.length;
+    const completedBookings = bookings.filter(b => b.status === 'completed').length;
+    const noShows = bookings.filter(b => b.status === 'no-show').length;
+    const noShowRate = totalBookings > 0 ? (noShows / totalBookings) * 100 : 0;
+    
+    // Group by month for chart
+    const sessionsByMonth = {};
+    bookings.forEach(b => {
+      const month = new Date(b.scheduledAt).toLocaleString('default', { month: 'short', year: 'numeric' });
+      sessionsByMonth[month] = (sessionsByMonth[month] || 0) + 1;
+    });
+
+    res.json({
+      totalEarnings,
+      totalBookings,
+      completedBookings,
+      noShowRate,
+      rating: mentor.rating,
+      reviewsCount: mentor.reviewsCount,
+      sessionsByMonth: Object.keys(sessionsByMonth).map(k => ({ month: k, count: sessionsByMonth[k] }))
+    });
+  } catch (err) {
+    res.status(500).json({ message: 'Server error fetching analytics', error: err.message });
+  }
+});
+
 // GET single mentor profile by ID
 router.get('/:id', async (req, res) => {
   try {
@@ -811,45 +850,6 @@ router.get('/dashboard/sessions', authMiddleware, async (req, res) => {
     res.json({ profile: mentor, bookings });
   } catch (err) {
     res.status(500).json({ message: 'Server error', error: err.message });
-  }
-});
-
-// GET /api/mentors/analytics - Mentor Analytics Dashboard
-router.get('/analytics', authMiddleware, async (req, res) => {
-  try {
-    const mentor = await MentorProfile.findOne({ user_id: req.user.id });
-    if (!mentor) return res.status(404).json({ message: 'Mentor profile not found' });
-
-    const bookings = await MentorBooking.find({ mentorId: mentor._id }).lean();
-    
-    // Calculate metrics
-    const totalEarnings = bookings
-      .filter(b => b.paymentStatus === 'paid' && b.status === 'completed')
-      .reduce((sum, b) => sum + (b.chargedAmount || b.pricePaid), 0);
-      
-    const totalBookings = bookings.length;
-    const completedBookings = bookings.filter(b => b.status === 'completed').length;
-    const noShows = bookings.filter(b => b.status === 'no-show').length;
-    const noShowRate = totalBookings > 0 ? (noShows / totalBookings) * 100 : 0;
-    
-    // Group by month for chart
-    const sessionsByMonth = {};
-    bookings.forEach(b => {
-      const month = new Date(b.scheduledAt).toLocaleString('default', { month: 'short', year: 'numeric' });
-      sessionsByMonth[month] = (sessionsByMonth[month] || 0) + 1;
-    });
-
-    res.json({
-      totalEarnings,
-      totalBookings,
-      completedBookings,
-      noShowRate,
-      rating: mentor.rating,
-      reviewsCount: mentor.reviewsCount,
-      sessionsByMonth: Object.keys(sessionsByMonth).map(k => ({ month: k, count: sessionsByMonth[k] }))
-    });
-  } catch (err) {
-    res.status(500).json({ message: 'Server error fetching analytics', error: err.message });
   }
 });
 

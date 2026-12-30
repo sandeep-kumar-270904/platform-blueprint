@@ -108,7 +108,7 @@ export const PortfolioEditorPage = () => {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => window.open(`/portfolio/${portfolio.slug}`, '_blank')}
+                      onClick={() => window.open(`/portfolio/${encodeURIComponent(portfolio.slug)}`, '_blank', 'noopener,noreferrer')}
                       className="gap-1.5"
                     >
                       <ExternalLink className="h-3.5 w-3.5" /> View Live

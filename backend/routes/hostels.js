@@ -348,6 +348,17 @@ router.post('/:id/report', auth, async (req, res) => {
   }
 });
 
+// GET /api/hostels/saved - Get saved hostels (must be registered before /:id)
+router.get('/saved', auth, async (req, res) => {
+  try {
+    const user = await User.findById(req.user.id).populate('savedHostels');
+    res.json(user.savedHostels || []);
+  } catch (err) {
+    console.error(err.message);
+    res.status(500).send('Server Error');
+  }
+});
+
 // GET a single hostel by ID
 router.get('/:id', async (req, res) => {
   try {
@@ -616,17 +627,6 @@ router.put('/inquiries/:id/respond', auth, async (req, res) => {
 // ==========================================
 // VERIFICATION & SAVED HOSTEL ENDPOINTS
 // ==========================================
-
-// GET /api/hostels/saved - Get saved hostels
-router.get('/saved', auth, async (req, res) => {
-  try {
-    const user = await User.findById(req.user.id).populate('savedHostels');
-    res.json(user.savedHostels || []);
-  } catch (err) {
-    console.error(err.message);
-    res.status(500).send('Server Error');
-  }
-});
 
 // POST /api/hostels/:id/save - Save a hostel
 router.post('/:id/save', auth, async (req, res) => {

@@ -151,7 +151,7 @@ export function AdminEventsPanel() {
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                          <DropdownMenuItem onClick={() => window.open(`/events/${event._id}`, '_blank')}>
+                          <DropdownMenuItem onClick={() => window.open(`/events/${encodeURIComponent(event._id)}`, '_blank', 'noopener,noreferrer')}>
                             <Eye className="mr-2 h-4 w-4" /> View Public Page
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />

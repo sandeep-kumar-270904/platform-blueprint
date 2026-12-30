@@ -198,7 +198,7 @@ export function AdminTeamModeration({ institutionId }: { institutionId?: string 
                               </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
-                              <DropdownMenuItem onClick={() => window.open(`/teams/${team._id}`, '_blank')}>
+                              <DropdownMenuItem onClick={() => window.open(`/teams/${encodeURIComponent(team._id)}`, '_blank', 'noopener,noreferrer')}>
                                 <Eye className="mr-2 h-4 w-4" /> View Applicants
                               </DropdownMenuItem>
                               <DropdownMenuItem onClick={() => handleTeamAction(team._id, 'flag', { flag: !team.flagged })}>

@@ -59,6 +59,10 @@ router.get('/saved', protect, scholarshipController.getSavedScholarships);
 router.get('/applications', protect, scholarshipController.getApplications);
 router.get('/my-submitted', protect, scholarshipController.getMySubmitted);
 router.get('/matched', protect, scholarshipController.getMatchedScholarships);
+router.get('/my-dashboard', protect, scholarshipController.getDashboard);
+router.get('/my-dashboard/calendar', protect, scholarshipController.getCalendar);
+router.get('/reminder-preferences', protect, scholarshipController.getReminderPreferences);
+router.patch('/reminder-preferences', protect, scholarshipController.updateReminderPreferences);
 router.get('/:id', scholarshipController.getScholarshipDetails);
 
 router.post('/:id/apply', protect, scholarshipController.initiateApplication);
@@ -113,12 +117,6 @@ const userSubmissionLimiter = rateLimit({
 });
 
 router.post('/submit-user-found', protect, isNotBanned, userSubmissionLimiter, scholarshipController.submitUserFound);
-
-// Phase 2: Dashboard & Preferences
-router.get('/my-dashboard', protect, scholarshipController.getDashboard);
-router.get('/my-dashboard/calendar', protect, scholarshipController.getCalendar);
-router.get('/reminder-preferences', protect, scholarshipController.getReminderPreferences);
-router.patch('/reminder-preferences', protect, scholarshipController.updateReminderPreferences);
 
 // Phase 2: Calculator
 router.post('/calculate-aid', protect, scholarshipController.calculateAid);

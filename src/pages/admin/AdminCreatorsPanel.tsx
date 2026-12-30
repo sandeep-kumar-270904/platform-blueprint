@@ -115,7 +115,7 @@ export default function AdminCreatorsPanel() {
                             variant="outline" 
                             size="sm" 
                             className="h-8 px-2"
-                            onClick={() => window.open(`/creators?id=${item._id}`, '_blank')}
+                            onClick={() => window.open(`/creators?id=${encodeURIComponent(item._id)}`, '_blank', 'noopener,noreferrer')}
                           >
                             <Eye className="w-4 h-4" />
                           </Button>
