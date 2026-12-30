@@ -17,6 +17,7 @@ import { useRecentModules } from "@/hooks/useRecentModules";
 import { useCommandCenterData } from "@/hooks/useCommandCenterData";
 import { isAdminUser, isHostUser, isRecruiterUser } from "@/config/navigation";
 import { CareerCommandSection } from "@/components/dashboard/CareerCommandSection";
+import { LearningCommandSection } from "@/components/dashboard/LearningCommandSection";
 import { cn } from "@/lib/utils";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { sendConnectionRequest, acceptConnectionRequest } from "@/hooks/usePhase1Social";
@@ -1902,6 +1903,13 @@ export const DashboardOverview = ({
                 ))}
               </div>
             )}
+          </motion.div>
+
+          {/* Phase 6: Learning Workspace, Subjects, Notes, Planner & Academic Tasks */}
+          <motion.div variants={itemVariants}>
+            <LearningCommandSection
+              learning={cmdData.social?.learningWorkspaceOverview}
+            />
           </motion.div>
 
           {/* Phase 5: Opportunities, Applications, Placement Drives, Career Profile, Prep & Alumni */}

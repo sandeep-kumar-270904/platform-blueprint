@@ -90,6 +90,7 @@ export interface CommandCenterData {
       communityActivities: Array<any>;
     };
     careerOverview?: any;
+    learningWorkspaceOverview?: any;
   } | null;
   activityFeed: Array<{
     id: string;

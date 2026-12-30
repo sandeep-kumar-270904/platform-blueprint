@@ -59,6 +59,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import GroupChat from '@/components/study-groups/GroupChat';
 import GroupSessions from '@/components/study-groups/GroupSessions';
 import GroupSettings from '@/components/study-groups/GroupSettings';
+import { GroupSharedNotes } from '@/components/study-groups/GroupSharedNotes';
 import { ReportModal } from '@/components/study-groups/ReportModal';
 import { api } from '@/lib/api';
 import { io } from 'socket.io-client';
@@ -453,6 +454,7 @@ const StudyGroupDetail = () => {
               <TabsTrigger value="sessions" className="rounded-lg">Sessions</TabsTrigger>
               <TabsTrigger value="progress" className="rounded-lg">Members &amp; Progress</TabsTrigger>
               <TabsTrigger value="resources" className="rounded-lg">Shared Resources</TabsTrigger>
+              <TabsTrigger value="shared-notes" className="rounded-lg">Shared Notes</TabsTrigger>
               {isAdmin && <TabsTrigger value="settings" className="rounded-lg">Settings</TabsTrigger>}
             </TabsList>
           </div>
@@ -648,6 +650,10 @@ const StudyGroupDetail = () => {
                 )}
               </CardContent>
             </Card>
+          </TabsContent>
+
+          <TabsContent value="shared-notes">
+            <GroupSharedNotes groupId={group._id} />
           </TabsContent>
 
           {isAdmin && (

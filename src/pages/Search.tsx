@@ -41,6 +41,11 @@ const Search = () => {
     interviewExperiences?: any[];
     careerResources?: any[];
     alumniProfiles?: any[];
+    subjects?: any[];
+    workspaceNotes?: any[];
+    academicTasks?: any[];
+    learningGoals?: any[];
+    workspaceResources?: any[];
   }>({ colleges: [], events: [], courses: [] });
   
   useEffect(() => {
@@ -75,6 +80,11 @@ const Search = () => {
           interviewExperiences: data.interviewExperiences || [],
           careerResources: data.careerResources || [],
           alumniProfiles: data.alumniProfiles || [],
+          subjects: data.subjects || [],
+          workspaceNotes: data.workspaceNotes || [],
+          academicTasks: data.academicTasks || [],
+          learningGoals: data.learningGoals || [],
+          workspaceResources: data.workspaceResources || [],
         });
       })
       .catch(console.error)
@@ -647,6 +657,66 @@ const Search = () => {
                       <CardContent className="p-5 space-y-1.5">
                         <h3 className="font-semibold text-base line-clamp-1">{alum.userId?.full_name || 'Verified Alumni'}</h3>
                         <p className="text-sm text-muted-foreground">{alum.currentRole || 'Alumni'} at {alum.currentCompany || 'Industry'}</p>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {((results.subjects && results.subjects.length > 0) ||
+              (results.workspaceNotes && results.workspaceNotes.length > 0) ||
+              (results.academicTasks && results.academicTasks.length > 0) ||
+              (results.learningGoals && results.learningGoals.length > 0) ||
+              (results.workspaceResources && results.workspaceResources.length > 0)) && (
+              <div>
+                <div className="flex items-center justify-between mb-6">
+                  <h2 className="text-2xl font-bold flex items-center gap-2">
+                    <BookOpen className="h-5 w-5 text-blue-600" />
+                    My Learning Workspace
+                  </h2>
+                  <Badge variant="outline">Private Workspace Matches</Badge>
+                </div>
+                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                  {(results.subjects || []).map((sub: any) => (
+                    <Card key={`sub-${sub._id}`} className="hover:shadow-md transition-shadow cursor-pointer" onClick={() => navigate(`/learning/subjects/${sub._id}`)}>
+                      <CardContent className="p-5 space-y-1.5">
+                        <Badge variant="outline" className="text-[10px]">Subject</Badge>
+                        <h3 className="font-semibold text-base line-clamp-1">{sub.name}</h3>
+                        <p className="text-sm text-muted-foreground">{[sub.code, sub.semester].filter(Boolean).join(' · ') || 'Coursework'}</p>
+                      </CardContent>
+                    </Card>
+                  ))}
+                  {(results.workspaceNotes || []).map((note: any) => (
+                    <Card key={`wnote-${note._id}`} className="hover:shadow-md transition-shadow cursor-pointer" onClick={() => navigate(`/learning/notes?noteId=${note._id}`)}>
+                      <CardContent className="p-5 space-y-1.5">
+                        <Badge variant="secondary" className="text-[10px]">Workspace Note</Badge>
+                        <h3 className="font-semibold text-base line-clamp-1">{note.title}</h3>
+                        <p className="text-sm text-muted-foreground">{note.folder || 'General'}</p>
+                      </CardContent>
+                    </Card>
+                  ))}
+                  {(results.academicTasks || []).map((task: any) => (
+                    <Card key={`atask-${task._id}`} className="hover:shadow-md transition-shadow cursor-pointer" onClick={() => navigate('/learning/tasks')}>
+                      <CardContent className="p-5 space-y-1.5">
+                        <Badge variant="outline" className="text-[10px] capitalize">{task.taskType} · Student-Entered</Badge>
+                        <h3 className="font-semibold text-base line-clamp-1">{task.title}</h3>
+                      </CardContent>
+                    </Card>
+                  ))}
+                  {(results.learningGoals || []).map((goal: any) => (
+                    <Card key={`goal-${goal._id}`} className="hover:shadow-md transition-shadow cursor-pointer" onClick={() => navigate('/learning/planner')}>
+                      <CardContent className="p-5 space-y-1.5">
+                        <Badge variant="outline" className="text-[10px] capitalize">{goal.planPeriod} Goal</Badge>
+                        <h3 className="font-semibold text-base line-clamp-1">{goal.title}</h3>
+                      </CardContent>
+                    </Card>
+                  ))}
+                  {(results.workspaceResources || []).map((resItem: any) => (
+                    <Card key={`wres-${resItem._id}`} className="hover:shadow-md transition-shadow cursor-pointer" onClick={() => navigate('/learning/resources')}>
+                      <CardContent className="p-5 space-y-1.5">
+                        <Badge variant="outline" className="text-[10px] capitalize">{resItem.resourceType}</Badge>
+                        <h3 className="font-semibold text-base line-clamp-1">{resItem.title}</h3>
                       </CardContent>
                     </Card>
                   ))}

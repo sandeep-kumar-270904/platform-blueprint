@@ -1301,6 +1301,9 @@ router.get('/social-overview', authMiddleware, async (req, res) => {
       ].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
     };
 
+    const { buildLearningWorkspaceOverview } = require('./learningWorkspace');
+    const learningWorkspaceOverview = await buildLearningWorkspaceOverview(userId);
+
     res.json({
       suggestions,
       connectionStats: {
@@ -1361,7 +1364,8 @@ router.get('/social-overview', authMiddleware, async (req, res) => {
         todayReminders: pendingRemindersRaw,
         communityActivities: upcomingCommEvents
       },
-      careerOverview
+      careerOverview,
+      learningWorkspaceOverview
     });
   } catch (error) {
     console.error('Social overview error:', error);
@@ -1580,6 +1584,47 @@ router.get('/activity-feed', authMiddleware, async (req, res) => {
         subtitle: 'Placement Cell',
         href: `/placement/drives/${d._id}`,
         timestamp: d.createdAt
+      });
+    }
+
+    // Phase 6 Learning Workspace milestones (strictly owner-scoped titles/types; never leaks note body)
+    const AcademicTask = require('../models/AcademicTask');
+    const StudyGoal = require('../models/StudyGoal');
+    const StudySessionLog = require('../models/StudySessionLog');
+    const [recentTasks, recentGoals, recentStudyLogs] = await Promise.all([
+      AcademicTask.find({ userId, isArchived: false }).sort({ updatedAt: -1 }).limit(3).select('title taskType status updatedAt').lean(),
+      StudyGoal.find({ userId, status: { $ne: 'archived' } }).sort({ updatedAt: -1 }).limit(3).select('title planPeriod status updatedAt').lean(),
+      StudySessionLog.find({ userId }).sort({ endedAt: -1 }).limit(3).select('title durationMinutes endedAt recordSource').lean()
+    ]);
+
+    for (const t of recentTasks) {
+      pushItem({
+        id: `acad_task_${t._id}`,
+        kind: 'academic_task',
+        title: `Academic task (${t.status.replace('_', ' ')}): ${t.title}`,
+        subtitle: `${t.taskType} · Student-entered`,
+        href: '/learning/tasks',
+        timestamp: t.updatedAt
+      });
+    }
+    for (const g of recentGoals) {
+      pushItem({
+        id: `study_goal_${g._id}`,
+        kind: 'learning_goal',
+        title: `Study goal (${g.status.replace('_', ' ')}): ${g.title}`,
+        subtitle: `${g.planPeriod} plan`,
+        href: '/learning/planner',
+        timestamp: g.updatedAt
+      });
+    }
+    for (const log of recentStudyLogs) {
+      pushItem({
+        id: `study_log_${log._id}`,
+        kind: 'study_session',
+        title: `Study session: ${log.title} (${log.durationMinutes} min)`,
+        subtitle: log.recordSource === 'auto_recorded' ? 'Auto-recorded' : 'User-entered',
+        href: '/learning/progress',
+        timestamp: log.endedAt
       });
     }
 

@@ -61,7 +61,7 @@ const personalReminderSchema = new mongoose.Schema(
     linkedEntity: {
       kind: {
         type: String,
-        enum: ['event', 'classroom', 'study_group', 'team', null],
+        enum: ['event', 'classroom', 'study_group', 'team', 'subject', 'study_task', 'academic_task', 'learning_goal', null],
         default: null,
       },
       entityId: {

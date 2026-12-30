@@ -177,6 +177,18 @@ const sendNotification = async (data) => {
       if (phase5Mapped && pref.toggles?.phase5 && pref.toggles.phase5[phase5Mapped] === false) {
         return null;
       }
+
+      const phase6TypeMap = {
+        'academic_deadline_reminder': 'academic_deadlines',
+        'study_plan_reminder': 'study_reminders',
+        'learning_goal_updated': 'learning_goals',
+        'note_shared_with_group': 'shared_notes',
+        'workspace_resource_shared': 'group_activity'
+      };
+      const phase6Mapped = phase6TypeMap[type];
+      if (phase6Mapped && pref.toggles?.phase6 && pref.toggles.phase6[phase6Mapped] === false) {
+        return null;
+      }
       
       // --- Connections Hub Email Preferences & Queuing ---
       const alumniEmailTypeMap = {

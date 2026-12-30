@@ -72,6 +72,13 @@ const NotificationPreferenceSchema = new mongoose.Schema({
       interview_reminder: { type: Boolean, default: true },
       mentorship_referral: { type: Boolean, default: true },
       preparation_reminder: { type: Boolean, default: true }
+    },
+    phase6: {
+      academic_deadlines: { type: Boolean, default: true },
+      study_reminders: { type: Boolean, default: true },
+      learning_goals: { type: Boolean, default: true },
+      shared_notes: { type: Boolean, default: true },
+      group_activity: { type: Boolean, default: true }
     }
   },
   

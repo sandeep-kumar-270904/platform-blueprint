@@ -1288,4 +1288,42 @@ router.post('/:id/invites', authMiddleware, async (req, res) => {
   }
 });
 
+// GET /api/study-groups/:id/shared-notes - List WorkspaceNotes explicitly shared with this study group
+router.get('/:id/shared-notes', authMiddleware, async (req, res) => {
+  try {
+    const group = await StudyGroup.findById(req.params.id).lean();
+    if (!group) return res.status(404).json({ message: 'Group not found.' });
+
+    const isOwner = String(group.owner_id) === req.user.id;
+    const isActiveMember = (group.memberships || []).some(
+      (m) => String(m.user) === req.user.id && m.status === 'active'
+    );
+    if (!isOwner && !isActiveMember) {
+      return res.status(403).json({ message: 'Active study group membership required.' });
+    }
+
+    const WorkspaceNote = require('../models/WorkspaceNote');
+    const sharedNotes = await WorkspaceNote.find({
+      'sharedWithGroups.groupId': group._id,
+      isArchived: false
+    })
+      .sort({ updatedAt: -1 })
+      .populate('ownerId', 'full_name username avatar_url')
+      .populate('subjectId', 'name code color')
+      .select('title plainText content folder collectionName tags subjectId ownerId updatedAt revision')
+      .limit(40)
+      .lean();
+
+    res.json({
+      notes: sharedNotes.map((n) => ({
+        ...n,
+        isSharedCopy: String(n.ownerId?._id || n.ownerId) !== req.user.id
+      }))
+    });
+  } catch (error) {
+    console.error('Fetch shared group notes error:', error);
+    res.status(500).json({ message: 'Failed to load shared notes', error: error.message });
+  }
+});
+
 module.exports = router;

@@ -175,7 +175,12 @@ const notificationSchema = new mongoose.Schema({
       'referral_request_response',
       'recruiter_verification_approved',
       'recruiter_verification_rejected',
-      'preparation_reminder'
+      'preparation_reminder',
+      'academic_deadline_reminder',
+      'study_plan_reminder',
+      'learning_goal_updated',
+      'note_shared_with_group',
+      'workspace_resource_shared'
     ],
     required: true
   },

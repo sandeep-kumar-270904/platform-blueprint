@@ -30,6 +30,11 @@ router.get('/', auth.optionalAuth, async (req, res) => {
         interviewExperiences: [],
         careerResources: [],
         alumniProfiles: [],
+        subjects: [],
+        workspaceNotes: [],
+        academicTasks: [],
+        learningGoals: [],
+        workspaceResources: [],
       });
     }
 
@@ -53,6 +58,12 @@ router.get('/', auth.optionalAuth, async (req, res) => {
     const InterviewExperience = require('../models/InterviewExperience');
     const PlacementResource = require('../models/PlacementResource');
     const AlumniProfile = require('../models/AlumniProfile');
+    const Subject = require('../models/Subject');
+    const WorkspaceNote = require('../models/WorkspaceNote');
+    const AcademicTask = require('../models/AcademicTask');
+    const StudyGoal = require('../models/StudyGoal');
+    const WorkspaceResource = require('../models/WorkspaceResource');
+    const StudyGroup = require('../models/StudyGroup');
 
     // Determine user's active community memberships & blocked users for permission-aware search
     let myMemberships = [];
@@ -159,7 +170,12 @@ router.get('/', auth.optionalAuth, async (req, res) => {
       placementDrives,
       interviewExperiences,
       careerResources,
-      alumniProfiles
+      alumniProfiles,
+      subjects,
+      workspaceNotes,
+      academicTasks,
+      learningGoals,
+      workspaceResources
     ] = await Promise.all([
       College.find({
         $or: [
@@ -448,7 +464,79 @@ router.get('/', auth.optionalAuth, async (req, res) => {
       .populate('userId', 'full_name username avatar_url')
       .select('currentCompany currentRole graduationYear branch willingness skills visibility')
       .limit(6)
-      .lean()
+      .lean(),
+
+      // Phase 6: Strict owner-scoped private learning workspace search
+      userId
+        ? Subject.find({
+            userId,
+            isArchived: false,
+            $or: [{ name: regex }, { code: regex }, { description: regex }, { semester: regex }]
+          })
+            .select('name code semester courseType topics')
+            .limit(6)
+            .lean()
+        : Promise.resolve([]),
+
+      userId
+        ? (async () => {
+            const activeGroups = await StudyGroup.find({
+              memberships: { $elemMatch: { user: userId, status: 'active' } }
+            })
+              .select('_id')
+              .lean();
+            const groupIds = activeGroups.map((g) => g._id);
+            return WorkspaceNote.find({
+              isArchived: false,
+              $and: [
+                {
+                  $or: [
+                    { ownerId: userId },
+                    ...(groupIds.length ? [{ 'sharedWithGroups.groupId': { $in: groupIds } }] : [])
+                  ]
+                },
+                {
+                  $or: [{ title: regex }, { plainText: regex }, { tags: regex }, { folder: regex }]
+                }
+              ]
+            })
+              .select('title folder collectionName tags ownerId updatedAt isPinned')
+              .limit(6)
+              .lean();
+          })()
+        : Promise.resolve([]),
+
+      userId
+        ? AcademicTask.find({
+            userId,
+            isArchived: false,
+            $or: [{ title: regex }, { description: regex }]
+          })
+            .select('title taskType priority status dueAt sourceLabel')
+            .limit(6)
+            .lean()
+        : Promise.resolve([]),
+
+      userId
+        ? StudyGoal.find({
+            userId,
+            status: { $ne: 'archived' },
+            $or: [{ title: regex }, { description: regex }]
+          })
+            .select('title planPeriod status targetDate priority')
+            .limit(6)
+            .lean()
+        : Promise.resolve([]),
+
+      userId
+        ? WorkspaceResource.find({
+            userId,
+            $or: [{ title: regex }, { description: regex }, { tags: regex }, { collectionName: regex }]
+          })
+            .select('title resourceType url collectionName isBookmarked')
+            .limit(6)
+            .lean()
+        : Promise.resolve([])
     ]);
 
     const filteredProfiles = roommateProfiles
@@ -492,7 +580,12 @@ router.get('/', auth.optionalAuth, async (req, res) => {
         userSubmittedLabel: true
       })),
       careerResources,
-      alumniProfiles
+      alumniProfiles,
+      subjects,
+      workspaceNotes,
+      academicTasks,
+      learningGoals,
+      workspaceResources
     });
   } catch (err) {
     console.error('Search error:', err);

@@ -102,6 +102,13 @@ export default function NotificationSettings() {
       mentorship_referral: true,
       preparation_reminder: true
     },
+    phase6: {
+      academic_deadlines: true,
+      study_reminders: true,
+      learning_goals: true,
+      shared_notes: true,
+      group_activity: true
+    },
     roommateConnections: {
       new_requests: 'instant',
       accepted: 'instant',
@@ -200,6 +207,12 @@ export default function NotificationSettings() {
             setPreferences(prev => ({
               ...prev,
               phase5: { ...prev.phase5, ...data.preferences.toggles.phase5 }
+            }));
+          }
+          if (data.preferences?.toggles?.phase6) {
+            setPreferences(prev => ({
+              ...prev,
+              phase6: { ...prev.phase6, ...data.preferences.toggles.phase6 }
             }));
           }
           const roomRentalKeys = ['roomRentals_booking', 'roomRentals_inquiry', 'roomRentals_priceDrop', 'roomRentals_message'] as const;
@@ -362,6 +375,16 @@ export default function NotificationSettings() {
       phase5: {
         ...prev.phase5,
         [field]: !prev.phase5[field]
+      }
+    }));
+  };
+
+  const handlePhase6Toggle = (field: keyof typeof preferences.phase6) => {
+    setPreferences(prev => ({
+      ...prev,
+      phase6: {
+        ...prev.phase6,
+        [field]: !prev.phase6[field]
       }
     }));
   };
@@ -568,6 +591,33 @@ export default function NotificationSettings() {
                     id={`phase5-${cat.key}`}
                     checked={preferences.phase5[cat.key as keyof typeof preferences.phase5]}
                     onCheckedChange={() => handlePhase5Toggle(cat.key as keyof typeof preferences.phase5)}
+                  />
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Learning Workspace &amp; Academic Productivity</CardTitle>
+              <CardDescription>Manage reminders for student-entered assignment deadlines, study plans, goal milestones, and study group shared notes</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {[
+                { key: 'academic_deadlines', label: 'Assignment & Exam Deadline Reminders (24h)' },
+                { key: 'study_reminders', label: 'Scheduled Study Session Reminders (4h)' },
+                { key: 'learning_goals', label: 'Learning Goal Completion Updates' },
+                { key: 'shared_notes', label: 'Study Group Shared Note Alerts' },
+                { key: 'group_activity', label: 'Study Group Resource Sharing Updates' }
+              ].map(cat => (
+                <div key={`phase6-${cat.key}`} className="flex items-center justify-between">
+                  <Label htmlFor={`phase6-${cat.key}`} className="cursor-pointer">
+                    {cat.label}
+                  </Label>
+                  <Switch
+                    id={`phase6-${cat.key}`}
+                    checked={preferences.phase6[cat.key as keyof typeof preferences.phase6]}
+                    onCheckedChange={() => handlePhase6Toggle(cat.key as keyof typeof preferences.phase6)}
                   />
                 </div>
               ))}

@@ -197,6 +197,14 @@ const OnboardingFlow = lazy(() => import("./pages/OnboardingFlow"));
 const LearningResources = lazy(() => import("./pages/LearningResources").then(m => ({ default: m.LearningResources })));
 const TechnologyPage = lazy(() => import("./pages/TechnologyPage").then(m => ({ default: m.TechnologyPage })));
 const LearningResourceDetail = lazy(() => import("./pages/LearningResourceDetail").then(m => ({ default: m.LearningResourceDetail })));
+const LearningWorkspacePage = lazy(() => import("./pages/LearningWorkspacePage"));
+const SubjectsPage = lazy(() => import("./pages/SubjectsPage"));
+const SubjectDetailPage = lazy(() => import("./pages/SubjectDetailPage"));
+const WorkspaceNotesPage = lazy(() => import("./pages/WorkspaceNotesPage"));
+const WorkspaceResourcesPage = lazy(() => import("./pages/WorkspaceResourcesPage"));
+const StudyPlannerPage = lazy(() => import("./pages/StudyPlannerPage"));
+const AcademicTasksPage = lazy(() => import("./pages/AcademicTasksPage"));
+const LearningProgressPage = lazy(() => import("./pages/LearningProgressPage"));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -360,6 +368,15 @@ const App = () => (
           <Route path="/learning-resources" element={<LearningResources />} />
           <Route path="/learning-resources/tech/:technologySlug" element={<TechnologyPage />} />
           <Route path="/learning-resources/:id" element={<LearningResourceDetail />} />
+          <Route path="/learning" element={<ProtectedRoute><LearningWorkspacePage /></ProtectedRoute>} />
+          <Route path="/learning/workspace" element={<ProtectedRoute><LearningWorkspacePage /></ProtectedRoute>} />
+          <Route path="/learning/subjects" element={<ProtectedRoute><SubjectsPage /></ProtectedRoute>} />
+          <Route path="/learning/subjects/:id" element={<ProtectedRoute><SubjectDetailPage /></ProtectedRoute>} />
+          <Route path="/learning/notes" element={<ProtectedRoute><WorkspaceNotesPage /></ProtectedRoute>} />
+          <Route path="/learning/resources" element={<ProtectedRoute><WorkspaceResourcesPage /></ProtectedRoute>} />
+          <Route path="/learning/planner" element={<ProtectedRoute><StudyPlannerPage /></ProtectedRoute>} />
+          <Route path="/learning/tasks" element={<ProtectedRoute><AcademicTasksPage /></ProtectedRoute>} />
+          <Route path="/learning/progress" element={<ProtectedRoute><LearningProgressPage /></ProtectedRoute>} />
           <Route path="/placement/study-groups/:id" element={<ProtectedRoute><StudyGroupDetail /></ProtectedRoute>} />
 
           <Route path="/team-hunt" element={<ProtectedRoute><TeamHunt /></ProtectedRoute>} />
