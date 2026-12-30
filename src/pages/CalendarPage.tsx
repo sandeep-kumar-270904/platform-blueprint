@@ -29,6 +29,7 @@ import {
   Filter,
 } from "lucide-react";
 import { Header } from "@/components/layout/Header";
+import { useAppShell } from "@/components/layout/AppShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -88,6 +89,7 @@ const REMINDER_CATEGORY_LABELS: Record<ReminderCategory, string> = {
 
 export default function CalendarPage() {
   const navigate = useNavigate();
+  const { openAssistant } = useAppShell();
 
   const [view, setView] = useState<CalendarBoardView>("month");
   const [anchorDate, setAnchorDate] = useState<Date>(() => new Date());
@@ -278,6 +280,13 @@ export default function CalendarPage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => openAssistant({ contextModule: "events", contextLabel: "Calendar & Events" })}
+            >
+              <Sparkles className="w-4 h-4 mr-1.5 text-primary" /> AI Schedule Check
+            </Button>
             <Button variant="outline" size="sm" onClick={() => openCreateReminder(selectedDate)}>
               <BellRing className="w-4 h-4 mr-1.5" /> Add Reminder
             </Button>

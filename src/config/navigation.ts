@@ -116,6 +116,15 @@ export const APP_NAV_GROUPS: NavGroupConfig[] = [
         groupId: "home",
         matchPrefixes: ["/search"],
       },
+      {
+        id: "studenthub-ai",
+        label: "StudentHub AI",
+        href: "/ai",
+        icon: Sparkles,
+        description: "Context-aware study assistant, tools & PDFs",
+        groupId: "home",
+        matchPrefixes: ["/ai", "/ai-assistant"],
+      },
     ],
   },
   {

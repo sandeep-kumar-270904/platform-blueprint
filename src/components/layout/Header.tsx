@@ -50,6 +50,7 @@ import {
   Lightbulb,
   MessageSquare,
   ArrowRight,
+  Sparkles,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -95,6 +96,7 @@ const TOP_NAV_GROUPS: TopNavGroup[] = [
       { title: "Career Roadmaps", href: "/roadmaps", desc: "Structured skill progression guides" },
       { title: "Quiz Hub & Arena", href: "/quizzes", desc: "Practice tests, challenges & live arena" },
       { title: "Study Analytics", href: "/analytics", desc: "Your personal progress metrics", requiresAuth: true },
+      { title: "StudentHub AI", href: "/ai", desc: "Context-aware study assistant & tools", icon: Sparkles, requiresAuth: true },
     ],
   },
   {
@@ -150,7 +152,7 @@ const TOP_NAV_GROUPS: TopNavGroup[] = [
 ];
 
 export const Header = () => {
-  const { openCommandPalette } = useAppShell();
+  const { openCommandPalette, openAssistant } = useAppShell();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const location = useLocation();
@@ -544,6 +546,17 @@ export const Header = () => {
 
             {user ? (
               <div className="flex items-center gap-1.5 pl-1 border-l border-border">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => openAssistant({ contextModule: "general" })}
+                  className="hidden sm:inline-flex items-center gap-1.5 rounded-full px-2.5 h-8 text-xs font-medium"
+                  aria-label="Open StudentHub AI Assistant"
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                  <span>Ask AI</span>
+                </Button>
                 {isAdmin && (
                   <Button
                     variant="outline"

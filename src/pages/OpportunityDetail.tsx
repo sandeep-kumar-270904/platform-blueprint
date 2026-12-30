@@ -14,9 +14,10 @@ import { SkeletonList } from '@/components/ui/skeleton';
 import { ErrorState } from '@/components/ui/EmptyState';
 import {
   ArrowLeft, Bookmark, Building2, Calendar, CheckCircle2, ExternalLink, Flag,
-  HelpCircle, MapPin, MessageSquare, Share2, ShieldCheck, AlertTriangle, FileText
+  HelpCircle, MapPin, MessageSquare, Share2, ShieldCheck, AlertTriangle, FileText, Sparkles
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useAppShell } from '@/components/layout/AppShell';
 import { safeOpenExternal } from '@/lib/safeUrl';
 import {
   ApplicationStatusBadge,
@@ -31,6 +32,7 @@ export const OpportunityDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { openAssistant } = useAppShell();
 
   const [data, setData] = useState<any>(null);
   const [resumes, setResumes] = useState<any[]>([]);
@@ -226,6 +228,15 @@ export const OpportunityDetail: React.FC = () => {
                       </p>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
+                      {user && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => openAssistant({ contextModule: 'opportunities', contextLabel: opp.title })}
+                        >
+                          <Sparkles className="h-3.5 w-3.5 mr-1 text-primary" /> AI Prep
+                        </Button>
+                      )}
                       <Button variant="outline" size="icon" aria-label="Save opportunity" onClick={handleToggleSave}>
                         <Bookmark className="h-4 w-4" fill={data.isSaved ? 'currentColor' : 'none'} />
                       </Button>

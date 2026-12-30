@@ -790,6 +790,7 @@ app.use('/api/admin/placement', adminPlacementRoutes);
 app.use('/api/placement-resources', require('./routes/placementResources'));
 app.use('/api/admin/resumes', require('./routes/adminResumes'));
 app.use('/api/ai', require('./routes/ai'));
+app.use('/api/ai-assistant', require('./routes/aiAssistant'));
 app.use('/api/dashboard', require('./routes/dashboard'));
 app.use('/api/reports', require('./routes/reports'));
 app.use('/api/learning-paths', require('./routes/learningPaths'));

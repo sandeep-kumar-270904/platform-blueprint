@@ -189,6 +189,21 @@ const sendNotification = async (data) => {
       if (phase6Mapped && pref.toggles?.phase6 && pref.toggles.phase6[phase6Mapped] === false) {
         return null;
       }
+
+      // Phase 7 AI notifications strictly honor opt-in toggles (no unsolicited AI notifications)
+      const phase7TypeMap = {
+        'ai_study_reminder': { key: 'ai_study_reminders', defaultEnabled: false },
+        'ai_document_analysis': { key: 'ai_document_analysis', defaultEnabled: true },
+        'ai_goal_suggestion': { key: 'ai_goal_suggestions', defaultEnabled: false }
+      };
+      const phase7Rule = phase7TypeMap[type];
+      if (phase7Rule) {
+        const val = pref.toggles?.phase7?.[phase7Rule.key];
+        const effective = typeof val === 'boolean' ? val : phase7Rule.defaultEnabled;
+        if (!effective) {
+          return null;
+        }
+      }
       
       // --- Connections Hub Email Preferences & Queuing ---
       const alumniEmailTypeMap = {

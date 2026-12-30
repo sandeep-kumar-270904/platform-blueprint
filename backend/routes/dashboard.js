@@ -1304,6 +1304,51 @@ router.get('/social-overview', authMiddleware, async (req, res) => {
     const { buildLearningWorkspaceOverview } = require('./learningWorkspace');
     const learningWorkspaceOverview = await buildLearningWorkspaceOverview(userId);
 
+    const AIConversation = require('../models/AIConversation');
+    const AIDocument = require('../models/AIDocument');
+    const WorkspaceNote = require('../models/WorkspaceNote');
+    const { resolveEffectiveProviderConfig } = require('../services/ai/aiKeyVaultService');
+    const { getUserUsageSummary } = require('../services/ai/aiUsageService');
+    const { getSuggestedPrompts } = require('../services/ai/aiPrompts');
+
+    const [recentAiConvs, recentAiDocs, aiGeneratedNotes, aiCfg, aiUsage] = await Promise.all([
+      AIConversation.find({ userId, isArchived: false })
+        .sort({ lastMessageAt: -1 })
+        .limit(4)
+        .select('title contextModule lastMessageAt messages')
+        .lean(),
+      AIDocument.find({ userId, extractionStatus: 'completed' })
+        .sort({ createdAt: -1 })
+        .limit(3)
+        .select('originalName pageCount lastSummary createdAt')
+        .lean(),
+      WorkspaceNote.find({ ownerId: userId, isArchived: false, tags: 'ai-generated' })
+        .sort({ lastEditedAt: -1 })
+        .limit(3)
+        .select('title folder lastEditedAt')
+        .lean(),
+      resolveEffectiveProviderConfig(userId),
+      getUserUsageSummary(userId),
+    ]);
+
+    const aiAssistantOverview = {
+      configured: aiCfg.configured,
+      provider: aiCfg.provider,
+      model: aiCfg.model,
+      todayCalls: aiUsage.todayCalls,
+      dailyLimit: aiCfg.dailyLimitPerUser,
+      recentConversations: recentAiConvs.map((c) => ({
+        _id: c._id,
+        title: c.title,
+        contextModule: c.contextModule,
+        lastMessageAt: c.lastMessageAt,
+        messageCount: (c.messages || []).length,
+      })),
+      recentDocuments: recentAiDocs,
+      aiGeneratedNotes,
+      suggestedPrompts: getSuggestedPrompts('learning'),
+    };
+
     res.json({
       suggestions,
       connectionStats: {
@@ -1365,7 +1410,8 @@ router.get('/social-overview', authMiddleware, async (req, res) => {
         communityActivities: upcomingCommEvents
       },
       careerOverview,
-      learningWorkspaceOverview
+      learningWorkspaceOverview,
+      aiAssistantOverview
     });
   } catch (error) {
     console.error('Social overview error:', error);

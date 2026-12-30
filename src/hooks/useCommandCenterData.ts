@@ -91,6 +91,7 @@ export interface CommandCenterData {
     };
     careerOverview?: any;
     learningWorkspaceOverview?: any;
+    aiAssistantOverview?: any;
   } | null;
   activityFeed: Array<{
     id: string;

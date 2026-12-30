@@ -180,7 +180,10 @@ const notificationSchema = new mongoose.Schema({
       'study_plan_reminder',
       'learning_goal_updated',
       'note_shared_with_group',
-      'workspace_resource_shared'
+      'workspace_resource_shared',
+      'ai_document_analysis',
+      'ai_study_reminder',
+      'ai_goal_suggestion'
     ],
     required: true
   },

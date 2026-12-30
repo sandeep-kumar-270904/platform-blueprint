@@ -295,7 +295,10 @@ router.put('/notifications', auth, async (req, res) => {
             : currentToggles.phase5,
           phase6: preferences.toggles.phase6
             ? { ...(currentToggles.phase6 || {}), ...preferences.toggles.phase6 }
-            : currentToggles.phase6
+            : currentToggles.phase6,
+          phase7: preferences.toggles.phase7
+            ? { ...(currentToggles.phase7 || {}), ...preferences.toggles.phase7 }
+            : currentToggles.phase7
         };
       }
       if (preferences.quiet_hours) {

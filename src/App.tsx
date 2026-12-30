@@ -205,6 +205,7 @@ const WorkspaceResourcesPage = lazy(() => import("./pages/WorkspaceResourcesPage
 const StudyPlannerPage = lazy(() => import("./pages/StudyPlannerPage"));
 const AcademicTasksPage = lazy(() => import("./pages/AcademicTasksPage"));
 const LearningProgressPage = lazy(() => import("./pages/LearningProgressPage"));
+const AIAssistantPage = lazy(() => import("./pages/AIAssistantPage"));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -377,6 +378,8 @@ const App = () => (
           <Route path="/learning/planner" element={<ProtectedRoute><StudyPlannerPage /></ProtectedRoute>} />
           <Route path="/learning/tasks" element={<ProtectedRoute><AcademicTasksPage /></ProtectedRoute>} />
           <Route path="/learning/progress" element={<ProtectedRoute><LearningProgressPage /></ProtectedRoute>} />
+          <Route path="/ai" element={<ProtectedRoute><AIAssistantPage /></ProtectedRoute>} />
+          <Route path="/ai-assistant" element={<ProtectedRoute><AIAssistantPage /></ProtectedRoute>} />
           <Route path="/placement/study-groups/:id" element={<ProtectedRoute><StudyGroupDetail /></ProtectedRoute>} />
 
           <Route path="/team-hunt" element={<ProtectedRoute><TeamHunt /></ProtectedRoute>} />

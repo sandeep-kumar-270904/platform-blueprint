@@ -79,6 +79,11 @@ const NotificationPreferenceSchema = new mongoose.Schema({
       learning_goals: { type: Boolean, default: true },
       shared_notes: { type: Boolean, default: true },
       group_activity: { type: Boolean, default: true }
+    },
+    phase7: {
+      ai_study_reminders: { type: Boolean, default: false },
+      ai_document_analysis: { type: Boolean, default: true },
+      ai_goal_suggestions: { type: Boolean, default: false }
     }
   },
   

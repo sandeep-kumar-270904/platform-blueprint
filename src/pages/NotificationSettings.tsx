@@ -109,6 +109,11 @@ export default function NotificationSettings() {
       shared_notes: true,
       group_activity: true
     },
+    phase7: {
+      ai_study_reminders: false,
+      ai_document_analysis: true,
+      ai_goal_suggestions: false
+    },
     roommateConnections: {
       new_requests: 'instant',
       accepted: 'instant',
@@ -213,6 +218,12 @@ export default function NotificationSettings() {
             setPreferences(prev => ({
               ...prev,
               phase6: { ...prev.phase6, ...data.preferences.toggles.phase6 }
+            }));
+          }
+          if (data.preferences?.toggles?.phase7) {
+            setPreferences(prev => ({
+              ...prev,
+              phase7: { ...prev.phase7, ...data.preferences.toggles.phase7 }
             }));
           }
           const roomRentalKeys = ['roomRentals_booking', 'roomRentals_inquiry', 'roomRentals_priceDrop', 'roomRentals_message'] as const;
@@ -385,6 +396,16 @@ export default function NotificationSettings() {
       phase6: {
         ...prev.phase6,
         [field]: !prev.phase6[field]
+      }
+    }));
+  };
+
+  const handlePhase7Toggle = (field: keyof typeof preferences.phase7) => {
+    setPreferences(prev => ({
+      ...prev,
+      phase7: {
+        ...prev.phase7,
+        [field]: !prev.phase7[field]
       }
     }));
   };
@@ -618,6 +639,31 @@ export default function NotificationSettings() {
                     id={`phase6-${cat.key}`}
                     checked={preferences.phase6[cat.key as keyof typeof preferences.phase6]}
                     onCheckedChange={() => handlePhase6Toggle(cat.key as keyof typeof preferences.phase6)}
+                  />
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>AI Assistant &amp; Smart Study Alerts</CardTitle>
+              <CardDescription>Opt-in consent controls for AI-assisted document completion updates, study reminders, and preparation suggestions</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {[
+                { key: 'ai_document_analysis', label: 'Document Extraction & Analysis Completion' },
+                { key: 'ai_study_reminders', label: 'Opt-In AI Study Plan Reminders' },
+                { key: 'ai_goal_suggestions', label: 'Opt-In AI Learning & Preparation Suggestions' }
+              ].map(cat => (
+                <div key={`phase7-${cat.key}`} className="flex items-center justify-between">
+                  <Label htmlFor={`phase7-${cat.key}`} className="cursor-pointer">
+                    {cat.label}
+                  </Label>
+                  <Switch
+                    id={`phase7-${cat.key}`}
+                    checked={preferences.phase7[cat.key as keyof typeof preferences.phase7]}
+                    onCheckedChange={() => handlePhase7Toggle(cat.key as keyof typeof preferences.phase7)}
                   />
                 </div>
               ))}

@@ -18,6 +18,7 @@ import { useCommandCenterData } from "@/hooks/useCommandCenterData";
 import { isAdminUser, isHostUser, isRecruiterUser } from "@/config/navigation";
 import { CareerCommandSection } from "@/components/dashboard/CareerCommandSection";
 import { LearningCommandSection } from "@/components/dashboard/LearningCommandSection";
+import { AICommandSection } from "@/components/dashboard/AICommandSection";
 import { cn } from "@/lib/utils";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { sendConnectionRequest, acceptConnectionRequest } from "@/hooks/usePhase1Social";
@@ -1918,6 +1919,11 @@ export const DashboardOverview = ({
               career={cmdData.social?.careerOverview}
               onRefresh={refetchCmd}
             />
+          </motion.div>
+
+          {/* Phase 7: StudentHub AI Assistant */}
+          <motion.div variants={itemVariants}>
+            <AICommandSection ai={cmdData.social?.aiAssistantOverview} />
           </motion.div>
         </div>
 

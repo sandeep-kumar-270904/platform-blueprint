@@ -12,6 +12,7 @@ import { SkeletonList } from '@/components/ui/skeleton';
 import { LearningSubNav } from '@/components/learning/LearningSubNav';
 import { learningWorkspaceApi } from '@/services/learningWorkspaceApi';
 import { sanitizeUrl } from '@/lib/safeUrl';
+import { useAppShell } from '@/components/layout/AppShell';
 import {
   ArrowRight,
   BookOpen,
@@ -35,6 +36,7 @@ import {
 
 export const LearningWorkspacePage: React.FC = () => {
   const navigate = useNavigate();
+  const { openAssistant } = useAppShell();
   const [overview, setOverview] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -87,6 +89,9 @@ export const LearningWorkspacePage: React.FC = () => {
             </Button>
             <Button size="sm" variant="outline" onClick={() => navigate('/learning/tasks?new=1')}>
               <CheckSquare className="h-4 w-4 mr-1.5" /> Academic Task
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => openAssistant({ contextModule: 'learning', contextLabel: 'Learning Workspace' })}>
+              <Sparkles className="h-4 w-4 mr-1.5 text-primary" /> Ask AI
             </Button>
           </div>
         </div>
