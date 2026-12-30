@@ -9,10 +9,17 @@ import { EmptyState, ErrorState } from '@/components/ui/EmptyState';
 import { SkeletonList } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Briefcase, ArrowRight } from 'lucide-react';
+import { OpportunitiesHub } from './OpportunitiesHub';
 
 const JobsPortal = () => {
   const [search, setSearch] = useState('');
   const { jobs, loading, error, unavailable, refetch } = useJobs({ search });
+
+  // Render full redesigned Phase 5 Opportunities Hub once live API responds,
+  // while preserving honest offline fallback whenever /api/jobs is unavailable (404/501/503).
+  if (!loading && !unavailable && !error) {
+    return <OpportunitiesHub initialTab="discover" apiBase="jobs" />;
+  }
 
   return (
     <div className="min-h-screen bg-background flex flex-col">

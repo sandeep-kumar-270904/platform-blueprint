@@ -156,6 +156,27 @@ const sendNotification = async (data) => {
       if (phase4Mapped && pref.toggles?.phase4 && pref.toggles.phase4[phase4Mapped] === false) {
         return null;
       }
+
+      const phase5TypeMap = {
+        'job_alert_match': 'new_opportunity',
+        'company_new_job': 'new_opportunity',
+        'opportunity_deadline_reminder': 'opportunity_deadline',
+        'placement_drive_announcement': 'placement_drive',
+        'placement_drive_registered': 'placement_drive',
+        'placement_round_updated': 'application_update',
+        'application_status_updated': 'application_update',
+        'opportunity_application_received': 'application_update',
+        'career_assessment_reminder': 'assessment_reminder',
+        'career_interview_reminder': 'interview_reminder',
+        'referral_request_response': 'mentorship_referral',
+        'alumni_connection_request': 'mentorship_referral',
+        'alumni_connection_response': 'mentorship_referral',
+        'preparation_reminder': 'preparation_reminder'
+      };
+      const phase5Mapped = phase5TypeMap[type];
+      if (phase5Mapped && pref.toggles?.phase5 && pref.toggles.phase5[phase5Mapped] === false) {
+        return null;
+      }
       
       // --- Connections Hub Email Preferences & Queuing ---
       const alumniEmailTypeMap = {

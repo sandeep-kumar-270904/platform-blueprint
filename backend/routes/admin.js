@@ -514,6 +514,74 @@ router.post('/host-verifications/:id/reject', authMiddleware, isAdmin, async (re
   }
 });
 
+// GET /api/admin/recruiter-verifications - Fetch pending recruiter verifications
+router.get('/recruiter-verifications', authMiddleware, isAdmin, async (req, res) => {
+  try {
+    const pendingRecruiters = await User.find({ 'recruiterProfile.verificationStatus': 'pending' })
+      .select('full_name username email role recruiterProfile created_at')
+      .sort({ created_at: -1 })
+      .lean();
+    res.json(pendingRecruiters);
+  } catch (err) {
+    res.status(500).json({ message: 'Error fetching recruiter verifications', error: err.message });
+  }
+});
+
+// POST /api/admin/recruiter-verifications/:id/approve
+router.post('/recruiter-verifications/:id/approve', authMiddleware, isAdmin, async (req, res) => {
+  try {
+    const targetUser = await User.findById(req.params.id);
+    if (!targetUser) return res.status(404).json({ message: 'User not found' });
+
+    targetUser.role = targetUser.role === 'admin' ? 'admin' : 'recruiter';
+    targetUser.recruiterProfile = {
+      ...(targetUser.recruiterProfile?.toObject ? targetUser.recruiterProfile.toObject() : targetUser.recruiterProfile || {}),
+      verificationStatus: 'verified',
+      verifiedAt: new Date(),
+      verifiedBy: req.user.id
+    };
+    await targetUser.save();
+
+    await notificationService.createNotification({
+      userId: targetUser._id,
+      type: 'recruiter_verification_approved',
+      relatedContentId: targetUser._id,
+      message: `Recruiter verification approved for ${targetUser.recruiterProfile?.companyName || 'your organization'}.`
+    });
+
+    res.json({ message: 'Recruiter approved successfully', user: targetUser });
+  } catch (err) {
+    res.status(500).json({ message: 'Server error', error: err.message });
+  }
+});
+
+// POST /api/admin/recruiter-verifications/:id/reject
+router.post('/recruiter-verifications/:id/reject', authMiddleware, isAdmin, async (req, res) => {
+  try {
+    const targetUser = await User.findById(req.params.id);
+    if (!targetUser) return res.status(404).json({ message: 'User not found' });
+
+    const reason = req.body?.reason || 'Verification requirements were not satisfied.';
+    targetUser.recruiterProfile = {
+      ...(targetUser.recruiterProfile?.toObject ? targetUser.recruiterProfile.toObject() : targetUser.recruiterProfile || {}),
+      verificationStatus: 'rejected',
+      rejectionReason: reason
+    };
+    await targetUser.save();
+
+    await notificationService.createNotification({
+      userId: targetUser._id,
+      type: 'recruiter_verification_rejected',
+      relatedContentId: targetUser._id,
+      message: `Your recruiter verification was declined. Reason: ${reason}`
+    });
+
+    res.json({ message: 'Recruiter verification rejected', user: targetUser });
+  } catch (err) {
+    res.status(500).json({ message: 'Server error', error: err.message });
+  }
+});
+
 // GET /api/admin/flagged-reviews - Fetch flagged reviews
 router.get('/flagged-reviews', authMiddleware, async (req, res) => {
   try {

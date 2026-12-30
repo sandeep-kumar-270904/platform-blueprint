@@ -16,6 +16,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useRecentModules } from "@/hooks/useRecentModules";
 import { useCommandCenterData } from "@/hooks/useCommandCenterData";
 import { isAdminUser, isHostUser, isRecruiterUser } from "@/config/navigation";
+import { CareerCommandSection } from "@/components/dashboard/CareerCommandSection";
 import { cn } from "@/lib/utils";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { sendConnectionRequest, acceptConnectionRequest } from "@/hooks/usePhase1Social";
@@ -1901,6 +1902,14 @@ export const DashboardOverview = ({
                 ))}
               </div>
             )}
+          </motion.div>
+
+          {/* Phase 5: Opportunities, Applications, Placement Drives, Career Profile, Prep & Alumni */}
+          <motion.div variants={itemVariants}>
+            <CareerCommandSection
+              career={cmdData.social?.careerOverview}
+              onRefresh={refetchCmd}
+            />
           </motion.div>
         </div>
 

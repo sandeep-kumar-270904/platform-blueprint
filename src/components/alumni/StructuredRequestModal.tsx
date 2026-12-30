@@ -103,7 +103,7 @@ export const StructuredRequestModal: React.FC<StructuredRequestModalProps> = ({ 
         <DialogHeader>
           <DialogTitle>Connect with {alumniName}</DialogTitle>
           <DialogDescription>
-            Send a structured request. Be clear about what you are looking for.
+            Send a structured request. Be clear about what you are looking for. Referrals are strictly optional and only offered if an alumni member accepts.
           </DialogDescription>
         </DialogHeader>
         
@@ -142,6 +142,7 @@ export const StructuredRequestModal: React.FC<StructuredRequestModalProps> = ({ 
                     <SelectItem value="qa">Quick Q&A / Chat</SelectItem>
                     <SelectItem value="session_1on1">1:1 Session (Video)</SelectItem>
                     <SelectItem value="relay">Career Relay</SelectItem>
+                    <SelectItem value="referral">Referral Request (Requires Alumni Consent)</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

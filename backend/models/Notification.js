@@ -163,7 +163,19 @@ const notificationSchema = new mongoose.Schema({
       'event_rescheduled',
       'event_announcement',
       'event_attendance_confirmed',
-      'personal_reminder_due'
+      'personal_reminder_due',
+      'placement_drive_registered',
+      'placement_drive_announcement',
+      'placement_round_updated',
+      'opportunity_application_received',
+      'application_status_updated',
+      'opportunity_deadline_reminder',
+      'career_assessment_reminder',
+      'career_interview_reminder',
+      'referral_request_response',
+      'recruiter_verification_approved',
+      'recruiter_verification_rejected',
+      'preparation_reminder'
     ],
     required: true
   },

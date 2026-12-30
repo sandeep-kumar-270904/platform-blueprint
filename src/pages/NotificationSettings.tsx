@@ -92,6 +92,16 @@ export default function NotificationSettings() {
       event_announcements: true,
       personal_reminders: true
     },
+    phase5: {
+      new_opportunity: true,
+      opportunity_deadline: true,
+      placement_drive: true,
+      application_update: true,
+      assessment_reminder: true,
+      interview_reminder: true,
+      mentorship_referral: true,
+      preparation_reminder: true
+    },
     roommateConnections: {
       new_requests: 'instant',
       accepted: 'instant',
@@ -184,6 +194,12 @@ export default function NotificationSettings() {
             setPreferences(prev => ({
               ...prev,
               phase4: { ...prev.phase4, ...data.preferences.toggles.phase4 }
+            }));
+          }
+          if (data.preferences?.toggles?.phase5) {
+            setPreferences(prev => ({
+              ...prev,
+              phase5: { ...prev.phase5, ...data.preferences.toggles.phase5 }
             }));
           }
           const roomRentalKeys = ['roomRentals_booking', 'roomRentals_inquiry', 'roomRentals_priceDrop', 'roomRentals_message'] as const;
@@ -340,6 +356,16 @@ export default function NotificationSettings() {
     }));
   };
 
+  const handlePhase5Toggle = (field: keyof typeof preferences.phase5) => {
+    setPreferences(prev => ({
+      ...prev,
+      phase5: {
+        ...prev.phase5,
+        [field]: !prev.phase5[field]
+      }
+    }));
+  };
+
   const handleRoommateToggle = (field: keyof typeof preferences.roommateConnections, value: string) => {
     setPreferences(prev => ({
       ...prev,
@@ -376,7 +402,8 @@ export default function NotificationSettings() {
               phase1: preferences.phase1,
               phase2: preferences.phase2,
               phase3: preferences.phase3,
-              phase4: preferences.phase4
+              phase4: preferences.phase4,
+              phase5: preferences.phase5
             }
           }
         })
@@ -511,6 +538,36 @@ export default function NotificationSettings() {
                     id={`phase4-${cat.key}`}
                     checked={preferences.phase4[cat.key as keyof typeof preferences.phase4]}
                     onCheckedChange={() => handlePhase4Toggle(cat.key as keyof typeof preferences.phase4)}
+                  />
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Opportunities, Placements &amp; Career Alerts</CardTitle>
+              <CardDescription>Control notifications for matching opportunities, deadlines, placement drives, application updates, interviews, and referrals</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {[
+                { key: 'new_opportunity', label: 'New Relevant Opportunities' },
+                { key: 'opportunity_deadline', label: 'Approaching Opportunity Deadlines (24h)' },
+                { key: 'placement_drive', label: 'Placement Drive Publications & Announcements' },
+                { key: 'application_update', label: 'Application & Recruitment Round Status Updates' },
+                { key: 'assessment_reminder', label: 'Assessment Reminders (24h)' },
+                { key: 'interview_reminder', label: 'Interview Reminders (24h)' },
+                { key: 'mentorship_referral', label: 'Alumni Mentorship & Referral Responses' },
+                { key: 'preparation_reminder', label: 'Preparation Goal Reminders' }
+              ].map(cat => (
+                <div key={`phase5-${cat.key}`} className="flex items-center justify-between">
+                  <Label htmlFor={`phase5-${cat.key}`} className="cursor-pointer">
+                    {cat.label}
+                  </Label>
+                  <Switch
+                    id={`phase5-${cat.key}`}
+                    checked={preferences.phase5[cat.key as keyof typeof preferences.phase5]}
+                    onCheckedChange={() => handlePhase5Toggle(cat.key as keyof typeof preferences.phase5)}
                   />
                 </div>
               ))}

@@ -89,6 +89,7 @@ export interface CommandCenterData {
       todayReminders: Array<any>;
       communityActivities: Array<any>;
     };
+    careerOverview?: any;
   } | null;
   activityFeed: Array<{
     id: string;

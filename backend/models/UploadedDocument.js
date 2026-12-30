@@ -35,6 +35,16 @@ const uploadedDocumentSchema = new mongoose.Schema({
     type: String,
     enum: ['general', 'evidence', 'identity', 'verification', 'scholarship', 'resume'],
     default: 'general'
+  },
+  versionLabel: {
+    type: String,
+    trim: true,
+    maxlength: 120,
+    default: 'General Resume'
+  },
+  isPreferred: {
+    type: Boolean,
+    default: false
   }
 }, { timestamps: true });
 

@@ -94,6 +94,16 @@ const TeamHuntLeaderboard = lazy(() => import("./pages/TeamHuntLeaderboard"));
 const RoommateFind = lazy(() => import("./pages/RoommateFind"));
 const Wellness = lazy(() => import("./pages/Wellness"));
 const AdminCareerOpportunities = lazy(() => import("./pages/admin/AdminCareerOpportunities"));
+const OpportunitiesHub = lazy(() => import("./pages/OpportunitiesHub"));
+const OpportunityDetail = lazy(() => import("./pages/OpportunityDetail"));
+const OpportunityPublish = lazy(() => import("./pages/OpportunityPublish"));
+const CareerApplicationsPage = lazy(() => import("./pages/CareerApplicationsPage"));
+const CareerProfilePage = lazy(() => import("./pages/CareerProfilePage"));
+const PlacementDrivesPage = lazy(() => import("./pages/PlacementDrivesPage"));
+const PlacementDriveDetail = lazy(() => import("./pages/PlacementDriveDetail"));
+const PlacementAdminDrivesPage = lazy(() => import("./pages/PlacementAdminDrivesPage"));
+const CareerPreparationPage = lazy(() => import("./pages/CareerPreparationPage"));
+const InterviewExperiencesPage = lazy(() => import("./pages/InterviewExperiencesPage"));
 const RoomRentals = lazy(() => import("./pages/RoomRentals"));
 const Roadmaps = lazy(() => import("./pages/Roadmaps"));
 const Forum = lazy(() => import("./pages/Forum"));
@@ -318,7 +328,19 @@ const App = () => (
           <Route path="/leaderboard" element={<ProtectedRoute><Leaderboard /></ProtectedRoute>} />
           <Route path="/news" element={<ProtectedRoute><TechNews /></ProtectedRoute>} />
           <Route path="/placement" element={<ProtectedRoute><PlacementCell /></ProtectedRoute>} />
+          <Route path="/opportunities" element={<OpportunitiesHub />} />
+          <Route path="/opportunities/new" element={<ProtectedRoute><OpportunityPublish /></ProtectedRoute>} />
+          <Route path="/opportunities/applications" element={<ProtectedRoute><CareerApplicationsPage /></ProtectedRoute>} />
+          <Route path="/opportunities/:id" element={<OpportunityDetail />} />
+          <Route path="/opportunities/:id/edit" element={<ProtectedRoute><OpportunityPublish /></ProtectedRoute>} />
           <Route path="/jobs" element={<JobsPortal />} />
+          <Route path="/jobs/:id" element={<OpportunityDetail />} />
+          <Route path="/career/profile" element={<ProtectedRoute><CareerProfilePage /></ProtectedRoute>} />
+          <Route path="/career/preparation" element={<ProtectedRoute><CareerPreparationPage /></ProtectedRoute>} />
+          <Route path="/career/interview-experiences" element={<InterviewExperiencesPage />} />
+          <Route path="/placement/drives" element={<PlacementDrivesPage />} />
+          <Route path="/placement/drives/:id" element={<PlacementDriveDetail />} />
+          <Route path="/placement/admin/drives" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']}><PlacementAdminDrivesPage /></ProtectedRoute>} />
           <Route path="/placement/dashboard" element={<ProtectedRoute><PlacementDashboard /></ProtectedRoute>} />
           <Route path="/placement/search" element={<ProtectedRoute><PlacementSearch /></ProtectedRoute>} />
           <Route path="/placement/dsa" element={<ProtectedRoute><DSAPractice /></ProtectedRoute>} />

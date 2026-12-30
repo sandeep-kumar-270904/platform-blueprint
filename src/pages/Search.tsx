@@ -6,7 +6,7 @@ import { EventCard } from "@/components/events/EventCard";
 import { SkeletonCollegeCard } from "@/components/colleges/SkeletonCollegeCard";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Search as SearchIcon, ArrowRight, BookOpen, UserPlus, UsersRound, Layers, MessageSquare, HelpCircle, FolderOpen } from "lucide-react";
+import { Search as SearchIcon, ArrowRight, BookOpen, UserPlus, UsersRound, Layers, MessageSquare, HelpCircle, FolderOpen, Briefcase, Award, FileText } from "lucide-react";
 
 const safeExternalHref = (url?: string) => {
   if (!url) return null;
@@ -36,6 +36,11 @@ const Search = () => {
     discussions?: any[];
     questions?: any[];
     resources?: any[];
+    opportunities?: any[];
+    placementDrives?: any[];
+    interviewExperiences?: any[];
+    careerResources?: any[];
+    alumniProfiles?: any[];
   }>({ colleges: [], events: [], courses: [] });
   
   useEffect(() => {
@@ -65,6 +70,11 @@ const Search = () => {
           discussions: data.discussions || [],
           questions: data.questions || [],
           resources: data.resources || [],
+          opportunities: data.opportunities || [],
+          placementDrives: data.placementDrives || [],
+          interviewExperiences: data.interviewExperiences || [],
+          careerResources: data.careerResources || [],
+          alumniProfiles: data.alumniProfiles || [],
         });
       })
       .catch(console.error)
@@ -544,6 +554,102 @@ const Search = () => {
                       </Card>
                     );
                   })}
+                </div>
+              </div>
+            )}
+
+            {results.opportunities && results.opportunities.length > 0 && (
+              <div>
+                <div className="flex items-center justify-between mb-6">
+                  <h2 className="text-2xl font-bold flex items-center gap-2">
+                    <Briefcase className="h-5 w-5 text-primary" />
+                    Career Opportunities
+                  </h2>
+                  <span className="text-sm text-muted-foreground font-medium bg-muted px-2 py-1 rounded-md">{results.opportunities.length} found</span>
+                </div>
+                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                  {results.opportunities.map((opp: any) => (
+                    <Card key={opp._id} className="hover:shadow-md transition-shadow cursor-pointer" onClick={() => navigate(`/opportunities/${opp._id}`)}>
+                      <CardContent className="p-5 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <Badge variant="secondary" className="capitalize text-xs">{opp.jobType}</Badge>
+                          <Badge variant="outline" className="text-[10px]">
+                            {opp.verification?.level === 'verified_organization' ? 'Verified Org' : 'Organizer Listing'}
+                          </Badge>
+                        </div>
+                        <h3 className="font-semibold text-base line-clamp-1">{opp.title}</h3>
+                        <p className="text-sm text-muted-foreground">{opp.company?.name} · {opp.location}</p>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {results.placementDrives && results.placementDrives.length > 0 && (
+              <div>
+                <div className="flex items-center justify-between mb-6">
+                  <h2 className="text-2xl font-bold flex items-center gap-2">
+                    <Award className="h-5 w-5 text-indigo-600" />
+                    Placement Drives
+                  </h2>
+                  <span className="text-sm text-muted-foreground font-medium bg-muted px-2 py-1 rounded-md">{results.placementDrives.length} found</span>
+                </div>
+                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                  {results.placementDrives.map((d: any) => (
+                    <Card key={d._id} className="hover:shadow-md transition-shadow cursor-pointer" onClick={() => navigate(`/placement/drives/${d._id}`)}>
+                      <CardContent className="p-5 space-y-1.5">
+                        <Badge variant="outline" className="capitalize text-xs">{d.status}</Badge>
+                        <h3 className="font-semibold text-base line-clamp-1">{d.company} — {d.role}</h3>
+                        <p className="text-sm text-muted-foreground">{d.location}</p>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {results.interviewExperiences && results.interviewExperiences.length > 0 && (
+              <div>
+                <div className="flex items-center justify-between mb-6">
+                  <h2 className="text-2xl font-bold flex items-center gap-2">
+                    <FileText className="h-5 w-5 text-amber-600" />
+                    Interview Experiences
+                  </h2>
+                  <span className="text-sm text-muted-foreground font-medium bg-muted px-2 py-1 rounded-md">{results.interviewExperiences.length} found</span>
+                </div>
+                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                  {results.interviewExperiences.map((exp: any) => (
+                    <Card key={exp._id} className="hover:shadow-md transition-shadow cursor-pointer" onClick={() => navigate('/career/interview-experiences')}>
+                      <CardContent className="p-5 space-y-1.5">
+                        <Badge variant="outline" className="text-[10px]">User-Submitted</Badge>
+                        <h3 className="font-semibold text-base line-clamp-1">{exp.title}</h3>
+                        <p className="text-sm text-muted-foreground">{exp.companyName} · {exp.role}</p>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {results.alumniProfiles && results.alumniProfiles.length > 0 && (
+              <div>
+                <div className="flex items-center justify-between mb-6">
+                  <h2 className="text-2xl font-bold flex items-center gap-2">
+                    <UserPlus className="h-5 w-5 text-sky-600" />
+                    Alumni Career Profiles
+                  </h2>
+                  <span className="text-sm text-muted-foreground font-medium bg-muted px-2 py-1 rounded-md">{results.alumniProfiles.length} found</span>
+                </div>
+                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                  {results.alumniProfiles.map((alum: any) => (
+                    <Card key={alum._id} className="hover:shadow-md transition-shadow cursor-pointer" onClick={() => navigate(`/alumni/connections/profile/${alum._id}`)}>
+                      <CardContent className="p-5 space-y-1.5">
+                        <h3 className="font-semibold text-base line-clamp-1">{alum.userId?.full_name || 'Verified Alumni'}</h3>
+                        <p className="text-sm text-muted-foreground">{alum.currentRole || 'Alumni'} at {alum.currentCompany || 'Industry'}</p>
+                      </CardContent>
+                    </Card>
+                  ))}
                 </div>
               </div>
             )}

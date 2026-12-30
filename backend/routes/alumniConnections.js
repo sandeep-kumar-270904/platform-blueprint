@@ -38,7 +38,7 @@ router.post('/request', auth, connectionRequestLimiter, async (req, res) => {
       return res.status(429).json({ message: 'Daily connection request limit reached. Please try again tomorrow.' });
     }
 
-    const { alumniProfileId, type, intent, message, isAnonymous, requestedDate, requestedTime } = req.body;
+    const { alumniProfileId, type, intent, message, isAnonymous, requestedDate, requestedTime, opportunityId, opportunityTitle, companyName } = req.body;
     
     // Validate requestedDate is in the future
     if (requestedDate && new Date(requestedDate) <= new Date()) {
@@ -52,12 +52,19 @@ router.post('/request', auth, connectionRequestLimiter, async (req, res) => {
     const profile = await AlumniProfile.findById(alumniProfileId);
     if (!profile) return res.status(404).json({ message: 'Alumni profile not found' });
 
+    if (String(profile.userId) === req.user.id) {
+      return res.status(400).json({ message: 'You cannot send a connection or referral request to yourself.' });
+    }
+
     // Validate willingness
     if (type === 'qa' && !profile.willingness.openToQa) {
       return res.status(403).json({ message: 'Alumni is not open to Q&A' });
     }
     if ((type === 'session_1on1' || type === 'relay') && !profile.willingness.openToMentoring) {
       return res.status(403).json({ message: 'Alumni is not open to mentoring/direct relays' });
+    }
+    if (type === 'referral' && !profile.willingness?.openToReferrals) {
+      return res.status(403).json({ message: 'This alumni member is not currently accepting referral requests' });
     }
 
     if (type !== 'qa') {
@@ -74,7 +81,10 @@ router.post('/request', auth, connectionRequestLimiter, async (req, res) => {
             alumniProfileId: profile._id,
             alumniUserId: profile.userId,
             type,
-            intent,
+            intent: intent || (type === 'referral' ? 'Referral Request' : undefined),
+            opportunityId: opportunityId || null,
+            opportunityTitle: opportunityTitle ? String(opportunityTitle).trim() : '',
+            companyName: companyName ? String(companyName).trim() : '',
             requestedDate,
             requestedTime,
             message,
@@ -317,10 +327,12 @@ router.put('/:id/respond', auth, async (req, res) => {
     // Notify requester
     await notificationService.createNotification({
       userId: request.requesterId,
-      type: 'alumni_connection_response',
+      type: request.type === 'referral' ? 'referral_request_response' : 'alumni_connection_response',
       relatedContentId: request._id,
-      message: `Your ${request.type.replace('_', ' ')} request was ${status === 'completed' ? 'answered' : status}.`,
-      actionUrl: `/alumni/connections`,
+      message: request.type === 'referral'
+        ? `Your referral request${request.opportunityTitle ? ` for ${request.opportunityTitle}` : ''} was ${status}.`
+        : `Your ${request.type.replace('_', ' ')} request was ${status === 'completed' ? 'answered' : status}.`,
+      actionUrl: status === 'accepted' ? `/alumni/connections/messages?new=${req.user.id}` : `/alumni/connections`,
       actors: [{ userId: req.user.id, name: req.user.full_name }]
     });
 

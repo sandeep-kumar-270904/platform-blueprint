@@ -25,6 +25,11 @@ router.get('/', auth.optionalAuth, async (req, res) => {
         discussions: [],
         questions: [],
         resources: [],
+        opportunities: [],
+        placementDrives: [],
+        interviewExperiences: [],
+        careerResources: [],
+        alumniProfiles: [],
       });
     }
 
@@ -43,6 +48,11 @@ router.get('/', auth.optionalAuth, async (req, res) => {
     const RepairProvider = require('../models/RepairProvider');
     const RoommateProfile = require('../models/RoommateProfile');
     const RoommateGroup = require('../models/RoommateGroup');
+    const Job = require('../models/Job');
+    const PlacementDrive = require('../models/PlacementDrive');
+    const InterviewExperience = require('../models/InterviewExperience');
+    const PlacementResource = require('../models/PlacementResource');
+    const AlumniProfile = require('../models/AlumniProfile');
 
     // Determine user's active community memberships & blocked users for permission-aware search
     let myMemberships = [];
@@ -144,7 +154,12 @@ router.get('/', auth.optionalAuth, async (req, res) => {
       providers,
       roommateProfiles,
       roommateGroups,
-      roomRentals
+      roomRentals,
+      opportunities,
+      placementDrives,
+      interviewExperiences,
+      careerResources,
+      alumniProfiles
     ] = await Promise.all([
       College.find({
         $or: [
@@ -367,7 +382,73 @@ router.get('/', auth.optionalAuth, async (req, res) => {
       })
       .populate('lister', 'name full_name avatar_url profilePicture')
       .select('title rent location roomType')
-      .limit(5)
+      .limit(5),
+
+      Job.find({
+        status: 'published',
+        $or: [
+          { title: regex },
+          { 'company.name': regex },
+          { skills: regex },
+          { location: regex },
+          { description: regex }
+        ]
+      })
+      .select('title company location workMode jobType applicationDeadline verification')
+      .limit(8)
+      .lean(),
+
+      PlacementDrive.find({
+        status: { $in: ['open', 'in_progress'] },
+        $or: [
+          { company: regex },
+          { role: regex },
+          { description: regex }
+        ]
+      })
+      .select('company role location applicationDeadline status')
+      .limit(6)
+      .lean(),
+
+      InterviewExperience.find({
+        status: 'approved',
+        $or: [
+          { companyName: regex },
+          { role: regex },
+          { title: regex },
+          { topicsCovered: regex }
+        ]
+      })
+      .select('companyName role recruitmentType title outcome isAnonymous createdAt')
+      .limit(6)
+      .lean(),
+
+      PlacementResource.find({
+        isPublic: true,
+        $or: [
+          { title: regex },
+          { description: regex },
+          { category: regex }
+        ]
+      })
+      .select('title category description fileUrl createdAt')
+      .limit(6)
+      .lean(),
+
+      AlumniProfile.find({
+        verificationStatus: 'verified',
+        visibility: userId ? { $in: ['public', 'students-only'] } : 'public',
+        $or: [
+          { currentCompany: regex },
+          { currentRole: regex },
+          { skills: regex },
+          { areasOfExpertise: regex }
+        ]
+      })
+      .populate('userId', 'full_name username avatar_url')
+      .select('currentCompany currentRole graduationYear branch willingness skills visibility')
+      .limit(6)
+      .lean()
     ]);
 
     const filteredProfiles = roommateProfiles
@@ -403,7 +484,15 @@ router.get('/', auth.optionalAuth, async (req, res) => {
       providers,
       roommateProfiles: filteredProfiles,
       roommateGroups,
-      roomRentals
+      roomRentals,
+      opportunities,
+      placementDrives,
+      interviewExperiences: interviewExperiences.map((e) => ({
+        ...e,
+        userSubmittedLabel: true
+      })),
+      careerResources,
+      alumniProfiles
     });
   } catch (err) {
     console.error('Search error:', err);

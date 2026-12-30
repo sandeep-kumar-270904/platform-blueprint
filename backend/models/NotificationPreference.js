@@ -62,6 +62,16 @@ const NotificationPreferenceSchema = new mongoose.Schema({
       event_reminders: { type: Boolean, default: true },
       event_announcements: { type: Boolean, default: true },
       personal_reminders: { type: Boolean, default: true }
+    },
+    phase5: {
+      new_opportunity: { type: Boolean, default: true },
+      opportunity_deadline: { type: Boolean, default: true },
+      placement_drive: { type: Boolean, default: true },
+      application_update: { type: Boolean, default: true },
+      assessment_reminder: { type: Boolean, default: true },
+      interview_reminder: { type: Boolean, default: true },
+      mentorship_referral: { type: Boolean, default: true },
+      preparation_reminder: { type: Boolean, default: true }
     }
   },
   

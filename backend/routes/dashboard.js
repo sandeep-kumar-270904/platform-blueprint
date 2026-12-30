@@ -1120,6 +1120,187 @@ router.get('/social-overview', authMiddleware, async (req, res) => {
       .sort((a, b) => new Date(a.startDate).getTime() - new Date(b.startDate).getTime())
       .slice(0, 4);
 
+    // Phase 5: Career, Opportunities, Applications, Placement Drives, Prep & Alumni integration
+    const Job = require('../models/Job');
+    const JobApplication = require('../models/JobApplication');
+    const CareerProfile = require('../models/CareerProfile');
+    const PlacementDrive = require('../models/PlacementDrive');
+    const PreparationPlan = require('../models/PreparationPlan');
+    const AlumniProfile = require('../models/AlumniProfile');
+    const ConnectionRequest = require('../models/ConnectionRequest');
+    const UploadedDocument = require('../models/UploadedDocument');
+    const Resume = require('../models/Resume');
+    const { evaluateOpportunityEligibility } = require('../services/opportunityEligibilityService');
+
+    const [
+      careerUserDoc,
+      careerProfileDoc,
+      openJobsRaw,
+      myCareerAppsRaw,
+      openDrivesRaw,
+      prepPlansRaw,
+      resumesCount,
+      resumeFilesCount,
+      verifiedAlumniSuggestionsRaw,
+      pendingReferralCount,
+      acceptedMentorshipCount
+    ] = await Promise.all([
+      User.findById(userId).select('department graduation_year skills verifiedSkills careerGoal savedJobs').lean(),
+      CareerProfile.findOne({ userId }).lean(),
+      Job.find({
+        status: 'published',
+        $or: [
+          { applicationDeadline: { $exists: false } },
+          { applicationDeadline: null },
+          { applicationDeadline: { $gte: nowTime } }
+        ]
+      })
+        .sort({ createdAt: -1 })
+        .limit(12)
+        .select('title company location workMode jobType skills requiredSkills eligibility verification applicationDeadline')
+        .lean(),
+      JobApplication.find({ applicant: userId, archived: false })
+        .populate('job', 'title company applicationDeadline')
+        .sort({ updatedAt: -1 })
+        .limit(12)
+        .lean(),
+      PlacementDrive.find({ status: { $in: ['open', 'in_progress'] } })
+        .sort({ applicationDeadline: 1 })
+        .limit(5)
+        .select('company role location applicationDeadline eligibleDepartments eligibleAcademicYears minCgpa maxBacklogs status rounds')
+        .lean(),
+      PreparationPlan.find({ userId, status: { $ne: 'archived' } })
+        .sort({ updatedAt: -1 })
+        .limit(6)
+        .lean(),
+      Resume.countDocuments({ user_id: userId }),
+      UploadedDocument.countDocuments({ ownerId: userId, category: 'resume' }),
+      AlumniProfile.find({
+        verificationStatus: 'verified',
+        visibility: { $in: ['public', 'students-only'] },
+        userId: { $ne: userId }
+      })
+        .populate('userId', 'full_name username avatar_url')
+        .select('currentCompany currentRole graduationYear willingness skills')
+        .limit(4)
+        .lean(),
+      ConnectionRequest.countDocuments({ requesterId: userId, status: 'pending' }),
+      ConnectionRequest.countDocuments({
+        $or: [{ requesterId: userId }, { alumniUserId: userId }],
+        status: 'accepted'
+      })
+    ]);
+
+    const savedJobsSet = new Set((careerUserDoc?.savedJobs || []).map((id) => String(id)));
+    const recommendedOpportunities = openJobsRaw
+      .map((j) => ({
+        _id: j._id,
+        title: j.title,
+        company: j.company,
+        location: j.location,
+        workMode: j.workMode,
+        jobType: j.jobType,
+        applicationDeadline: j.applicationDeadline,
+        verification: j.verification,
+        isSaved: savedJobsSet.has(String(j._id)),
+        eligibility: evaluateOpportunityEligibility(j, careerUserDoc, careerProfileDoc)
+      }))
+      .filter((j) => j.eligibility.state !== 'not_eligible')
+      .sort((a, b) => b.eligibility.matchScore - a.eligibility.matchScore)
+      .slice(0, 4);
+
+    const activeApps = myCareerAppsRaw.filter((a) => !['rejected', 'withdrawn', 'expired'].includes(a.status));
+    const appStageCounts = myCareerAppsRaw.reduce((acc, a) => {
+      acc[a.status] = (acc[a.status] || 0) + 1;
+      return acc;
+    }, {});
+    const upcomingAssessments = myCareerAppsRaw
+      .filter((a) => a.assessmentDate && new Date(a.assessmentDate) >= nowTime)
+      .sort((a, b) => new Date(a.assessmentDate) - new Date(b.assessmentDate))
+      .slice(0, 3)
+      .map((a) => ({
+        _id: a._id,
+        role: a.job?.title || a.manualRole || 'Opportunity',
+        company: a.job?.company?.name || a.manualCompany || 'Company',
+        date: a.assessmentDate
+      }));
+    const upcomingInterviews = myCareerAppsRaw
+      .filter((a) => a.interviewDate && new Date(a.interviewDate) >= nowTime)
+      .sort((a, b) => new Date(a.interviewDate) - new Date(b.interviewDate))
+      .slice(0, 3)
+      .map((a) => ({
+        _id: a._id,
+        role: a.job?.title || a.manualRole || 'Opportunity',
+        company: a.job?.company?.name || a.manualCompany || 'Company',
+        date: a.interviewDate
+      }));
+
+    const missingProfileItems = [];
+    if (!careerProfileDoc?.headline?.trim() || !careerProfileDoc?.introduction?.trim()) missingProfileItems.push('Introduction & Headline');
+    if (!(careerProfileDoc?.department || careerUserDoc?.department)) missingProfileItems.push('Department');
+    if (((careerProfileDoc?.skills?.length || 0) + (careerProfileDoc?.technicalSkills?.length || 0) + (careerUserDoc?.skills?.length || 0)) < 3) missingProfileItems.push('Skills (3+)');
+    if ((careerProfileDoc?.projects?.length || 0) + (careerProfileDoc?.internships?.length || 0) === 0) missingProfileItems.push('Projects / Experience');
+    if (resumesCount + resumeFilesCount === 0) missingProfileItems.push('Resume Upload or Draft');
+
+    const totalPrepTasks = prepPlansRaw.reduce((sum, p) => sum + (p.tasks?.length || 0), 0);
+    const completedPrepTasks = prepPlansRaw.reduce(
+      (sum, p) => sum + (p.tasks || []).filter((t) => t.completed).length,
+      0
+    );
+
+    const careerOverview = {
+      recommendedOpportunities,
+      applicationsSummary: {
+        activeCount: activeApps.length,
+        totalCount: myCareerAppsRaw.length,
+        stageCounts: appStageCounts,
+        upcomingAssessments,
+        upcomingInterviews,
+        recentUpdates: myCareerAppsRaw.slice(0, 4).map((a) => ({
+          _id: a._id,
+          role: a.job?.title || a.manualRole || 'Opportunity',
+          company: a.job?.company?.name || a.manualCompany || 'Company',
+          status: a.status,
+          updatedAt: a.updatedAt
+        }))
+      },
+      placementDrives: openDrivesRaw.map((d) => ({
+        ...d,
+        eligibility: evaluateOpportunityEligibility(d, careerUserDoc, careerProfileDoc)
+      })),
+      profileCompletion: {
+        missingItems: missingProfileItems,
+        hasResume: resumesCount + resumeFilesCount > 0,
+        resumesCount: resumesCount + resumeFilesCount,
+        skillsCount: (careerProfileDoc?.skills?.length || 0) + (careerProfileDoc?.technicalSkills?.length || 0),
+        projectsCount: careerProfileDoc?.projects?.length || 0,
+        visibility: careerProfileDoc?.visibility || 'private'
+      },
+      preparationProgress: {
+        activePlansCount: prepPlansRaw.length,
+        totalTasks: totalPrepTasks,
+        completedTasks: completedPrepTasks,
+        recentPlans: prepPlansRaw.slice(0, 3).map((p) => ({
+          _id: p._id,
+          title: p.title,
+          category: p.category,
+          targetDate: p.targetDate,
+          done: (p.tasks || []).filter((t) => t.completed).length,
+          total: (p.tasks || []).length
+        }))
+      },
+      alumniMentorship: {
+        suggestions: verifiedAlumniSuggestionsRaw,
+        pendingRequestsCount: pendingReferralCount,
+        acceptedConnectionsCount: acceptedMentorshipCount
+      },
+      careerReminders: [
+        ...upcomingAssessments.map((a) => ({ id: `assess_${a._id}`, kind: 'assessment', title: `Assessment: ${a.role} (${a.company})`, date: a.date, href: '/opportunities/applications' })),
+        ...upcomingInterviews.map((i) => ({ id: `int_${i._id}`, kind: 'interview', title: `Interview: ${i.role} (${i.company})`, date: i.date, href: '/opportunities/applications' })),
+        ...openJobsRaw.filter((j) => j.applicationDeadline && savedJobsSet.has(String(j._id))).slice(0, 2).map((j) => ({ id: `dl_${j._id}`, kind: 'deadline', title: `Saved deadline: ${j.title}`, date: j.applicationDeadline, href: `/opportunities/${j._id}` }))
+      ].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+    };
+
     res.json({
       suggestions,
       connectionStats: {
@@ -1179,7 +1360,8 @@ router.get('/social-overview', authMiddleware, async (req, res) => {
         invitations: eventInvitesRaw,
         todayReminders: pendingRemindersRaw,
         communityActivities: upcomingCommEvents
-      }
+      },
+      careerOverview
     });
   } catch (error) {
     console.error('Social overview error:', error);
@@ -1357,6 +1539,47 @@ router.get('/activity-feed', authMiddleware, async (req, res) => {
         subtitle: isRoom ? 'Study Room' : 'Virtual Classroom',
         href: cls.status === 'completed' ? `/classroom/${cls._id}/recap` : `/classroom/${cls._id}`,
         timestamp: cls.endedAt || cp.updatedAt || cls.scheduled_at
+      });
+    }
+
+    // Phase 5 Career milestones (strictly user's own non-sensitive status updates; never exposes personalNotes)
+    const Job = require('../models/Job');
+    const JobApplication = require('../models/JobApplication');
+    const PlacementDrive = require('../models/PlacementDrive');
+    const [recentOpenJobs, myRecentApps, recentOpenDrives] = await Promise.all([
+      Job.find({ status: 'published' }).sort({ createdAt: -1 }).limit(3).select('title company createdAt').lean(),
+      JobApplication.find({ applicant: userId, archived: false }).populate('job', 'title company').sort({ updatedAt: -1 }).limit(3).lean(),
+      PlacementDrive.find({ status: 'open' }).sort({ createdAt: -1 }).limit(2).select('company role createdAt').lean()
+    ]);
+
+    for (const j of recentOpenJobs) {
+      pushItem({
+        id: `job_pub_${j._id}`,
+        kind: 'opportunity_published',
+        title: `New opportunity: ${j.title}`,
+        subtitle: j.company?.name || 'Opportunities',
+        href: `/opportunities/${j._id}`,
+        timestamp: j.createdAt
+      });
+    }
+    for (const app of myRecentApps) {
+      pushItem({
+        id: `app_upd_${app._id}`,
+        kind: 'application_update',
+        title: `Application (${app.status.replace('_', ' ')}): ${app.job?.title || app.manualRole || 'Role'}`,
+        subtitle: app.job?.company?.name || app.manualCompany || 'Application Tracker',
+        href: '/opportunities/applications',
+        timestamp: app.updatedAt
+      });
+    }
+    for (const d of recentOpenDrives) {
+      pushItem({
+        id: `drive_ann_${d._id}`,
+        kind: 'placement_drive',
+        title: `Placement drive open: ${d.company} — ${d.role}`,
+        subtitle: 'Placement Cell',
+        href: `/placement/drives/${d._id}`,
+        timestamp: d.createdAt
       });
     }
 

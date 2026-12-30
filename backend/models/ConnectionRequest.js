@@ -18,12 +18,19 @@ const ConnectionRequestSchema = new mongoose.Schema({
   },
   type: { 
     type: String, 
-    enum: ['qa', 'relay', 'session_1on1', 'session_group'], 
+    enum: ['qa', 'relay', 'referral', 'session_1on1', 'session_group'], 
     required: true 
   },
   intent: {
     type: String
   },
+  opportunityId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Job',
+    default: null
+  },
+  opportunityTitle: { type: String, trim: true, default: '' },
+  companyName: { type: String, trim: true, default: '' },
   status: { 
     type: String, 
     enum: ['pending', 'accepted', 'declined', 'completed'], 
