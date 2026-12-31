@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { requireAuth } = require('../middleware/auth');
-const { requireRole } = require('../middleware/roleAuth');
+const { requirePermission } = require('../middleware/rbac');
 
 // Models
 const DSAProblem = require('../models/DSAProblem');
@@ -28,8 +28,8 @@ const logAdminAction = async (adminId, actionType, targetId, reason = 'No reason
   }
 };
 
-// All routes here require admin access
-router.use(requireAuth, requireRole(['admin']));
+// All routes here require placement drive administrative permission
+router.use(requireAuth, requirePermission('manage_placement_drives'));
 
 // ==========================================
 // 1. ANALYTICS (Cached via Cron)

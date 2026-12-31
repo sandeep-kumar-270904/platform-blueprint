@@ -696,6 +696,7 @@ app.use('/api/mentor', require('./routes/mentor'));
 app.use('/api/insights', require('./routes/insights'));
 app.use('/api/assessments', require('./routes/assessments'));
 app.use('/api/scholarships/circles', require('./routes/scholarshipCircles'));
+app.use('/api/admin/governance', require('./routes/adminGovernance'));
 app.use('/api/admin', require('./routes/admin'));
 app.use('/api/interviews', require('./routes/interviews'));
 app.use('/api/negotiation', require('./routes/negotiation'));

@@ -64,6 +64,13 @@ router.post('/stripe', express.raw({ type: 'application/json' }), async (req, re
   // Atomic idempotency claim across concurrent webhook deliveries & replays
   if (event?.id) {
     try {
+      const existingClaim = await StripeEvent.findOne({
+        eventId: event.id,
+        status: { $in: ['processing', 'processed'] }
+      }).lean();
+      if (existingClaim) {
+        return res.json({ received: true, duplicate: true });
+      }
       const retryClaim = await StripeEvent.findOneAndUpdate(
         { eventId: event.id, status: 'failed' },
         { $set: { type: event.type, status: 'processing', errorMessage: null } },

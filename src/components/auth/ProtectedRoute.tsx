@@ -28,9 +28,11 @@ export const ProtectedRoute = ({ children, allowedRoles }: ProtectedRouteProps) 
   if (allowedRoles && allowedRoles.length > 0) {
     const userRole = (user as { role?: string }).role;
     const adminRole = (user as { adminRole?: string | null }).adminRole;
+    const govRole = (user as { governanceRole?: string | null }).governanceRole;
     const hasRole =
       (userRole && allowedRoles.includes(userRole)) ||
-      (adminRole && allowedRoles.includes(adminRole));
+      (adminRole && allowedRoles.includes(adminRole)) ||
+      (govRole && govRole !== "student" && (allowedRoles.includes(govRole) || allowedRoles.includes("admin")));
 
     if (!hasRole) {
       return (

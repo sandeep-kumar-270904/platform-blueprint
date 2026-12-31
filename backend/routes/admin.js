@@ -19,13 +19,13 @@ const AdminActionLog = require('../models/AdminActionLog');
 const VirtualClassroom = require('../models/VirtualClassroom');
 const ClassroomParticipant = require('../models/ClassroomParticipant');
 const Notification = require('../models/Notification');
+const { isAdminAccessUser, resolveGovernanceRole, getUserPermissions, getRoleDefinition } = require('../config/rbac');
 
-// Check if user is admin middleware
+// Check if user has admin governance access middleware
 const isAdmin = async (req, res, next) => {
   try {
-    // In production we should verify the DB role
     const user = await User.findById(req.user.id);
-    if (!user || user.role !== 'admin') {
+    if (!isAdminAccessUser(user)) {
       return res.status(403).json({ message: 'Access denied. Admin only.' });
     }
     req.adminUser = user;
@@ -35,21 +35,31 @@ const isAdmin = async (req, res, next) => {
   }
 };
 
-// Check if user is admin route
+// Check if user is admin route (exposes resolved governance role & permissions cleanly)
 router.get('/check', authMiddleware, async (req, res) => {
   try {
-    const user = await User.findById(req.user.id);
-    res.json({ isAdmin: user?.role === 'admin' });
+    const user = await User.findById(req.user.id)
+      .select('role adminRole governanceRole customPermissions banned deletedAt department institutionId')
+      .lean();
+    const isAdminFlag = isAdminAccessUser(user);
+    const governanceRole = resolveGovernanceRole(user);
+    const permissions = isAdminFlag ? Array.from(getUserPermissions(user)) : [];
+    const roleDef = getRoleDefinition(governanceRole);
+    res.json({
+      isAdmin: isAdminFlag,
+      governanceRole,
+      governanceLabel: roleDef.label,
+      roleRank: roleDef.rank,
+      permissions,
+    });
   } catch (error) {
     res.status(500).json({ message: 'Server error' });
   }
 });
 
 // GET /api/admin/stats/global
-router.get('/stats/global', authMiddleware, async (req, res) => {
+router.get('/stats/global', authMiddleware, isAdmin, async (req, res) => {
   try {
-    const user = await User.findById(req.user.id);
-    if (!user || user.role !== 'admin') return res.status(403).json({ message: 'Admin only' });
 
     const MentorProfile = require('../models/MentorProfile');
     const Dispute = require('../models/Dispute');

@@ -70,6 +70,30 @@ const NoteSchema = new mongoose.Schema({
     type: Number,
     default: 0
   },
+  moderationStatus: {
+    type: String,
+    enum: ['approved', 'pending', 'rejected', 'flagged', 'removed', 'archived'],
+    default: 'approved',
+    index: true
+  },
+  moderationNote: {
+    type: String,
+    trim: true,
+    default: ''
+  },
+  moderatedBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    default: null
+  },
+  moderatedAt: {
+    type: Date,
+    default: null
+  },
+  archivedAt: {
+    type: Date,
+    default: null
+  },
   created_at: {
     type: Date,
     default: Date.now

@@ -181,10 +181,12 @@ router.get('/summary', async (req, res) => {
 });
 
 // @route   GET api/notes
-// @desc    Get all notes
+// @desc    Get all approved/public notes
 router.get('/', async (req, res) => {
   try {
-    const notes = await Note.find().sort({ created_at: -1 });
+    const notes = await Note.find({
+      moderationStatus: { $nin: ['rejected', 'removed', 'archived'] }
+    }).sort({ created_at: -1 });
     res.json(notes);
   } catch (err) {
     console.error(err.message);

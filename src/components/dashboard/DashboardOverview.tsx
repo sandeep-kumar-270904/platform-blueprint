@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
 import {
@@ -16,6 +16,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useRecentModules } from "@/hooks/useRecentModules";
 import { useCommandCenterData } from "@/hooks/useCommandCenterData";
 import { isAdminUser, isHostUser, isRecruiterUser } from "@/config/navigation";
+import { fetchGovernanceOverview, GovernanceOverviewData } from "@/hooks/useAdminGovernance";
 import { CareerCommandSection } from "@/components/dashboard/CareerCommandSection";
 import { LearningCommandSection } from "@/components/dashboard/LearningCommandSection";
 import { AICommandSection } from "@/components/dashboard/AICommandSection";
@@ -96,6 +97,24 @@ export const DashboardOverview = ({
 
   const [selectedDay, setSelectedDay] = useState<Date | null>(null);
   const [connectingId, setConnectingId] = useState<string | null>(null);
+  const [adminSummary, setAdminSummary] = useState<GovernanceOverviewData | null>(null);
+  const showAdminGovernance = isAdminUser(user);
+
+  useEffect(() => {
+    if (!showAdminGovernance) {
+      setAdminSummary(null);
+      return;
+    }
+    let mounted = true;
+    fetchGovernanceOverview("7d")
+      .then((res) => {
+        if (mounted) setAdminSummary(res);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [showAdminGovernance]);
 
   const handleQuickConnect = async (peerId: string, name: string) => {
     try {
@@ -2246,21 +2265,53 @@ export const DashboardOverview = ({
                   </Link>
                 )}
                 {isAdminUser(user) && (
-                  <Link
-                    to="/admin"
-                    className="flex items-center gap-3 rounded-xl p-2 hover:bg-slate-50 dark:hover:bg-white/[0.05] transition-colors"
-                  >
-                    <ShieldCheck className="h-4 w-4 text-violet-500 shrink-0" aria-hidden="true" />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-medium text-slate-900 dark:text-white">
-                        Admin Control Plane
-                      </p>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                        Platform moderation & governance
-                      </p>
-                    </div>
-                    <ChevronRight className="h-3.5 w-3.5 text-slate-400 shrink-0" aria-hidden="true" />
-                  </Link>
+                  <div className="space-y-2 pt-1">
+                    <Link
+                      to="/admin"
+                      className="flex items-center gap-3 rounded-xl p-2 hover:bg-slate-50 dark:hover:bg-white/[0.05] transition-colors"
+                    >
+                      <ShieldCheck className="h-4 w-4 text-violet-500 shrink-0" aria-hidden="true" />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-medium text-slate-900 dark:text-white">
+                          Admin Control Plane
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                          Platform moderation &amp; governance
+                        </p>
+                      </div>
+                      <ChevronRight className="h-3.5 w-3.5 text-slate-400 shrink-0" aria-hidden="true" />
+                    </Link>
+                    {adminSummary && (
+                      <div className="rounded-xl border border-slate-200/80 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.03] p-2.5 space-y-2 text-[11px]">
+                        <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
+                          <span>Pending Approvals</span>
+                          <Badge variant={adminSummary.contentApprovals.totalPending > 0 ? "default" : "secondary"} className="text-[10px] px-1.5 py-0">
+                            {adminSummary.contentApprovals.totalPending}
+                          </Badge>
+                        </div>
+                        <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
+                          <span>Open Moderation Reports</span>
+                          <Badge variant={adminSummary.moderation.totalPendingReports > 0 ? "destructive" : "secondary"} className="text-[10px] px-1.5 py-0">
+                            {adminSummary.moderation.totalPendingReports}
+                          </Badge>
+                        </div>
+                        <div className="grid grid-cols-2 gap-1.5 pt-1">
+                          <Link
+                            to="/admin?section=reports"
+                            className="text-center rounded-md border border-slate-200 dark:border-white/10 py-1 font-medium hover:bg-white dark:hover:bg-white/10 transition-colors"
+                          >
+                            Moderation
+                          </Link>
+                          <Link
+                            to="/admin?section=announcements"
+                            className="text-center rounded-md border border-slate-200 dark:border-white/10 py-1 font-medium hover:bg-white dark:hover:bg-white/10 transition-colors"
+                          >
+                            Announce
+                          </Link>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
             </motion.div>

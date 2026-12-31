@@ -58,6 +58,10 @@ export interface AdminUser {
 export const useAdmin = () => {
   const { user } = useAuth();
   const [isAdmin, setIsAdmin] = useState(false);
+  const [governanceRole, setGovernanceRole] = useState<string>("student");
+  const [governanceLabel, setGovernanceLabel] = useState<string>("Student");
+  const [roleRank, setRoleRank] = useState<number>(0);
+  const [permissions, setPermissions] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [notes, setNotes] = useState<AdminNote[]>([]);
   const [comments, setComments] = useState<AdminComment[]>([]);
@@ -74,7 +78,15 @@ export const useAdmin = () => {
   };
 
   const checkAdmin = useCallback(async () => {
-    if (!user) { setIsAdmin(false); setLoading(false); return; }
+    if (!user) {
+      setIsAdmin(false);
+      setGovernanceRole("student");
+      setGovernanceLabel("Student");
+      setRoleRank(0);
+      setPermissions([]);
+      setLoading(false);
+      return;
+    }
     try {
       const res = await fetch(`${API_URL}/api/admin/check`, {
         headers: getAuthHeaders(),
@@ -82,15 +94,30 @@ export const useAdmin = () => {
       });
       if (res.ok) {
         const data = await res.json();
-        setIsAdmin(data.isAdmin);
+        setIsAdmin(Boolean(data.isAdmin));
+        setGovernanceRole(data.governanceRole || (data.isAdmin ? "platform_admin" : "student"));
+        setGovernanceLabel(data.governanceLabel || (data.isAdmin ? "Platform Admin" : "Student"));
+        setRoleRank(typeof data.roleRank === "number" ? data.roleRank : data.isAdmin ? 80 : 0);
+        setPermissions(Array.isArray(data.permissions) ? data.permissions : []);
       } else {
         setIsAdmin(false);
+        setPermissions([]);
       }
     } catch {
       setIsAdmin(false);
+      setPermissions([]);
     }
     setLoading(false);
   }, [user]);
+
+  const hasPermission = useCallback(
+    (perm: string) => {
+      if (!isAdmin) return false;
+      if (governanceRole === "super_admin") return true;
+      return permissions.includes(perm);
+    },
+    [isAdmin, governanceRole, permissions]
+  );
 
   const loadDashboard = useCallback(async () => {
     if (!isAdmin) return;
@@ -171,8 +198,22 @@ export const useAdmin = () => {
   };
 
   return {
-    isAdmin, loading, notes, comments, reports, users, stats,
-    deleteNote, deleteComment, updateReportStatus, deleteReportedContent,
+    isAdmin,
+    governanceRole,
+    governanceLabel,
+    roleRank,
+    permissions,
+    hasPermission,
+    loading,
+    notes,
+    comments,
+    reports,
+    users,
+    stats,
+    deleteNote,
+    deleteComment,
+    updateReportStatus,
+    deleteReportedContent,
     refresh: loadDashboard,
   };
 };

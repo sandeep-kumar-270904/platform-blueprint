@@ -9,6 +9,7 @@ import { resolveMediaUrl } from "@/lib/api";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Calendar, MapPin, Users, Trophy, Clock, ArrowLeft, Loader2, CheckCircle2, Star, MessageSquare, ExternalLink, Globe, User, QrCode, Megaphone, Video, UserPlus, Copy } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { ReportContentButton } from "@/components/moderation/ReportContentButton";
 import { toast } from "@/hooks/use-toast";
 import { EventRow, fetchEventTicketQr, inviteUserToEvent } from "@/hooks/useEvents";
 import { exportCalendarIcs } from "@/hooks/useCalendarAndReminders";
@@ -878,6 +879,17 @@ const EventDetail = () => {
                     </Button>
                   )}
                 </div>
+
+                {user && !isHost && (
+                  <ReportContentButton
+                    targetType="event"
+                    targetId={event.id}
+                    targetTitle={event.title}
+                    defaultCategory="policy_violation"
+                    label="Report Event Concern"
+                    className="w-full text-xs"
+                  />
+                )}
 
                 {shareUrl && (
                   <div className="p-2.5 rounded-lg bg-muted/50 border text-[11px] flex items-center justify-between gap-2">

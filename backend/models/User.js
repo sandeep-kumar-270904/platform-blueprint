@@ -195,6 +195,32 @@ const UserSchema = new mongoose.Schema({
     enum: ['super', 'moderator', null],
     default: null
   },
+  governanceRole: {
+    type: String,
+    enum: [
+      'student',
+      'super_admin',
+      'platform_admin',
+      'college_admin',
+      'department_admin',
+      'placement_admin',
+      'content_moderator',
+      'community_moderator',
+      'event_manager',
+      'support_staff',
+    ],
+    default: 'student'
+  },
+  customPermissions: [{ type: String, trim: true }],
+  academicYear: { type: String, trim: true, default: '' },
+  section: { type: String, trim: true, default: '' },
+  batch: { type: String, trim: true, default: '' },
+  registrationNumber: { type: String, trim: true, default: '' },
+  suspendedAt: { type: Date, default: null },
+  suspendedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  suspensionReason: { type: String, trim: true, default: '' },
+  accountVerifiedAt: { type: Date, default: null },
+  accountVerifiedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   recruiterProfile: {
     companyName: { type: String },
     companyWebsite: { type: String },

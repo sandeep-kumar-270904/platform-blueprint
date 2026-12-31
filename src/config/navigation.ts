@@ -71,10 +71,12 @@ export interface PublicNavGroup {
 
 export function isAdminUser(user: AuthUser | null | undefined): boolean {
   if (!user) return false;
-  return (
+  const govRole = (user as { governanceRole?: string | null }).governanceRole;
+  return Boolean(
     user.role === "admin" ||
-    user.adminRole === "super" ||
-    user.adminRole === "moderator"
+      user.adminRole === "super" ||
+      user.adminRole === "moderator" ||
+      (govRole && govRole !== "student")
   );
 }
 

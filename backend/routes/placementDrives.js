@@ -12,11 +12,13 @@ const UploadedDocument = require('../models/UploadedDocument');
 const { evaluateOpportunityEligibility } = require('../services/opportunityEligibilityService');
 const { createNotification } = require('../services/notificationService');
 const { buildSafeRegex } = require('../utils/regexSafety');
+const { hasPermission } = require('../config/rbac');
 
 function isPlacementAdmin(user) {
   return Boolean(
     user &&
-    (user.role === 'admin' || user.adminRole === 'super' || user.adminRole === 'moderator')
+    !user.banned &&
+    (hasPermission(user, 'manage_placement_drives') || hasPermission(user, 'view_placement_applications'))
   );
 }
 

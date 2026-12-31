@@ -4,24 +4,40 @@ const mongoose = require('mongoose');
 const AdminActionLog = require('../models/AdminActionLog');
 const User = require('../models/User'); // Required to check roles
 const authMiddleware = require('../middleware/auth');
-const adminMiddleware = require('../middleware/admin');
+const { requirePermission } = require('../middleware/rbac');
 const { buildSafeRegex } = require('../utils/regexSafety');
 
-// Protect all routes with JWT auth + DB-verified admin check
-router.use(authMiddleware, adminMiddleware);
+const BLOCKED_CRUD_MODELS = new Set([
+  'AIProviderConfig',
+  'AIDocument',
+  'AIConversation',
+  'DirectMessage',
+  'GovernanceAuditLog',
+  'AdminActionLog',
+  'AdminAuditLog',
+  'AuthEvent',
+]);
+
+const REDACTED_SELECT = '-password -passwordHash -resetPasswordToken -emailVerificationToken -refreshToken -twoFactorSecret -encryptedApiKey';
+
+// Protect all collection routes strictly for Super Admins holding manage_collections
+router.use(authMiddleware, requirePermission('manage_collections'));
 router.use((req, res, next) => {
   req.adminUser = { ...req.user, _id: req.user.id || req.user._id };
   next();
 });
 
-// GET /api/admin/collections - Get all registered models
+// GET /api/admin/collections - Get all non-restricted registered models
 router.get('/', (req, res) => {
-  const models = Object.keys(mongoose.models);
+  const models = Object.keys(mongoose.models).filter((m) => !BLOCKED_CRUD_MODELS.has(m));
   res.json({ collections: models });
 });
 
 // Helper to get Mongoose Model safely
 const getModel = (modelName) => {
+  if (BLOCKED_CRUD_MODELS.has(modelName)) {
+    throw new Error(`Model ${modelName} is protected and cannot be modified via Collection Explorer`);
+  }
   if (!mongoose.models[modelName]) {
     throw new Error(`Model ${modelName} not found`);
   }
@@ -73,7 +89,7 @@ router.get('/:modelName', async (req, res) => {
 router.get('/:modelName/:id', async (req, res) => {
   try {
     const Model = getModel(req.params.modelName);
-    const record = await Model.findById(req.params.id).lean();
+    const record = await Model.findById(req.params.id).select(REDACTED_SELECT).lean();
     if (!record) return res.status(404).json({ message: 'Record not found' });
     res.json(record);
   } catch (err) {
@@ -89,12 +105,18 @@ router.put('/:modelName/:id', async (req, res) => {
     const before = await Model.findById(req.params.id).lean();
     if (!before) return res.status(404).json({ message: 'Record not found' });
 
-    // Prevent overriding critical fields directly through mass assignment
+    // Prevent overriding critical privilege or secret fields directly through generic CRUD
     const updateData = { ...req.body };
     delete updateData._id;
+    delete updateData.encryptedApiKey;
     if (req.params.modelName === 'User') {
       delete updateData.password;
       delete updateData.passwordHash;
+      delete updateData.refreshToken;
+      delete updateData.role;
+      delete updateData.adminRole;
+      delete updateData.governanceRole;
+      delete updateData.customPermissions;
     }
 
     // We use findOneAndUpdate to apply updates

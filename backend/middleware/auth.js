@@ -40,7 +40,9 @@ const authMiddleware = async function (req, res, next) {
       banned: Boolean(user.banned),
       quizBanned: Boolean(user.quizBanned),
       community_suspended: Boolean(user.community_suspended),
-      adminRole: user.adminRole || null
+      adminRole: user.adminRole || null,
+      governanceRole: user.governanceRole || 'student',
+      customPermissions: Array.isArray(user.customPermissions) ? user.customPermissions : []
     };
     if (user.role === 'recruiter' || user.role === 'admin') {
       req.user.recruiterProfile = user.recruiterProfile;
@@ -53,6 +55,7 @@ const authMiddleware = async function (req, res, next) {
 
 module.exports = authMiddleware;
 module.exports.protect = authMiddleware;
+module.exports.requireAuth = authMiddleware;
 
 module.exports.optionalAuth = async function (req, res, next) {
   const token = extractToken(req);
@@ -70,7 +73,9 @@ module.exports.optionalAuth = async function (req, res, next) {
         banned: false,
         quizBanned: Boolean(user.quizBanned),
         community_suspended: Boolean(user.community_suspended),
-        adminRole: user.adminRole || null
+        adminRole: user.adminRole || null,
+        governanceRole: user.governanceRole || 'student',
+        customPermissions: Array.isArray(user.customPermissions) ? user.customPermissions : []
       };
     }
   } catch (err) {
@@ -79,8 +84,10 @@ module.exports.optionalAuth = async function (req, res, next) {
   next();
 };
 
+const { isAdminAccessUser } = require('../config/rbac');
+
 module.exports.admin = function (req, res, next) {
-  if (req.user && req.user.role === 'admin') {
+  if (req.user && (req.user.role === 'admin' || isAdminAccessUser(req.user))) {
     next();
   } else {
     res.status(403).json({ message: 'Not authorized as an admin' });

@@ -5,7 +5,9 @@ const multer = require('multer');
 const mongoose = require('mongoose');
 const router = express.Router();
 const authMiddleware = require('../middleware/auth');
-const { requireRole } = require('../middleware/roleAuth');
+const { requirePermission } = require('../middleware/rbac');
+const { hasPermission } = require('../config/rbac');
+const { recordAuditLog } = require('../models/GovernanceAuditLog');
 
 const AIConversation = require('../models/AIConversation');
 const AIProviderConfig = require('../models/AIProviderConfig');
@@ -180,11 +182,11 @@ router.get('/status', authMiddleware, async (req, res) => {
 // GET /api/ai-assistant/config - Returns masked configuration (never returns full secrets)
 router.get('/config', authMiddleware, async (req, res) => {
   try {
-    const isAdmin = req.user.role === 'admin' || req.user.adminRole === 'super';
+    const canViewPlatformCfg = hasPermission(req.user, 'view_ai_admin') || hasPermission(req.user, 'manage_ai_config');
     const [effective, userCfg, platformCfg] = await Promise.all([
       resolveEffectiveProviderConfig(req.user.id),
       AIProviderConfig.findOne({ scope: 'user', userId: req.user.id }).lean(),
-      isAdmin ? AIProviderConfig.findOne({ scope: 'platform', userId: null }).lean() : Promise.resolve(null),
+      canViewPlatformCfg ? AIProviderConfig.findOne({ scope: 'platform', userId: null }).lean() : Promise.resolve(null),
     ]);
 
     res.json({
@@ -209,7 +211,7 @@ router.get('/config', authMiddleware, async (req, res) => {
             lastValidatedAt: userCfg.lastValidatedAt,
           }
         : null,
-      ...(isAdmin
+      ...(canViewPlatformCfg
         ? {
             platformConfig: platformCfg
               ? {
@@ -249,9 +251,8 @@ router.put('/config', authMiddleware, async (req, res) => {
     const scope = body.scope === 'platform' ? 'platform' : 'user';
 
     if (scope === 'platform') {
-      const isAdmin = req.user.role === 'admin' || req.user.adminRole === 'super';
-      if (!isAdmin) {
-        return res.status(403).json({ message: 'Admin privileges required to configure platform AI credentials.' });
+      if (!hasPermission(req.user, 'manage_ai_config')) {
+        return res.status(403).json({ message: 'Permission manage_ai_config required to configure platform AI credentials.' });
       }
     } else {
       const platformDoc = await AIProviderConfig.findOne({ scope: 'platform', userId: null }).lean();
@@ -305,6 +306,27 @@ router.put('/config', authMiddleware, async (req, res) => {
 
     doc.updatedBy = req.user.id;
     await doc.save();
+
+    if (scope === 'platform') {
+      await recordAuditLog({
+        actorId: req.user.id,
+        actorRole: req.user.governanceRole || req.user.role,
+        action: 'ai_platform_config_updated',
+        category: 'ai',
+        targetType: 'ai_provider_config',
+        targetId: String(doc._id),
+        targetLabel: `${doc.provider}:${doc.model}`,
+        metadata: {
+          provider: doc.provider,
+          model: doc.model,
+          isEnabled: doc.isEnabled,
+          dailyLimitPerUser: doc.dailyLimitPerUser,
+          allowUserProvidedKeys: doc.allowUserProvidedKeys,
+          keyUpdated: Boolean(typeof body.apiKey === 'string' && body.apiKey.trim()),
+        },
+        req,
+      });
+    }
 
     res.json({
       saved: true,
@@ -370,11 +392,24 @@ router.post('/config/validate', authMiddleware, async (req, res) => {
 router.delete('/config', authMiddleware, async (req, res) => {
   try {
     const scope = req.query.scope === 'platform' ? 'platform' : 'user';
-    if (scope === 'platform' && req.user.role !== 'admin' && req.user.adminRole !== 'super') {
-      return res.status(403).json({ message: 'Admin privileges required.' });
+    if (scope === 'platform' && !hasPermission(req.user, 'manage_ai_config')) {
+      return res.status(403).json({ message: 'Permission manage_ai_config required.' });
     }
     const filter = scope === 'platform' ? { scope: 'platform', userId: null } : { scope: 'user', userId: req.user.id };
     await AIProviderConfig.deleteOne(filter);
+    if (scope === 'platform') {
+      await recordAuditLog({
+        actorId: req.user.id,
+        actorRole: req.user.governanceRole || req.user.role,
+        action: 'ai_platform_config_deleted',
+        category: 'ai',
+        targetType: 'ai_provider_config',
+        targetId: 'platform',
+        targetLabel: 'Platform AI Key Vault',
+        metadata: { deleted: true },
+        req,
+      });
+    }
     res.json({ deleted: true });
   } catch (err) {
     res.status(500).json({ message: 'Failed to remove AI configuration' });
@@ -395,7 +430,7 @@ router.get('/usage', authMiddleware, async (req, res) => {
   }
 });
 
-router.get('/admin/usage', authMiddleware, requireRole(['admin']), async (req, res) => {
+router.get('/admin/usage', authMiddleware, requirePermission('view_ai_admin'), async (req, res) => {
   try {
     const overview = await getAdminUsageOverview();
     res.json(overview);

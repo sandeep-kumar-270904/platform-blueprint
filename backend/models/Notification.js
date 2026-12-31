@@ -183,7 +183,13 @@ const notificationSchema = new mongoose.Schema({
       'workspace_resource_shared',
       'ai_document_analysis',
       'ai_study_reminder',
-      'ai_goal_suggestion'
+      'ai_goal_suggestion',
+      'platform_announcement',
+      'account_verified',
+      'account_suspended',
+      'account_reactivated',
+      'content_moderated',
+      'report_lifecycle_updated'
     ],
     required: true
   },
