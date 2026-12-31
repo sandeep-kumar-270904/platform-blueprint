@@ -186,6 +186,25 @@ router.post('/:id/report', authMiddleware, async (req, res) => {
       exp.moderationNotes = String(req.body.reason).trim().slice(0, 500);
     }
     await exp.save();
+
+    try {
+      const GovernanceReport = require('../models/GovernanceReport');
+      const reportReason = String(req.body?.reason || 'Inappropriate or confidential interview experience').trim().slice(0, 400);
+      await GovernanceReport.create({
+        category: 'inappropriate_content',
+        targetType: 'interview_experience',
+        targetId: String(exp._id),
+        targetUserId: exp.author || null,
+        targetTitle: exp.title || exp.companyName,
+        reporterId: req.user.id,
+        reason: reportReason,
+        status: 'submitted',
+        statusHistory: [{ fromStatus: null, toStatus: 'submitted', action: 'report_submitted', reason: reportReason, actorId: req.user.id, actorName: 'Reporter (Protected)', actorRole: 'reporter' }],
+      });
+    } catch {
+      // Ignore duplicate GovernanceReport mirrors safely
+    }
+
     res.json({ reportCount: exp.reportCount, message: 'Submitted for moderation review' });
   } catch (err) {
     res.status(500).json({ message: 'Failed to report experience', error: err.message });
@@ -195,8 +214,11 @@ router.post('/:id/report', authMiddleware, async (req, res) => {
 // PATCH /api/interview-experiences/:id/moderate - Admin moderation (approve, reject, remove)
 router.patch('/:id/moderate', authMiddleware, async (req, res) => {
   try {
-    if (req.user.role !== 'admin') {
-      return res.status(403).json({ message: 'Admin privileges required.' });
+    const User = require('../models/User');
+    const { hasAnyPermission } = require('../config/rbac');
+    const actor = await User.findById(req.user.id).select('role adminRole governanceRole customPermissions banned deletedAt').lean();
+    if (!hasAnyPermission(actor, ['moderate_content', 'publish_opportunities'])) {
+      return res.status(403).json({ message: 'Moderator privileges required.' });
     }
     const { status, moderationNotes } = req.body || {};
     if (!['approved', 'rejected', 'removed'].includes(status)) {

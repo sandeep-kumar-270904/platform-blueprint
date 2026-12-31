@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,7 +15,20 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Archive, Check, CheckCircle2, Flag, Network, RefreshCw, RotateCcw, ShieldAlert, Trash2, X } from "lucide-react";
+import {
+  AlertTriangle,
+  Archive,
+  Check,
+  CheckCircle2,
+  ExternalLink,
+  Flag,
+  Network,
+  RefreshCw,
+  RotateCcw,
+  ShieldAlert,
+  Trash2,
+  X,
+} from "lucide-react";
 import {
   fetchContentModerationQueue,
   fetchGovernanceCommunities,
@@ -32,16 +46,22 @@ export const GovernanceContentPanel: React.FC = () => {
   const [typeFilter, setTypeFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [q, setQ] = useState("");
+  const [page, setPage] = useState(1);
+  const [pages, setPages] = useState(1);
+  const [total, setTotal] = useState(0);
 
   const [actionTarget, setActionTarget] = useState<{ item: any; action: "approve" | "reject" | "flag" | "remove" | "archive" | "restore" } | null>(null);
   const [reason, setReason] = useState("");
   const [internalNote, setInternalNote] = useState("");
 
-  const loadContent = useCallback(async () => {
+  const loadContent = useCallback(async (targetPage = 1) => {
     try {
       setLoading(true);
-      const res = await fetchContentModerationQueue({ type: typeFilter, status: statusFilter, q });
+      const res = await fetchContentModerationQueue({ type: typeFilter, status: statusFilter, q, page: targetPage, limit: 15 });
       setItems(res.items || []);
+      setPage(res.page || targetPage);
+      setPages(res.pages || 1);
+      setTotal(res.total ?? (res.items || []).length);
     } catch {
       toast.error("Failed to load content moderation queue.");
     } finally {
@@ -50,7 +70,7 @@ export const GovernanceContentPanel: React.FC = () => {
   }, [typeFilter, statusFilter, q]);
 
   useEffect(() => {
-    loadContent();
+    loadContent(1);
   }, [loadContent]);
 
   const handleConfirmAction = async () => {
@@ -80,7 +100,7 @@ export const GovernanceContentPanel: React.FC = () => {
             Approve, flag, remove, archive, or restore notes, resources, community posts, events, opportunities, and interview experiences.
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={loadContent}>
+        <Button variant="outline" size="sm" onClick={() => loadContent(page)}>
           <RefreshCw className="h-4 w-4 mr-1.5" /> Refresh Queue
         </Button>
       </div>
@@ -91,7 +111,7 @@ export const GovernanceContentPanel: React.FC = () => {
             placeholder="Search content title or subject..."
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && loadContent()}
+            onKeyDown={(e) => e.key === "Enter" && loadContent(1)}
             className="sm:col-span-2"
           />
           <Select value={typeFilter} onValueChange={setTypeFilter}>
@@ -166,6 +186,11 @@ export const GovernanceContentPanel: React.FC = () => {
                 </div>
 
                 <div className="flex flex-wrap gap-1.5 shrink-0">
+                  <Button size="sm" variant="ghost" asChild>
+                    <Link to={`/admin/moderation/content/${item.contentType}/${item._id}`}>
+                      <ExternalLink className="h-3.5 w-3.5 mr-1" /> Review Detail
+                    </Link>
+                  </Button>
                   {item.status !== "approved" && (
                     <Button
                       size="sm"
@@ -195,6 +220,20 @@ export const GovernanceContentPanel: React.FC = () => {
             </Card>
           ))
         )}
+      </div>
+
+      <div className="flex items-center justify-between text-xs text-muted-foreground">
+        <span>
+          Page {page} of {pages} ({total} items)
+        </span>
+        <div className="flex gap-2">
+          <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => loadContent(page - 1)}>
+            Previous
+          </Button>
+          <Button size="sm" variant="outline" disabled={page >= pages} onClick={() => loadContent(page + 1)}>
+            Next
+          </Button>
+        </div>
       </div>
 
       <Dialog open={Boolean(actionTarget)} onOpenChange={(o) => !o && setActionTarget(null)}>
@@ -231,9 +270,15 @@ export const GovernanceReportsPanel: React.FC = () => {
   const [reports, setReports] = useState<any[]>([]);
   const [moderators, setModerators] = useState<Array<{ _id: string; name: string; governanceRole: string }>>([]);
   const [loading, setLoading] = useState(true);
+  const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [priorityFilter, setPriorityFilter] = useState("all");
+  const [targetTypeFilter, setTargetTypeFilter] = useState("all");
+  const [sortOrder, setSortOrder] = useState<"newest" | "oldest" | "priority">("newest");
+  const [page, setPage] = useState(1);
+  const [pages, setPages] = useState(1);
+  const [total, setTotal] = useState(0);
 
   const [activeReport, setActiveReport] = useState<any>(null);
   const [nextStatus, setNextStatus] = useState("under_review");
@@ -242,24 +287,36 @@ export const GovernanceReportsPanel: React.FC = () => {
   const [internalNote, setInternalNote] = useState("");
   const [resolutionSummary, setResolutionSummary] = useState("");
 
-  const loadReports = useCallback(async () => {
+  const loadReports = useCallback(async (targetPage = 1) => {
     try {
       setLoading(true);
       const [repRes, modRes] = await Promise.all([
-        fetchGovernanceReports({ status: statusFilter, category: categoryFilter, priority: priorityFilter }),
+        fetchGovernanceReports({
+          q: q.trim() || undefined,
+          status: statusFilter,
+          category: categoryFilter,
+          priority: priorityFilter,
+          targetType: targetTypeFilter,
+          sort: sortOrder,
+          page: targetPage,
+          limit: 15,
+        }),
         fetchModeratorsList(),
       ]);
       setReports(repRes.reports || []);
+      setPage(repRes.page || targetPage);
+      setPages(repRes.pages || 1);
+      setTotal(repRes.total ?? (repRes.reports || []).length);
       setModerators(modRes.moderators || []);
     } catch {
       toast.error("Failed to load moderation queue.");
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, categoryFilter, priorityFilter]);
+  }, [q, statusFilter, categoryFilter, priorityFilter, targetTypeFilter, sortOrder]);
 
   useEffect(() => {
-    loadReports();
+    loadReports(1);
   }, [loadReports]);
 
   const openManage = (rep: any) => {
@@ -271,19 +328,20 @@ export const GovernanceReportsPanel: React.FC = () => {
     setResolutionSummary(rep.resolutionSummary || "");
   };
 
-  const handleSaveLifecycle = async () => {
+  const handleSaveLifecycle = async (escalate = false) => {
     if (!activeReport) return;
     try {
       await updateReportLifecycle(activeReport._id, {
-        status: nextStatus,
-        priority: nextPriority,
+        status: escalate ? undefined : nextStatus,
+        priority: escalate ? "critical" : nextPriority,
         assignedModeratorId: assignedMod === "unassigned" ? null : assignedMod,
         internalNote,
         resolutionSummary,
+        escalate,
       });
-      toast.success("Report lifecycle updated cleanly.");
+      toast.success(escalate ? "Case escalated to critical attention." : "Report lifecycle updated cleanly.");
       setActiveReport(null);
-      loadReports();
+      loadReports(page);
     } catch (err: any) {
       toast.error(err?.response?.data?.message || "Failed to update report.");
     }
@@ -295,55 +353,90 @@ export const GovernanceReportsPanel: React.FC = () => {
         <div>
           <h2 className="text-xl font-semibold tracking-tight">Reports &amp; Moderation Lifecycle Center</h2>
           <p className="text-sm text-muted-foreground">
-            Triage abuse, harassment, scam, and policy reports with masked reporter protection and moderator assignment.
+            Triage abuse, harassment, scam, and policy reports with masked reporter protection, search, sorting, and moderator assignment.
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={loadReports}>
+        <Button variant="outline" size="sm" onClick={() => loadReports(page)}>
           <RefreshCw className="h-4 w-4 mr-1.5" /> Refresh
         </Button>
       </div>
 
       <Card>
-        <CardContent className="pt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger><SelectValue placeholder="Lifecycle Status" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Statuses</SelectItem>
-              <SelectItem value="submitted">Submitted</SelectItem>
-              <SelectItem value="under_review">Under Review</SelectItem>
-              <SelectItem value="assigned">Assigned</SelectItem>
-              <SelectItem value="action_required">Action Required</SelectItem>
-              <SelectItem value="resolved">Resolved</SelectItem>
-              <SelectItem value="dismissed">Dismissed</SelectItem>
-            </SelectContent>
-          </Select>
+        <CardContent className="pt-4 space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <Input
+              placeholder="Search reason, details, target title, or ID..."
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && loadReports(1)}
+              className="lg:col-span-2"
+            />
+            <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <SelectTrigger><SelectValue placeholder="Lifecycle Status" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Statuses</SelectItem>
+                <SelectItem value="submitted">Submitted</SelectItem>
+                <SelectItem value="under_review">Under Review</SelectItem>
+                <SelectItem value="assigned">Assigned</SelectItem>
+                <SelectItem value="action_required">Action Required</SelectItem>
+                <SelectItem value="resolved">Resolved</SelectItem>
+                <SelectItem value="dismissed">Dismissed</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+              <SelectTrigger><SelectValue placeholder="Category" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Categories</SelectItem>
+                <SelectItem value="harassment">Harassment</SelectItem>
+                <SelectItem value="spam">Spam</SelectItem>
+                <SelectItem value="inappropriate_content">Inappropriate Content</SelectItem>
+                <SelectItem value="inappropriate_post">Inappropriate Post</SelectItem>
+                <SelectItem value="misleading_opportunity">Misleading Opportunity</SelectItem>
+                <SelectItem value="suspicious_account">Suspicious Account</SelectItem>
+                <SelectItem value="abusive_behavior">Abusive Behavior</SelectItem>
+                <SelectItem value="inappropriate_resource">Inappropriate Resource</SelectItem>
+                <SelectItem value="community_misuse">Community Misuse</SelectItem>
+                <SelectItem value="policy_violation">Policy Violation</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
 
-          <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-            <SelectTrigger><SelectValue placeholder="Category" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Categories</SelectItem>
-              <SelectItem value="inappropriate_post">Inappropriate Post</SelectItem>
-              <SelectItem value="harassment">Harassment</SelectItem>
-              <SelectItem value="spam">Spam</SelectItem>
-              <SelectItem value="misleading_opportunity">Misleading Opportunity</SelectItem>
-              <SelectItem value="suspicious_account">Suspicious Account</SelectItem>
-              <SelectItem value="abusive_message">Abusive Message</SelectItem>
-              <SelectItem value="inappropriate_resource">Inappropriate Resource</SelectItem>
-              <SelectItem value="community_misuse">Community Misuse</SelectItem>
-              <SelectItem value="policy_violation">Policy Violation</SelectItem>
-            </SelectContent>
-          </Select>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <Select value={targetTypeFilter} onValueChange={setTargetTypeFilter}>
+              <SelectTrigger><SelectValue placeholder="Reported Target Type" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Target Types</SelectItem>
+                <SelectItem value="user">Accounts / Profiles</SelectItem>
+                <SelectItem value="community_post">Community Posts</SelectItem>
+                <SelectItem value="community_comment">Comments</SelectItem>
+                <SelectItem value="note">Notes</SelectItem>
+                <SelectItem value="learning_resource">Learning Resources</SelectItem>
+                <SelectItem value="opportunity">Opportunities</SelectItem>
+                <SelectItem value="event">Events</SelectItem>
+                <SelectItem value="interview_experience">Interview Experiences</SelectItem>
+              </SelectContent>
+            </Select>
 
-          <Select value={priorityFilter} onValueChange={setPriorityFilter}>
-            <SelectTrigger><SelectValue placeholder="Priority" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Priorities</SelectItem>
-              <SelectItem value="critical">Critical</SelectItem>
-              <SelectItem value="high">High</SelectItem>
-              <SelectItem value="medium">Medium</SelectItem>
-              <SelectItem value="low">Low</SelectItem>
-            </SelectContent>
-          </Select>
+            <Select value={priorityFilter} onValueChange={setPriorityFilter}>
+              <SelectTrigger><SelectValue placeholder="Priority" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Priorities</SelectItem>
+                <SelectItem value="critical">Critical</SelectItem>
+                <SelectItem value="high">High</SelectItem>
+                <SelectItem value="medium">Medium</SelectItem>
+                <SelectItem value="low">Low</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <Select value={sortOrder} onValueChange={(v) => setSortOrder(v as "newest" | "oldest" | "priority")}>
+              <SelectTrigger><SelectValue placeholder="Sort Order" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="newest">Sort: Newest First</SelectItem>
+                <SelectItem value="priority">Sort: Highest Priority</SelectItem>
+                <SelectItem value="oldest">Sort: Oldest First</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
         </CardContent>
       </Card>
 
@@ -376,19 +469,47 @@ export const GovernanceReportsPanel: React.FC = () => {
                   </div>
                   <p className="font-medium text-sm">{rep.reason}</p>
                   {rep.details && <p className="text-xs text-muted-foreground">{rep.details}</p>}
+                  {rep.resolutionSummary && (
+                    <p className="text-xs text-emerald-700 dark:text-emerald-400">
+                      Resolution: {rep.resolutionSummary}
+                    </p>
+                  )}
                   <p className="text-xs text-muted-foreground">
                     Reporter: {rep.reporter?.label || "Protected"} • Assigned:{" "}
                     {rep.assignedModeratorId?.full_name || "Unassigned"} •{" "}
                     {rep.createdAt ? new Date(rep.createdAt).toLocaleString() : ""}
                   </p>
                 </div>
-                <Button size="sm" onClick={() => openManage(rep)}>
-                  Manage Case
-                </Button>
+                <div className="flex flex-wrap gap-1.5 shrink-0">
+                  {rep.source !== "legacy" && (
+                    <Button size="sm" variant="ghost" asChild>
+                      <Link to={`/admin/moderation/reports/${rep._id}`}>
+                        <ExternalLink className="h-3.5 w-3.5 mr-1" /> Full Case
+                      </Link>
+                    </Button>
+                  )}
+                  <Button size="sm" onClick={() => openManage(rep)}>
+                    Manage Case
+                  </Button>
+                </div>
               </CardContent>
             </Card>
           ))
         )}
+      </div>
+
+      <div className="flex items-center justify-between text-xs text-muted-foreground">
+        <span>
+          Page {page} of {pages} ({total} report{total === 1 ? "" : "s"})
+        </span>
+        <div className="flex gap-2">
+          <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => loadReports(page - 1)}>
+            Previous
+          </Button>
+          <Button size="sm" variant="outline" disabled={page >= pages} onClick={() => loadReports(page + 1)}>
+            Next
+          </Button>
+        </div>
       </div>
 
       <Dialog open={Boolean(activeReport)} onOpenChange={(o) => !o && setActiveReport(null)}>
@@ -476,9 +597,14 @@ export const GovernanceReportsPanel: React.FC = () => {
               </div>
             </div>
           )}
-          <DialogFooter>
+          <DialogFooter className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => setActiveReport(null)}>Cancel</Button>
-            <Button onClick={handleSaveLifecycle}>Save Case Update</Button>
+            {activeReport?.source !== "legacy" && (
+              <Button variant="secondary" onClick={() => handleSaveLifecycle(true)}>
+                <AlertTriangle className="h-3.5 w-3.5 mr-1 text-amber-600" /> Escalate
+              </Button>
+            )}
+            <Button onClick={() => handleSaveLifecycle(false)}>Save Case Update</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

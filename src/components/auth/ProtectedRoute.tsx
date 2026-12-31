@@ -8,13 +8,16 @@ interface ProtectedRouteProps {
   children: React.ReactNode;
   allowedRoles?: string[];
   requiredPermissions?: string[];
+  anyPermissions?: string[];
 }
 
 const PermissionProtectedGate = ({
   requiredPermissions,
+  anyPermissions,
   children,
 }: {
   requiredPermissions: string[];
+  anyPermissions?: string[];
   children: React.ReactNode;
 }) => {
   const { isAdmin, hasPermission, loading } = useAdmin();
@@ -31,7 +34,9 @@ const PermissionProtectedGate = ({
     );
   }
 
-  const permitted = isAdmin && requiredPermissions.every((perm) => hasPermission(perm));
+  const allOk = requiredPermissions.every((perm) => hasPermission(perm));
+  const anyOk = !anyPermissions?.length || anyPermissions.some((perm) => hasPermission(perm));
+  const permitted = isAdmin && allOk && anyOk;
   if (!permitted) {
     return <Unauthorized message="You do not hold the specific permission required for this administrative section." />;
   }
@@ -43,6 +48,7 @@ export const ProtectedRoute = ({
   children,
   allowedRoles,
   requiredPermissions,
+  anyPermissions,
 }: ProtectedRouteProps) => {
   const { user, loading } = useAuth();
   const location = useLocation();
@@ -77,8 +83,12 @@ export const ProtectedRoute = ({
     }
   }
 
-  if (requiredPermissions && requiredPermissions.length > 0) {
-    return <PermissionProtectedGate requiredPermissions={requiredPermissions}>{children}</PermissionProtectedGate>;
+  if ((requiredPermissions && requiredPermissions.length > 0) || (anyPermissions && anyPermissions.length > 0)) {
+    return (
+      <PermissionProtectedGate requiredPermissions={requiredPermissions || []} anyPermissions={anyPermissions}>
+        {children}
+      </PermissionProtectedGate>
+    );
   }
 
   return <>{children}</>;

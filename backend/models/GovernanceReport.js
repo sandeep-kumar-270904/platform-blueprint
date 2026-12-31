@@ -10,16 +10,33 @@ const internalNoteSchema = new mongoose.Schema(
   { _id: true }
 );
 
+const statusHistorySchema = new mongoose.Schema(
+  {
+    fromStatus: { type: String, trim: true, default: null },
+    toStatus: { type: String, required: true, trim: true },
+    action: { type: String, required: true, trim: true },
+    reason: { type: String, trim: true, maxlength: 1500, default: '' },
+    internalNote: { type: String, trim: true, maxlength: 1500, default: '' },
+    actorId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    actorName: { type: String, trim: true, default: '' },
+    actorRole: { type: String, trim: true, default: '' },
+    createdAt: { type: Date, default: Date.now },
+  },
+  { _id: true }
+);
+
 const governanceReportSchema = new mongoose.Schema(
   {
     category: {
       type: String,
       enum: [
+        'inappropriate_content',
         'inappropriate_post',
         'harassment',
         'spam',
         'misleading_opportunity',
         'suspicious_account',
+        'abusive_behavior',
         'abusive_message',
         'inappropriate_resource',
         'community_misuse',
@@ -56,6 +73,10 @@ const governanceReportSchema = new mongoose.Schema(
     reporterId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     reason: { type: String, required: true, trim: true, maxlength: 400 },
     details: { type: String, trim: true, maxlength: 2000, default: '' },
+    evidenceReferences: {
+      type: [{ type: String, trim: true, maxlength: 400 }],
+      default: [],
+    },
 
     priority: {
       type: String,
@@ -76,6 +97,7 @@ const governanceReportSchema = new mongoose.Schema(
       index: true,
     },
     internalNotes: [internalNoteSchema],
+    statusHistory: [statusHistorySchema],
     resolutionSummary: { type: String, trim: true, maxlength: 1500, default: '' },
     resolutionAction: { type: String, trim: true, default: '' },
     resolvedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
@@ -85,6 +107,7 @@ const governanceReportSchema = new mongoose.Schema(
 );
 
 governanceReportSchema.index({ status: 1, priority: -1, createdAt: -1 });
+governanceReportSchema.index({ category: 1, status: 1, createdAt: -1 });
 // Prevent unlimited duplicate active reports from the same user for the same target
 governanceReportSchema.index(
   { reporterId: 1, targetType: 1, targetId: 1 },

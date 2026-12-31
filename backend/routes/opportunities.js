@@ -1052,6 +1052,25 @@ router.post('/:id/report', authMiddleware, async (req, res) => {
       details: details ? String(details).trim().slice(0, 1000) : ''
     });
 
+    try {
+      const GovernanceReport = require('../models/GovernanceReport');
+      await GovernanceReport.create({
+        category: 'misleading_opportunity',
+        targetType: 'opportunity',
+        targetId: String(job._id),
+        targetUserId: job.postedBy || null,
+        targetTitle: job.title,
+        reporterId: req.user.id,
+        reason: `Opportunity flagged (${safeReason})`,
+        details: details ? String(details).trim().slice(0, 1000) : '',
+        priority: safeReason === 'fraud_scam' ? 'high' : 'medium',
+        status: 'submitted',
+        statusHistory: [{ fromStatus: null, toStatus: 'submitted', action: 'report_submitted', reason: safeReason, actorId: req.user.id, actorName: 'Reporter (Protected)', actorRole: 'reporter' }],
+      });
+    } catch {
+      // Ignore duplicate GovernanceReport mirrors safely
+    }
+
     const pendingCount = await JobReport.countDocuments({ targetId: job._id, status: 'pending' });
     if (pendingCount >= 2 && job.verification?.level !== 'under_review') {
       job.verification = {

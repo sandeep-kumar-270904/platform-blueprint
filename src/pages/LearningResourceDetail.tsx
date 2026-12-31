@@ -12,6 +12,7 @@ import { StudyMode } from "@/components/learning-resources/StudyMode";
 import { ResourceQuestionModal } from "@/components/learning-resources/ResourceQuestionModal";
 import { OpportunityMappingCard } from "@/components/learning-resources/OpportunityMappingCard";
 import { MicroRoadmaps } from "@/components/learning-resources/MicroRoadmaps";
+import { ReportContentButton } from "@/components/moderation/ReportContentButton";
 import { toast } from "sonner";
 
 export const LearningResourceDetail = () => {
@@ -130,6 +131,14 @@ export const LearningResourceDetail = () => {
                 </a>
               </Button>
               <ResourceQuestionModal resource={resource} />
+              <ReportContentButton
+                targetType="learning_resource"
+                targetId={String(resource._id)}
+                targetUserId={resource.submitter?._id || null}
+                targetTitle={resource.title}
+                defaultCategory="inappropriate_resource"
+                className="w-full sm:w-auto"
+              />
             </div>
 
             <div className="bg-card border rounded-xl p-5 mb-8">

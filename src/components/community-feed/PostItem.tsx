@@ -6,6 +6,12 @@ import { formatDistanceToNow } from 'date-fns';
 import { FeedPost, useCommunityFeed } from '@/hooks/useCommunityFeed';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Badge } from '@/components/ui/badge';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { submitContentReport } from '@/hooks/useAdminGovernance';
 import { toast } from 'sonner';
 import { useAuth } from '@/hooks/useAuth';
 import { Shield, BarChart2, ShieldCheck } from 'lucide-react';
@@ -23,6 +29,39 @@ export const PostItem: React.FC<PostItemProps> = ({ post, onThreadClick }) => {
 
   const [localPollOptions, setLocalPollOptions] = useState(post.pollOptions || []);
   const [localPollVoters, setLocalPollVoters] = useState(post.pollVoters || []);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportCategory, setReportCategory] = useState('inappropriate_content');
+  const [reportReason, setReportReason] = useState('');
+  const [reportDetails, setReportDetails] = useState('');
+  const [reportSubmitting, setReportSubmitting] = useState(false);
+
+  const handleSubmitPostReport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reportReason.trim()) {
+      toast.error('Please enter a reason for reporting this post.');
+      return;
+    }
+    try {
+      setReportSubmitting(true);
+      await submitContentReport({
+        category: reportCategory,
+        targetType: 'community_post',
+        targetId: post._id,
+        targetUserId: post.user_id?._id || null,
+        targetTitle: post.content?.slice(0, 100) || 'Community Post',
+        reason: reportReason.trim(),
+        details: reportDetails.trim(),
+      });
+      toast.success('Post reported confidentially to StudentHub moderators.');
+      setReportOpen(false);
+      setReportReason('');
+      setReportDetails('');
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Failed to submit report.');
+    } finally {
+      setReportSubmitting(false);
+    }
+  };
 
   const handleVote = async (optionIndex: number) => {
     if (!user) {
@@ -105,11 +144,71 @@ export const PostItem: React.FC<PostItemProps> = ({ post, onThreadClick }) => {
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={(e) => { e.stopPropagation(); toast.success("Post reported for review"); }}>
+                <DropdownMenuItem
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (!user) {
+                      toast.error('Please sign in to submit a report');
+                      return;
+                    }
+                    setReportOpen(true);
+                  }}
+                >
                   <Flag className="h-4 w-4 mr-2" /> Report Post
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
+
+            <Dialog open={reportOpen} onOpenChange={setReportOpen}>
+              <DialogContent onClick={(e) => e.stopPropagation()}>
+                <DialogHeader>
+                  <DialogTitle>Report Community Post</DialogTitle>
+                  <DialogDescription>
+                    Submit a confidential report to moderators. Reporter identity is protected.
+                  </DialogDescription>
+                </DialogHeader>
+                <form onSubmit={handleSubmitPostReport} className="space-y-3">
+                  <div className="space-y-1.5">
+                    <Label>Category</Label>
+                    <Select value={reportCategory} onValueChange={setReportCategory}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="inappropriate_content">Inappropriate Content</SelectItem>
+                        <SelectItem value="harassment">Harassment</SelectItem>
+                        <SelectItem value="spam">Spam</SelectItem>
+                        <SelectItem value="abusive_behavior">Abusive Behavior</SelectItem>
+                        <SelectItem value="policy_violation">Other Policy Violation</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Reason</Label>
+                    <Input
+                      value={reportReason}
+                      onChange={(e) => setReportReason(e.target.value)}
+                      placeholder="Short summary reason"
+                      maxLength={300}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Details (Optional)</Label>
+                    <Textarea
+                      rows={3}
+                      value={reportDetails}
+                      onChange={(e) => setReportDetails(e.target.value)}
+                      placeholder="Additional context..."
+                      maxLength={1200}
+                    />
+                  </div>
+                  <DialogFooter>
+                    <Button type="button" variant="outline" onClick={() => setReportOpen(false)}>Cancel</Button>
+                    <Button type="submit" variant="destructive" disabled={reportSubmitting}>
+                      Submit Report
+                    </Button>
+                  </DialogFooter>
+                </form>
+              </DialogContent>
+            </Dialog>
           </div>
           
           <div className="mt-2 text-sm whitespace-pre-wrap break-words">

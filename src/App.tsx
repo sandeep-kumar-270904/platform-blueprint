@@ -113,6 +113,8 @@ const CreatorsZone = lazy(() => import("./pages/CreatorsZone"));
 const CreatorProfilePage = lazy(() => import("./pages/CreatorProfilePage"));
 const AdminPanel = lazy(() => import("./pages/AdminPanel"));
 const AdminUserDetail = lazy(() => import("./pages/admin/AdminUserDetail"));
+const ReportDetailPage = lazy(() => import("./pages/admin/ReportDetailPage"));
+const ContentReviewPage = lazy(() => import("./pages/admin/ContentReviewPage"));
 const JobsPortal = lazy(() => import("./pages/JobsPortal"));
 const AdminCollegePanel = lazy(() => import("./pages/AdminCollegePanel"));
 const MentorsAdminDashboard = lazy(() => import("./pages/admin/MentorsAdminDashboard"));
@@ -410,6 +412,8 @@ const App = () => (
           <Route path="/creators/profile/:id" element={<CreatorProfilePage />} />
           <Route path="/admin" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']}><AdminPanel /></ProtectedRoute>} />
           <Route path="/admin/users/:id" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']} requiredPermissions={['users.view']}><AdminUserDetail /></ProtectedRoute>} />
+          <Route path="/admin/moderation/reports/:id" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']} requiredPermissions={['reports.manage']}><ReportDetailPage /></ProtectedRoute>} />
+          <Route path="/admin/moderation/content/:type/:id" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']} anyPermissions={['approve_resources', 'moderate_content', 'moderate_discussions', 'manage_events', 'publish_opportunities']}><ContentReviewPage /></ProtectedRoute>} />
           <Route path="/admin/creators" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']} requiredPermissions={['content.review']}><AdminCreatorsPanel /></ProtectedRoute>} />
           <Route path="/admin/users/:id/dashboard" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']} requiredPermissions={['users.view']}><Dashboard /></ProtectedRoute>} />
           <Route path="/admin/colleges" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']} requiredPermissions={['settings.manage']}><AdminCollegePanel /></ProtectedRoute>} />

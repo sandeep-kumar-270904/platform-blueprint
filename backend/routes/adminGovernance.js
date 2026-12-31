@@ -109,11 +109,24 @@ router.post('/reports', authMiddleware, isNotBanned, reportSubmitLimiter, async 
       targetExcerpt = '',
       reason,
       details = '',
+      evidenceReferences = [],
       priority = 'medium',
     } = req.body || {};
 
     if (!targetType || !targetId || !reason || !String(reason).trim()) {
       return res.status(400).json({ message: 'targetType, targetId, and reason are required.' });
+    }
+
+    const safeEvidence = [];
+    if (Array.isArray(evidenceReferences)) {
+      for (const rawRef of evidenceReferences.slice(0, 5)) {
+        const refStr = String(rawRef || '').trim();
+        if (!refStr) continue;
+        if (/^(javascript|data|vbscript):/i.test(refStr)) {
+          return res.status(400).json({ message: 'Unsafe evidence protocol rejected.' });
+        }
+        safeEvidence.push(refStr.slice(0, 400));
+      }
     }
 
     const existing = await GovernanceReport.findOne({
@@ -136,6 +149,8 @@ router.post('/reports', authMiddleware, isNotBanned, reportSubmitLimiter, async 
       return res.status(400).json({ message: 'You cannot report your own account.' });
     }
 
+    const cleanReason = String(reason).trim().slice(0, 400);
+
     const report = await GovernanceReport.create({
       category,
       targetType,
@@ -144,16 +159,29 @@ router.post('/reports', authMiddleware, isNotBanned, reportSubmitLimiter, async 
       targetTitle: String(targetTitle || '').trim().slice(0, 180),
       targetExcerpt: String(targetExcerpt || '').trim().slice(0, 500),
       reporterId: req.user.id,
-      reason: String(reason).trim().slice(0, 400),
+      reason: cleanReason,
       details: String(details || '').trim().slice(0, 2000),
+      evidenceReferences: safeEvidence,
       priority: ['low', 'medium', 'high', 'critical'].includes(priority) ? priority : 'medium',
       status: 'submitted',
+      statusHistory: [
+        {
+          fromStatus: null,
+          toStatus: 'submitted',
+          action: 'report_submitted',
+          reason: cleanReason,
+          actorId: req.user.id,
+          actorName: 'Reporter (Protected)',
+          actorRole: 'reporter',
+        },
+      ],
     });
 
     return res.status(201).json({
       _id: report._id,
       status: report.status,
       category: report.category,
+      evidenceReferences: report.evidenceReferences,
       createdAt: report.createdAt,
       message: 'Report submitted safely. Reporter identity is protected.',
     });
@@ -1076,7 +1104,7 @@ router.get('/users', requirePermission('view_users'), async (req, res) => {
     const registeredFromRaw = String(req.query.registeredFrom || '').trim();
     const registeredToRaw = String(req.query.registeredTo || '').trim();
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-    const limit = Math.min(50, Math.max(5, parseInt(req.query.limit, 10) || 20));
+    const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 20));
 
     const andClauses = [{ deletedAt: null }];
 
@@ -1697,21 +1725,88 @@ router.post('/users/:id/revoke-access', requirePermission('roles.manage'), async
 // 7. CONTENT MANAGEMENT & APPROVAL WORKFLOWS
 // ---------------------------------------------------------------------------
 
-router.get('/content', requireAnyPermission('approve_resources', 'moderate_content', 'manage_events', 'publish_opportunities'), async (req, res) => {
+function checkContentDomainPermission(user, type) {
+  if (!user) return false;
+  if (resolveGovernanceRole(user) === 'super_admin') return true;
+  if (type === 'note' || type === 'learning_resource') {
+    return hasPermission(user, 'approve_resources') || hasPermission(user, 'moderate_content');
+  }
+  if (type === 'community_post') {
+    return hasPermission(user, 'moderate_discussions') || hasPermission(user, 'moderate_content');
+  }
+  if (type === 'event') {
+    return hasPermission(user, 'manage_events') || hasPermission(user, 'moderate_content');
+  }
+  if (type === 'opportunity') {
+    return hasPermission(user, 'publish_opportunities') || hasPermission(user, 'moderate_content');
+  }
+  if (type === 'interview_experience') {
+    return hasPermission(user, 'moderate_content') || hasPermission(user, 'publish_opportunities');
+  }
+  return false;
+}
+
+async function loadSafeTargetPreview(targetType, targetId) {
+  try {
+    if (!targetType || !targetId) return null;
+    if (targetType === 'user' && mongoose.Types.ObjectId.isValid(targetId)) {
+      const u = await User.findById(targetId)
+        .select('full_name username email department academicYear institutionVerified banned host_verification_status')
+        .lean();
+      return u ? { kind: 'user', title: u.full_name || u.username || u.email, subtitle: `${u.department || 'Unassigned'} • ${u.banned ? 'Suspended' : 'Active'}`, status: u.banned ? 'suspended' : 'active', department: u.department || '', _id: u._id } : null;
+    }
+    if (targetType === 'note' && mongoose.Types.ObjectId.isValid(targetId)) {
+      const n = await Note.findById(targetId).select('title subject branch moderationStatus moderationNote created_at user_id').populate('user_id', 'full_name department').lean();
+      return n ? { kind: 'note', title: n.title, subtitle: n.subject || n.branch || 'Shared Note', status: n.moderationStatus || 'approved', author: n.user_id?.full_name || 'Student', department: n.user_id?.department || '', _id: n._id } : null;
+    }
+    if (targetType === 'learning_resource' && mongoose.Types.ObjectId.isValid(targetId)) {
+      const r = await LearningResource.findById(targetId).select('title technology topic type status createdAt submitter').populate('submitter', 'full_name').lean();
+      return r ? { kind: 'learning_resource', title: r.title, subtitle: `${r.technology || ''} • ${r.topic || ''}`, status: String(r.status || 'PENDING').toLowerCase(), author: r.submitter?.full_name || 'Contributor', _id: r._id } : null;
+    }
+    if (targetType === 'community_post' && mongoose.Types.ObjectId.isValid(targetId)) {
+      const p = await CommunityPost.findById(targetId).select('title content postType status createdAt user_id').populate('user_id', 'full_name department').lean();
+      return p ? { kind: 'community_post', title: p.title || p.content?.slice(0, 90) || 'Community Post', excerpt: String(p.content || '').slice(0, 240), status: p.status, author: p.user_id?.full_name || 'Student', department: p.user_id?.department || '', _id: p._id } : null;
+    }
+    if (targetType === 'event' && mongoose.Types.ObjectId.isValid(targetId)) {
+      const e = await Event.findById(targetId).select('title eventType status startDate venue department hostName').lean();
+      return e ? { kind: 'event', title: e.title, subtitle: `${e.eventType} • ${e.venue || 'Campus'}`, status: e.status, author: e.hostName || 'Organizer', department: e.department || '', _id: e._id } : null;
+    }
+    if (targetType === 'opportunity' && mongoose.Types.ObjectId.isValid(targetId)) {
+      const j = await Job.findById(targetId).select('title company.name jobType location department status').lean();
+      return j ? { kind: 'opportunity', title: j.title, subtitle: `${j.company?.name || 'Employer'} • ${j.jobType || ''}`, status: j.status, author: j.company?.name || 'Employer', department: j.department || '', _id: j._id } : null;
+    }
+    if (targetType === 'interview_experience' && mongoose.Types.ObjectId.isValid(targetId)) {
+      const exp = await InterviewExperience.findById(targetId).select('title companyName role status isAnonymous author').populate('author', 'full_name').lean();
+      return exp ? { kind: 'interview_experience', title: exp.title, subtitle: `${exp.companyName || ''} • ${exp.role || ''}`, status: exp.status, author: exp.isAnonymous ? 'Anonymous' : exp.author?.full_name || 'Student', _id: exp._id } : null;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+router.get('/content', requireAnyPermission('approve_resources', 'moderate_content', 'moderate_discussions', 'manage_events', 'publish_opportunities'), async (req, res) => {
   try {
     const type = String(req.query.type || 'all');
     const status = String(req.query.status || 'all');
     const q = String(req.query.q || '').trim().slice(0, 80);
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 20));
     const rx = q ? buildSafeRegex(q, 'i') : null;
+
+    if (type !== 'all' && !checkContentDomainPermission(req.governance.user, type)) {
+      return res.status(403).json({ message: `Permission required to review ${type.replace('_', ' ')} items.` });
+    }
 
     const items = [];
 
-    if (type === 'all' || type === 'note') {
+    if ((type === 'all' || type === 'note') && checkContentDomainPermission(req.governance.user, 'note')) {
       const f = {};
       if (status !== 'all') f.moderationStatus = status;
       if (rx) f.$or = [{ title: rx }, { subject: rx }];
-      const docs = await Note.find(f).sort({ created_at: -1 }).limit(25).populate('user_id', 'full_name email').lean();
-      docs.forEach((d) =>
+      const docs = await Note.find(f).sort({ created_at: -1 }).limit(40).populate('user_id', 'full_name email department').lean();
+      docs.forEach((d) => {
+        if (!checkDepartmentScope(req.governance, d.user_id?.department)) return;
         items.push({
           _id: d._id,
           contentType: 'note',
@@ -1721,11 +1816,11 @@ router.get('/content', requireAnyPermission('approve_resources', 'moderate_conte
           author: d.user_id?.full_name || d.user_id?.email || 'Student',
           createdAt: d.created_at,
           moderationNote: d.moderationNote || '',
-        })
-      );
+        });
+      });
     }
 
-    if (type === 'all' || type === 'learning_resource') {
+    if ((type === 'all' || type === 'learning_resource') && checkContentDomainPermission(req.governance.user, 'learning_resource')) {
       const statusMap = {
         pending: 'PENDING',
         approved: 'ACTIVE',
@@ -1736,7 +1831,7 @@ router.get('/content', requireAnyPermission('approve_resources', 'moderate_conte
       const f = {};
       if (status !== 'all' && statusMap[status]) f.status = statusMap[status];
       if (rx) f.$or = [{ title: rx }, { technology: rx }, { topic: rx }];
-      const docs = await LearningResource.find(f).sort({ createdAt: -1 }).limit(25).populate('submitter', 'full_name email').lean();
+      const docs = await LearningResource.find(f).sort({ createdAt: -1 }).limit(40).populate('submitter', 'full_name email').lean();
       docs.forEach((d) =>
         items.push({
           _id: d._id,
@@ -1750,7 +1845,7 @@ router.get('/content', requireAnyPermission('approve_resources', 'moderate_conte
       );
     }
 
-    if (type === 'all' || type === 'community_post') {
+    if ((type === 'all' || type === 'community_post') && checkContentDomainPermission(req.governance.user, 'community_post')) {
       const statusMap = {
         pending: 'pending_review',
         approved: 'active',
@@ -1760,8 +1855,9 @@ router.get('/content', requireAnyPermission('approve_resources', 'moderate_conte
       const f = {};
       if (status !== 'all' && statusMap[status]) f.status = statusMap[status];
       if (rx) f.$or = [{ title: rx }, { content: rx }];
-      const docs = await CommunityPost.find(f).sort({ createdAt: -1 }).limit(25).populate('user_id', 'full_name email').lean();
-      docs.forEach((d) =>
+      const docs = await CommunityPost.find(f).sort({ createdAt: -1 }).limit(40).populate('user_id', 'full_name email department').lean();
+      docs.forEach((d) => {
+        if (!checkDepartmentScope(req.governance, d.user_id?.department)) return;
         items.push({
           _id: d._id,
           contentType: 'community_post',
@@ -1779,17 +1875,18 @@ router.get('/content', requireAnyPermission('approve_resources', 'moderate_conte
               : d.status,
           author: d.user_id?.full_name || 'Student',
           createdAt: d.createdAt,
-        })
-      );
+        });
+      });
     }
 
-    if (type === 'all' || type === 'event') {
+    if ((type === 'all' || type === 'event') && checkContentDomainPermission(req.governance.user, 'event')) {
       const statusMap = { pending: 'pending_approval', approved: 'approved', rejected: 'rejected', removed: 'cancelled' };
       const f = {};
       if (status !== 'all' && statusMap[status]) f.status = statusMap[status];
       if (rx) f.$or = [{ title: rx }, { eventType: rx }];
-      const docs = await Event.find(f).sort({ createdAt: -1 }).limit(25).lean();
-      docs.forEach((d) =>
+      const docs = await Event.find(f).sort({ createdAt: -1 }).limit(40).lean();
+      docs.forEach((d) => {
+        if (!checkDepartmentScope(req.governance, d.department)) return;
         items.push({
           _id: d._id,
           contentType: 'event',
@@ -1798,17 +1895,18 @@ router.get('/content', requireAnyPermission('approve_resources', 'moderate_conte
           status: d.status === 'pending_approval' ? 'pending' : d.status === 'cancelled' ? 'removed' : d.status,
           author: d.hostName || 'Organizer',
           createdAt: d.createdAt,
-        })
-      );
+        });
+      });
     }
 
-    if (type === 'all' || type === 'opportunity') {
+    if ((type === 'all' || type === 'opportunity') && checkContentDomainPermission(req.governance.user, 'opportunity')) {
       const statusMap = { pending: 'under_review', approved: 'published', removed: 'closed', archived: 'paused' };
       const f = {};
       if (status !== 'all' && statusMap[status]) f.status = statusMap[status];
       if (rx) f.$or = [{ title: rx }, { 'company.name': rx }];
-      const docs = await Job.find(f).sort({ createdAt: -1 }).limit(25).lean();
-      docs.forEach((d) =>
+      const docs = await Job.find(f).sort({ createdAt: -1 }).limit(40).lean();
+      docs.forEach((d) => {
+        if (!checkDepartmentScope(req.governance, d.department)) return;
         items.push({
           _id: d._id,
           contentType: 'opportunity',
@@ -1817,15 +1915,15 @@ router.get('/content', requireAnyPermission('approve_resources', 'moderate_conte
           status: d.status === 'published' ? 'approved' : d.status === 'under_review' ? 'pending' : d.status,
           author: d.company?.name || 'Employer',
           createdAt: d.createdAt,
-        })
-      );
+        });
+      });
     }
 
-    if (type === 'all' || type === 'interview_experience') {
+    if ((type === 'all' || type === 'interview_experience') && checkContentDomainPermission(req.governance.user, 'interview_experience')) {
       const f = {};
       if (status !== 'all' && ['pending', 'approved', 'rejected', 'removed'].includes(status)) f.status = status;
       if (rx) f.$or = [{ title: rx }, { companyName: rx }];
-      const docs = await InterviewExperience.find(f).sort({ createdAt: -1 }).limit(25).populate('author', 'full_name').lean();
+      const docs = await InterviewExperience.find(f).sort({ createdAt: -1 }).limit(40).populate('author', 'full_name').lean();
       docs.forEach((d) =>
         items.push({
           _id: d._id,
@@ -1841,15 +1939,53 @@ router.get('/content', requireAnyPermission('approve_resources', 'moderate_conte
     }
 
     items.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
-    res.json({ items: items.slice(0, 60) });
+    const total = items.length;
+    const pages = Math.max(1, Math.ceil(total / limit));
+    const sliced = items.slice((page - 1) * limit, page * limit);
+    res.json({ items: sliced, total, page, pages });
   } catch (err) {
     res.status(500).json({ message: 'Failed to load content queue', error: err.message });
   }
 });
 
+router.get(
+  '/content/:type/:id',
+  requireAnyPermission('approve_resources', 'moderate_content', 'moderate_discussions', 'manage_events', 'publish_opportunities'),
+  async (req, res) => {
+    try {
+      const { type, id } = req.params;
+      if (!mongoose.Types.ObjectId.isValid(id)) {
+        return res.status(400).json({ message: 'Invalid content ID.' });
+      }
+      if (!checkContentDomainPermission(req.governance.user, type)) {
+        return res.status(403).json({ message: `Permission denied to inspect ${type.replace('_', ' ')} items.` });
+      }
+
+      const preview = await loadSafeTargetPreview(type, id);
+      if (!preview) return res.status(404).json({ message: 'Content item not found.' });
+      if (!checkDepartmentScope(req.governance, preview.department)) {
+        return res.status(403).json({ message: 'Content item is outside your assigned department scope.' });
+      }
+
+      const [reportsCount, auditHistory] = await Promise.all([
+        GovernanceReport.countDocuments({ targetType: type, targetId: String(id) }),
+        GovernanceAuditLog.find({ targetId: String(id), category: { $in: ['content', 'report'] } })
+          .sort({ createdAt: -1 })
+          .limit(20)
+          .select('-ipAddress -userAgent')
+          .lean(),
+      ]);
+
+      res.json({ item: preview, reportsCount, auditHistory });
+    } catch (err) {
+      res.status(500).json({ message: 'Failed to load content review details', error: err.message });
+    }
+  }
+);
+
 router.post(
   '/content/:type/:id/moderate',
-  requireAnyPermission('approve_resources', 'moderate_content', 'manage_events', 'publish_opportunities'),
+  requireAnyPermission('approve_resources', 'moderate_content', 'moderate_discussions', 'manage_events', 'publish_opportunities'),
   async (req, res) => {
     try {
       const { type, id } = req.params;
@@ -1860,20 +1996,27 @@ router.post(
       if (!mongoose.Types.ObjectId.isValid(id)) {
         return res.status(400).json({ message: 'Invalid content ID.' });
       }
-
-      // Check domain permission
-      if (type === 'event' && !hasPermission(req.governance.user, 'manage_events') && !hasPermission(req.governance.user, 'moderate_content')) {
-        return res.status(403).json({ message: 'Permission manage_events or moderate_content required.' });
+      if (!checkContentDomainPermission(req.governance.user, type)) {
+        return res.status(403).json({ message: `Insufficient permission to moderate ${type.replace('_', ' ')} items.` });
       }
-      if (type === 'opportunity' && !hasPermission(req.governance.user, 'publish_opportunities') && !hasPermission(req.governance.user, 'moderate_content')) {
-        return res.status(403).json({ message: 'Permission publish_opportunities or moderate_content required.' });
+
+      const existingPreview = await loadSafeTargetPreview(type, id);
+      if (!existingPreview) return res.status(404).json({ message: 'Content item not found' });
+      if (!checkDepartmentScope(req.governance, existingPreview.department)) {
+        return res.status(403).json({ message: 'Cannot moderate content outside your assigned department scope.' });
       }
 
       let updatedTitle = '';
       let targetAuthorId = null;
+      let previousStatus = existingPreview.status || '';
       let nextStatus = '';
 
       if (type === 'note') {
+        const currentNote = await Note.findById(id).select('user_id title moderationStatus').lean();
+        if (!currentNote) return res.status(404).json({ message: 'Note not found' });
+        if (['approve', 'restore'].includes(action) && String(currentNote.user_id) === req.governance.userId && req.governance.role !== 'super_admin') {
+          return res.status(403).json({ message: 'Moderators cannot approve or restore their own submission.' });
+        }
         const statusMap = {
           approve: 'approved',
           restore: 'approved',
@@ -1894,17 +2037,25 @@ router.post(
           },
           { returnDocument: 'after' }
         );
-        if (!note) return res.status(404).json({ message: 'Note not found' });
         updatedTitle = note.title;
         targetAuthorId = note.user_id;
       } else if (type === 'learning_resource') {
+        const currentRes = await LearningResource.findById(id).select('submitter status title').lean();
+        if (!currentRes) return res.status(404).json({ message: 'Learning resource not found' });
+        if (['approve', 'restore'].includes(action) && String(currentRes.submitter) === req.governance.userId && req.governance.role !== 'super_admin') {
+          return res.status(403).json({ message: 'Moderators cannot approve or restore their own submission.' });
+        }
         const statusMap = { approve: 'ACTIVE', restore: 'ACTIVE', reject: 'REMOVED', flag: 'UNAVAILABLE', remove: 'REMOVED', archive: 'ARCHIVED' };
         nextStatus = statusMap[action];
         const resource = await LearningResource.findByIdAndUpdate(id, { status: nextStatus }, { returnDocument: 'after' });
-        if (!resource) return res.status(404).json({ message: 'Learning resource not found' });
         updatedTitle = resource.title;
         targetAuthorId = resource.submitter;
       } else if (type === 'community_post') {
+        const currentPost = await CommunityPost.findById(id).select('user_id status title').lean();
+        if (!currentPost) return res.status(404).json({ message: 'Community post not found' });
+        if (['approve', 'restore'].includes(action) && String(currentPost.user_id) === req.governance.userId && req.governance.role !== 'super_admin') {
+          return res.status(403).json({ message: 'Moderators cannot approve or restore their own post.' });
+        }
         const statusMap = { approve: 'active', restore: 'active', reject: 'hidden', flag: 'hidden', remove: 'deleted', archive: 'hidden' };
         nextStatus = statusMap[action];
         const post = await CommunityPost.findByIdAndUpdate(
@@ -1912,24 +2063,36 @@ router.post(
           { status: nextStatus, auto_flag_reason: reason ? String(reason).slice(0, 200) : null },
           { returnDocument: 'after' }
         );
-        if (!post) return res.status(404).json({ message: 'Community post not found' });
         updatedTitle = post.title || 'Community post';
         targetAuthorId = post.user_id;
       } else if (type === 'event') {
+        const currentEv = await Event.findById(id).select('hostedBy status title').lean();
+        if (!currentEv) return res.status(404).json({ message: 'Event not found' });
+        if (['approve', 'restore'].includes(action) && String(currentEv.hostedBy) === req.governance.userId && req.governance.role !== 'super_admin') {
+          return res.status(403).json({ message: 'Moderators cannot approve or restore their own event.' });
+        }
         const statusMap = { approve: 'approved', restore: 'approved', reject: 'rejected', flag: 'pending_approval', remove: 'cancelled', archive: 'cancelled' };
         nextStatus = statusMap[action];
         const ev = await Event.findByIdAndUpdate(id, { status: nextStatus }, { returnDocument: 'after' });
-        if (!ev) return res.status(404).json({ message: 'Event not found' });
         updatedTitle = ev.title;
         targetAuthorId = ev.hostedBy;
       } else if (type === 'opportunity') {
+        const currentJob = await Job.findById(id).select('postedBy status title').lean();
+        if (!currentJob) return res.status(404).json({ message: 'Opportunity not found' });
+        if (['approve', 'restore'].includes(action) && String(currentJob.postedBy) === req.governance.userId && req.governance.role !== 'super_admin') {
+          return res.status(403).json({ message: 'Moderators cannot approve or restore their own opportunity.' });
+        }
         const statusMap = { approve: 'published', restore: 'published', reject: 'closed', flag: 'under_review', remove: 'closed', archive: 'paused' };
         nextStatus = statusMap[action];
         const job = await Job.findByIdAndUpdate(id, { status: nextStatus }, { returnDocument: 'after' });
-        if (!job) return res.status(404).json({ message: 'Opportunity not found' });
         updatedTitle = job.title;
         targetAuthorId = job.postedBy;
       } else if (type === 'interview_experience') {
+        const currentExp = await InterviewExperience.findById(id).select('author status title').lean();
+        if (!currentExp) return res.status(404).json({ message: 'Interview experience not found' });
+        if (['approve', 'restore'].includes(action) && String(currentExp.author) === req.governance.userId && req.governance.role !== 'super_admin') {
+          return res.status(403).json({ message: 'Moderators cannot approve or restore their own experience.' });
+        }
         const statusMap = { approve: 'approved', restore: 'approved', reject: 'rejected', flag: 'pending', remove: 'removed', archive: 'removed' };
         nextStatus = statusMap[action];
         const exp = await InterviewExperience.findByIdAndUpdate(
@@ -1937,7 +2100,6 @@ router.post(
           { status: nextStatus, moderationNotes: String(internalNote || reason).trim() },
           { returnDocument: 'after' }
         );
-        if (!exp) return res.status(404).json({ message: 'Interview experience not found' });
         updatedTitle = exp.title;
         targetAuthorId = exp.author;
       } else {
@@ -1953,7 +2115,7 @@ router.post(
         targetType: type,
         targetId: String(id),
         targetLabel: updatedTitle,
-        metadata: { nextStatus, reason, internalNote },
+        metadata: { previousStatus, nextStatus, reason, internalNote },
         req,
       });
 
@@ -1966,7 +2128,7 @@ router.post(
         });
       }
 
-      res.json({ moderated: true, contentType: type, id, action, status: nextStatus });
+      res.json({ moderated: true, contentType: type, id, action, previousStatus, status: nextStatus });
     } catch (err) {
       res.status(500).json({ message: 'Content moderation failed', error: err.message });
     }
@@ -2007,32 +2169,53 @@ router.get('/reports', requirePermission('moderate_reports'), async (req, res) =
     const status = String(req.query.status || 'all');
     const category = String(req.query.category || 'all');
     const priority = String(req.query.priority || 'all');
+    const targetType = String(req.query.targetType || 'all');
+    const q = String(req.query.q || '').trim().slice(0, 80);
+    const sort = ['newest', 'oldest', 'priority'].includes(req.query.sort) ? req.query.sort : 'newest';
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 20));
 
     const filter = {};
     if (status !== 'all') filter.status = status;
     if (category !== 'all') filter.category = category;
     if (priority !== 'all') filter.priority = priority;
+    if (targetType !== 'all') filter.targetType = targetType;
+    if (q) {
+      const rx = buildSafeRegex(q, 'i');
+      filter.$or = [{ reason: rx }, { details: rx }, { targetTitle: rx }, { targetId: rx }, { category: rx }];
+    }
 
     const govReports = await GovernanceReport.find(filter)
-      .sort({ createdAt: -1 })
-      .limit(80)
+      .sort({ createdAt: sort === 'oldest' ? 1 : -1 })
+      .limit(120)
       .populate('reporterId', 'full_name username department')
       .populate('assignedModeratorId', 'full_name username governanceRole')
+      .populate('targetUserId', 'full_name username department')
       .lean();
 
     const canSeeReporter = ['super_admin', 'platform_admin'].includes(req.governance.role);
 
-    const formatted = govReports.map((r) => ({
-      ...r,
-      source: 'governance',
-      reporter: maskReporter(r.reporterId, canSeeReporter),
-      reporterId: undefined, // Never leak raw reporter ID object in default list response
-    }));
+    const formatted = [];
+    for (const r of govReports) {
+      if (r.targetUserId?.department && !checkDepartmentScope(req.governance, r.targetUserId.department)) {
+        continue;
+      }
+      formatted.push({
+        ...r,
+        source: 'governance',
+        reporter: maskReporter(r.reporterId, canSeeReporter),
+        reporterId: undefined,
+      });
+    }
 
-    // Include open legacy reports when viewing open/all so nothing is orphaned
-    if (status === 'all' || status === 'submitted') {
-      const legacy = await Report.find({ status: 'pending' })
-        .sort({ created_at: -1 })
+    if ((status === 'all' || status === 'submitted') && category === 'all' && targetType === 'all') {
+      const legacyFilter = { status: 'pending' };
+      if (q) {
+        const rx = buildSafeRegex(q, 'i');
+        legacyFilter.$or = [{ reason: rx }, { content_type: rx }];
+      }
+      const legacy = await Report.find(legacyFilter)
+        .sort({ created_at: sort === 'oldest' ? 1 : -1 })
         .limit(20)
         .populate('reported_by', 'full_name username department')
         .lean();
@@ -2048,15 +2231,76 @@ router.get('/reports', requirePermission('moderate_reports'), async (req, res) =
           details: lr.notes || '',
           priority: 'medium',
           status: 'submitted',
+          statusHistory: [],
+          evidenceReferences: [],
           reporter: maskReporter(lr.reported_by, canSeeReporter),
           createdAt: lr.created_at,
         });
       });
     }
 
-    res.json({ reports: formatted });
+    const priorityWeight = { critical: 4, high: 3, medium: 2, low: 1 };
+    formatted.sort((a, b) => {
+      if (sort === 'priority') {
+        const diff = (priorityWeight[b.priority] || 2) - (priorityWeight[a.priority] || 2);
+        if (diff !== 0) return diff;
+      }
+      const tA = new Date(a.createdAt || 0).getTime();
+      const tB = new Date(b.createdAt || 0).getTime();
+      return sort === 'oldest' ? tA - tB : tB - tA;
+    });
+
+    const total = formatted.length;
+    const pages = Math.max(1, Math.ceil(total / limit));
+    const paged = formatted.slice((page - 1) * limit, page * limit);
+
+    res.json({ reports: paged, total, page, pages });
   } catch (err) {
     res.status(500).json({ message: 'Failed to load moderation queue', error: err.message });
+  }
+});
+
+router.get('/reports/:id', requirePermission('moderate_reports'), async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid report ID' });
+    }
+    const canSeeReporter = ['super_admin', 'platform_admin'].includes(req.governance.role);
+
+    const report = await GovernanceReport.findById(req.params.id)
+      .populate('reporterId', 'full_name username department')
+      .populate('assignedModeratorId', 'full_name username governanceRole')
+      .populate('resolvedBy', 'full_name username governanceRole')
+      .populate('targetUserId', 'full_name username email department banned')
+      .lean();
+
+    if (!report) {
+      return res.status(404).json({ message: 'Report not found' });
+    }
+    if (report.targetUserId?.department && !checkDepartmentScope(req.governance, report.targetUserId.department)) {
+      return res.status(403).json({ message: 'Report is outside your assigned department scope.' });
+    }
+
+    const [targetPreview, auditHistory] = await Promise.all([
+      loadSafeTargetPreview(report.targetType, report.targetId),
+      GovernanceAuditLog.find({ targetId: String(report._id), category: 'report' })
+        .sort({ createdAt: -1 })
+        .limit(20)
+        .select('-ipAddress -userAgent')
+        .lean(),
+    ]);
+
+    res.json({
+      report: {
+        ...report,
+        reporter: maskReporter(report.reporterId, canSeeReporter),
+        reporterId: undefined,
+      },
+      targetPreview,
+      auditHistory,
+    });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to inspect report details', error: err.message });
   }
 });
 
@@ -2065,14 +2309,13 @@ router.patch('/reports/:id/lifecycle', requirePermission('moderate_reports'), as
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
       return res.status(400).json({ message: 'Invalid report ID' });
     }
-    const { status, priority, assignedModeratorId, internalNote, resolutionSummary } = req.body || {};
+    const { status, priority, assignedModeratorId, internalNote, resolutionSummary, resolutionAction, escalate } = req.body || {};
 
     let report = await GovernanceReport.findById(req.params.id);
     if (!report) {
-      // Allow closing a legacy Report cleanly through the same endpoint
       const legacy = await Report.findById(req.params.id);
       if (!legacy) return res.status(404).json({ message: 'Report not found' });
-      legacy.status = 'reviewed';
+      legacy.status = status === 'dismissed' ? 'dismissed' : 'reviewed';
       legacy.admin_note = String(resolutionSummary || internalNote || 'Reviewed via Governance Center').slice(0, 500);
       await legacy.save();
 
@@ -2091,6 +2334,15 @@ router.patch('/reports/:id/lifecycle', requirePermission('moderate_reports'), as
     }
 
     const beforeStatus = report.status;
+    let actionLabel = 'report_lifecycle_updated';
+
+    if (escalate === true) {
+      report.priority = report.priority === 'critical' ? 'critical' : 'high';
+      if (!status && report.status !== 'resolved' && report.status !== 'dismissed') {
+        report.status = 'action_required';
+      }
+      actionLabel = 'report_escalated';
+    }
 
     if (status && ['submitted', 'under_review', 'assigned', 'action_required', 'resolved', 'dismissed'].includes(status)) {
       report.status = status;
@@ -2120,6 +2372,20 @@ router.patch('/reports/:id/lifecycle', requirePermission('moderate_reports'), as
     if (resolutionSummary !== undefined) {
       report.resolutionSummary = String(resolutionSummary).trim().slice(0, 1500);
     }
+    if (resolutionAction !== undefined) {
+      report.resolutionAction = String(resolutionAction).trim().slice(0, 120);
+    }
+
+    report.statusHistory.push({
+      fromStatus: beforeStatus,
+      toStatus: report.status,
+      action: actionLabel,
+      reason: String(resolutionSummary || '').trim().slice(0, 1500),
+      internalNote: String(internalNote || '').trim().slice(0, 1500),
+      actorId: req.governance.userId,
+      actorName: req.governance.user.full_name || req.governance.user.username || 'Moderator',
+      actorRole: req.governance.role,
+    });
 
     await report.save();
 
@@ -2127,12 +2393,12 @@ router.patch('/reports/:id/lifecycle', requirePermission('moderate_reports'), as
       actorId: req.governance.userId,
       actorEmail: req.governance.user.email,
       actorRole: req.governance.role,
-      action: 'report_lifecycle_updated',
+      action: actionLabel,
       category: 'report',
       targetType: report.targetType,
       targetId: String(report._id),
       targetLabel: report.targetTitle || report.reason,
-      metadata: { beforeStatus, afterStatus: report.status, priority: report.priority },
+      metadata: { beforeStatus, afterStatus: report.status, priority: report.priority, escalate: Boolean(escalate) },
       req,
     });
 

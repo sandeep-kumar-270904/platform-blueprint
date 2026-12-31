@@ -1293,6 +1293,27 @@ router.post('/report', authMiddleware, async (req, res) => {
     });
     
     await report.save();
+
+    try {
+      const GovernanceReport = require('../models/GovernanceReport');
+      const mappedType = ['user', 'note', 'community_post', 'opportunity', 'event'].includes(content_type)
+        ? content_type
+        : 'user';
+      await GovernanceReport.create({
+        category: mappedType === 'user' ? 'suspicious_account' : 'policy_violation',
+        targetType: mappedType,
+        targetId: String(content_id),
+        targetUserId: mappedType === 'user' && mongoose.Types.ObjectId.isValid(content_id) ? content_id : null,
+        reporterId: req.user.id,
+        reason: String(reason || 'Policy violation').trim().slice(0, 400),
+        details: details ? String(details).trim().slice(0, 2000) : '',
+        status: 'submitted',
+        statusHistory: [{ fromStatus: null, toStatus: 'submitted', action: 'report_submitted', reason: String(reason || 'Policy violation').slice(0, 400), actorId: req.user.id, actorName: 'Reporter (Protected)', actorRole: 'reporter' }],
+      });
+    } catch {
+      // Ignore duplicate GovernanceReport mirrors safely
+    }
+
     res.status(201).json({ message: 'Report submitted successfully' });
   } catch (error) {
     res.status(500).json({ message: 'Server error submitting report', error: error.message });

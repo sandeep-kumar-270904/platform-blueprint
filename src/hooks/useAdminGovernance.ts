@@ -346,8 +346,24 @@ export async function revokeAdminAccess(userId: string, reason = "") {
   return res.data;
 }
 
-export async function fetchContentModerationQueue(params: { type?: string; status?: string; q?: string }) {
-  const res = await api.get<{ items: any[] }>("/admin/governance/content", { params });
+export async function fetchContentModerationQueue(params: {
+  type?: string;
+  status?: string;
+  q?: string;
+  page?: number;
+  limit?: number;
+}) {
+  const res = await api.get<{ items: any[]; total?: number; page?: number; pages?: number }>(
+    "/admin/governance/content",
+    { params }
+  );
+  return res.data;
+}
+
+export async function fetchModerationContentDetail(type: string, id: string) {
+  const res = await api.get<{ item: any; reportsCount: number; auditHistory: any[] }>(
+    `/admin/governance/content/${type}/${id}`
+  );
   return res.data;
 }
 
@@ -360,8 +376,27 @@ export async function moderateContentItem(
   return res.data;
 }
 
-export async function fetchGovernanceReports(params: { status?: string; category?: string; priority?: string }) {
-  const res = await api.get<{ reports: any[] }>("/admin/governance/reports", { params });
+export async function fetchGovernanceReports(params: {
+  status?: string;
+  category?: string;
+  priority?: string;
+  targetType?: string;
+  q?: string;
+  sort?: "newest" | "oldest" | "priority";
+  page?: number;
+  limit?: number;
+}) {
+  const res = await api.get<{ reports: any[]; total?: number; page?: number; pages?: number }>(
+    "/admin/governance/reports",
+    { params }
+  );
+  return res.data;
+}
+
+export async function fetchGovernanceReportDetail(reportId: string) {
+  const res = await api.get<{ report: any; targetPreview: any; auditHistory: any[] }>(
+    `/admin/governance/reports/${reportId}`
+  );
   return res.data;
 }
 
@@ -380,6 +415,8 @@ export async function updateReportLifecycle(
     assignedModeratorId?: string | null;
     internalNote?: string;
     resolutionSummary?: string;
+    resolutionAction?: string;
+    escalate?: boolean;
   }
 ) {
   const res = await api.patch(`/admin/governance/reports/${reportId}/lifecycle`, payload);
@@ -395,6 +432,7 @@ export async function submitContentReport(payload: {
   targetExcerpt?: string;
   reason: string;
   details?: string;
+  evidenceReferences?: string[];
   priority?: "low" | "medium" | "high" | "critical";
 }) {
   const res = await api.post("/admin/governance/reports", payload);

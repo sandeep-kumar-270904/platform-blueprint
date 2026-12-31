@@ -85,7 +85,7 @@ async function notifyStaff(communityId, payload, excludeUserId = null) {
 router.get('/categories', auth.optionalAuth, async (_req, res) => {
   try {
     const rows = await Community.aggregate([
-      { $match: { visibility: 'public' } },
+      { $match: { visibility: 'public', status: { $ne: 'archived' } } },
       { $group: { _id: '$category', count: { $sum: 1 }, members: { $sum: '$memberCount' } } },
       { $sort: { count: -1, _id: 1 } }
     ]);
@@ -113,7 +113,8 @@ router.get('/discover', auth.optionalAuth, async (req, res) => {
     } = req.query;
 
     const filter = {
-      visibility: 'public'
+      visibility: 'public',
+      status: { $ne: 'archived' }
     };
 
     if (q && String(q).trim()) {
