@@ -190,6 +190,22 @@ const sendNotification = async (data) => {
         return null;
       }
 
+      // Phase 8 administrative announcement preferences
+      if (type === 'platform_announcement') {
+        const categoryMap = {
+          general: 'general_announcements',
+          department: 'department_announcements',
+          academic: 'academic_announcements',
+          placement: 'placement_announcements',
+          event: 'event_announcements',
+          platform_notice: 'platform_notices'
+        };
+        const catKey = categoryMap[data.metadata?.announcementCategory || 'general'] || 'general_announcements';
+        if (pref.toggles?.phase8 && pref.toggles.phase8[catKey] === false) {
+          return null;
+        }
+      }
+
       // Phase 7 AI notifications strictly honor opt-in toggles (no unsolicited AI notifications)
       const phase7TypeMap = {
         'ai_study_reminder': { key: 'ai_study_reminders', defaultEnabled: false },
@@ -345,8 +361,17 @@ const sendNotification = async (data) => {
 
     data.message = data.message || data.body || 'New Notification';
 
-    // Deduplicate rapid repeated notifications (e.g., DM bursts or duplicate connection/invite updates)
+    // Deduplicate rapid repeated notifications (e.g., DM bursts or strict one-time announcement delivery)
     if (data.dedupKey) {
+      if (data.strictDedup) {
+        const existingStrict = await Notification.exists({
+          userId,
+          dedupKey: data.dedupKey
+        });
+        if (existingStrict) {
+          return null;
+        }
+      }
       const fifteenMinutesAgo = new Date(Date.now() - 15 * 60 * 1000);
       const existingDedup = await Notification.findOne({
         userId,

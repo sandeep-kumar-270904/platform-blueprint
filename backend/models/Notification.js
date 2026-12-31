@@ -168,6 +168,7 @@ const notificationSchema = new mongoose.Schema({
       'placement_drive_announcement',
       'placement_round_updated',
       'opportunity_application_received',
+      'opportunity_status_updated',
       'application_status_updated',
       'opportunity_deadline_reminder',
       'career_assessment_reminder',

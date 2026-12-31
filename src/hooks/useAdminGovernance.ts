@@ -500,6 +500,11 @@ export async function sendSavedAnnouncement(announcementId: string) {
   return res.data;
 }
 
+export async function retryAnnouncement(announcementId: string) {
+  const res = await api.post<{ announcement: any }>(`/admin/governance/announcements/${announcementId}/retry`);
+  return res.data;
+}
+
 export async function cancelAnnouncement(announcementId: string) {
   const res = await api.patch<{ announcement: any }>(`/admin/governance/announcements/${announcementId}/cancel`);
   return res.data;
@@ -510,8 +515,13 @@ export async function previewAnnouncementAudience(targetAudience: {
   departments?: string[];
   academicYears?: string[];
   batches?: string[];
+  eligibleGroup?: string;
 }) {
-  const res = await api.post<{ matchingRecipientsCount: number; maxBatchCap: number }>(
+  const res = await api.post<{
+    matchingRecipientsCount: number;
+    maxBatchCap: number;
+    requiresLargeAudienceConfirmation?: boolean;
+  }>(
     "/admin/governance/announcements/preview",
     { targetAudience }
   );
@@ -521,14 +531,94 @@ export async function previewAnnouncementAudience(targetAudience: {
 export async function publishAnnouncement(payload: {
   title: string;
   message: string;
+  category?: "general" | "department" | "academic" | "placement" | "event" | "platform_notice";
   priority?: "info" | "important" | "urgent";
   actionUrl?: string;
-  targetAudience?: { roles?: string[]; departments?: string[]; academicYears?: string[]; batches?: string[] };
+  timezone?: string;
+  targetAudience?: { roles?: string[]; departments?: string[]; academicYears?: string[]; batches?: string[]; eligibleGroup?: string };
   mode: "draft" | "schedule" | "send_now";
   scheduledFor?: string | null;
   confirmed?: boolean;
 }) {
   const res = await api.post<{ announcement: any }>("/admin/governance/announcements", payload);
+  return res.data;
+}
+
+export async function fetchGovernanceEvents(params?: {
+  status?: string;
+  eventType?: string;
+  q?: string;
+  page?: number;
+  limit?: number;
+}) {
+  const res = await api.get<{ events: any[]; total: number; page: number; pages: number }>(
+    "/admin/governance/events",
+    { params }
+  );
+  return res.data;
+}
+
+export async function updateGovernanceEvent(eventId: string, payload: Record<string, any>) {
+  const res = await api.patch<{ event: any }>(`/admin/governance/events/${eventId}`, payload);
+  return res.data;
+}
+
+export async function fetchGovernanceEventRegistrations(eventId: string) {
+  const res = await api.get<{
+    event: any;
+    registrations: any[];
+    summary: {
+      total: number;
+      confirmed: number;
+      pending: number;
+      waitlisted: number;
+      attended: number;
+      noShow: number;
+      attendanceRecordsCount: number;
+    };
+  }>(`/admin/governance/events/${eventId}/registrations`);
+  return res.data;
+}
+
+export async function publishGovernanceEventAnnouncement(
+  eventId: string,
+  payload: { title: string; message: string }
+) {
+  const res = await api.post<{ announcements: any[]; recipientCount: number; notifiedCount: number }>(
+    `/admin/governance/events/${eventId}/announcements`,
+    payload
+  );
+  return res.data;
+}
+
+export async function fetchAdminOpportunities(params?: {
+  status?: string;
+  sourceType?: string;
+  q?: string;
+  page?: number;
+  limit?: number;
+}) {
+  const res = await api.get<{ jobs: any[]; total: number; page: number; pages: number }>(
+    "/admin/career-opportunities/jobs",
+    { params }
+  );
+  return res.data;
+}
+
+export async function createAdminOpportunity(payload: Record<string, any>) {
+  const res = await api.post<{ job: any }>("/admin/career-opportunities/jobs", payload);
+  return res.data;
+}
+
+export async function updateAdminOpportunity(jobId: string, payload: Record<string, any>) {
+  const res = await api.patch<{ job: any }>(`/admin/career-opportunities/jobs/${jobId}`, payload);
+  return res.data;
+}
+
+export async function fetchAdminOpportunityHistory(jobId: string) {
+  const res = await api.get<{ job: any; auditLogs: any[] }>(
+    `/admin/career-opportunities/jobs/${jobId}/history`
+  );
   return res.data;
 }
 

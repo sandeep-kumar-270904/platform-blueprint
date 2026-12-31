@@ -30,6 +30,7 @@ const {
   issueEventTicketToken,
   verifyEventTicketToken,
 } = require('../services/eventAccessService');
+const { hasPermission } = require('../config/rbac');
 
 const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
 
@@ -339,7 +340,7 @@ router.get('/', authMiddleware.optionalAuth, async (req, res) => {
       draft: { $ne: true },
     };
 
-    if (req.user?.role === 'admin') {
+    if (hasPermission(req.user, 'manage_events')) {
       if (status && status !== 'all') query.status = status;
     } else {
       query.status = 'approved';
@@ -533,8 +534,8 @@ router.post('/', authMiddleware, async (req, res) => {
     }
 
     const user = await User.findById(req.user.id);
-    const isAdmin = Boolean(user && user.role === 'admin');
-    const isVerified = Boolean(user && (user.is_verified_host || user.role === 'admin'));
+    const isAdmin = Boolean(user && (user.role === 'admin' || hasPermission(user, 'manage_events')));
+    const isVerified = Boolean(user && (user.is_verified_host || isAdmin));
 
     const privCheck = await verifyParentEntityPrivilege(req.user.id, isAdmin, {
       communityId: clean.communityId,
@@ -588,7 +589,7 @@ router.put('/:id', authMiddleware, async (req, res) => {
     if (!event) return res.status(404).json({ message: 'Event not found' });
 
     const user = await User.findById(req.user.id);
-    const isAdmin = Boolean(user && user.role === 'admin');
+    const isAdmin = Boolean(user && (user.role === 'admin' || hasPermission(user, 'manage_events')));
     if (!isOrganizerOrCoHost(event, { ...req.user, role: user?.role })) {
       return res.status(403).json({ message: 'Unauthorized to edit this event' });
     }
@@ -661,7 +662,7 @@ router.post('/:id/publish', authMiddleware, async (req, res) => {
     }
 
     const isPrivilegedPublisher = Boolean(
-      user?.role === 'admin' || user?.is_verified_host || event.communityId || event.studyGroupId || event.teamId || event.visibility === 'invite_only'
+      user?.role === 'admin' || hasPermission(user, 'manage_events') || user?.is_verified_host || event.communityId || event.studyGroupId || event.teamId || event.visibility === 'invite_only'
     );
 
     event.draft = false;
@@ -787,7 +788,7 @@ router.delete('/:id', authMiddleware, async (req, res) => {
     if (!event) return res.status(404).json({ message: 'Event not found' });
 
     const user = await User.findById(req.user.id);
-    if (event.hostedBy.toString() !== req.user.id && (!user || user.role !== 'admin')) {
+    if (event.hostedBy.toString() !== req.user.id && (!user || (user.role !== 'admin' && !hasPermission(user, 'manage_events')))) {
       return res.status(403).json({ message: 'Unauthorized to delete this event' });
     }
 

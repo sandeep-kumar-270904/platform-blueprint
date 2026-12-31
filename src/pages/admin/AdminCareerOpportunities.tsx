@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
 import { useSocket } from '../../hooks/useSocket';
 import { API_ORIGIN } from '../../lib/api';
+import { OpportunityReviewPanel } from '../../components/admin/OpportunityReviewPanel';
 
 export default function AdminCareerOpportunities() {
   const [data, setData] = useState<any>(null);
@@ -225,6 +227,19 @@ export default function AdminCareerOpportunities() {
           </CardContent>
         </Card>
       </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" asChild>
+            <Link to="/admin?section=overview">Back to Governance</Link>
+          </Button>
+          <Button variant="outline" size="sm" asChild>
+            <Link to="/placement/admin/drives">Manage Placement Drives</Link>
+          </Button>
+        </div>
+      </div>
+
+      <OpportunityReviewPanel onStatusChanged={fetchData} />
     </div>
   );
 }

@@ -12,6 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Download, Megaphone, Plus, Users } from 'lucide-react';
 import { toast } from 'sonner';
+import { PlacementDriveRoundsEditor } from '@/components/placement/PlacementDriveRoundsEditor';
 
 export const PlacementAdminDrivesPage: React.FC = () => {
   const [drives, setDrives] = useState<any[]>([]);
@@ -183,6 +184,15 @@ export const PlacementAdminDrivesPage: React.FC = () => {
           }
         />
 
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" asChild>
+            <Link to="/admin?section=overview">Back to Governance</Link>
+          </Button>
+          <Button variant="outline" size="sm" asChild>
+            <Link to="/admin/career-opportunities">Opportunity Review Queue</Link>
+          </Button>
+        </div>
+
         {showCreate && (
           <Card>
             <CardHeader>
@@ -230,6 +240,13 @@ export const PlacementAdminDrivesPage: React.FC = () => {
           <div className="lg:col-span-2 space-y-5">
             {selectedDrive ? (
               <>
+                <PlacementDriveRoundsEditor
+                  drive={selectedDrive}
+                  onUpdated={(updated) => {
+                    setSelectedDrive(updated);
+                    setDrives((prev) => prev.map((d) => (d._id === updated._id ? updated : d)));
+                  }}
+                />
                 <Card>
                   <CardHeader className="flex-row items-center justify-between">
                     <div>

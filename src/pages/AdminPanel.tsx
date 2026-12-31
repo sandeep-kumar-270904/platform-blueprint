@@ -290,7 +290,12 @@ const AdminPanel = () => {
           id: "health",
           label: "Health, AI & Placement",
           icon: Server,
-          show: hasPermission("view_platform_health") || hasPermission("view_ai_admin"),
+          show:
+            hasPermission("view_platform_health") ||
+            hasPermission("view_ai_admin") ||
+            hasPermission("manage_placement_drives") ||
+            hasPermission("view_placement_applications") ||
+            hasPermission("publish_opportunities"),
         },
         {
           id: "audit",

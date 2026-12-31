@@ -29,9 +29,12 @@ import {
   fetchInstitutionalConfig,
   fetchOperationalHealth,
   fetchPlacementSummary,
+  fetchPublicInstitutionalConfig,
   GovernanceHealthResponse,
+  InstitutionalStructure,
   previewAnnouncementAudience,
   publishAnnouncement,
+  retryAnnouncement,
   sendSavedAnnouncement,
   updateInstitutionalConfig,
 } from "@/hooks/useAdminGovernance";
@@ -433,16 +436,25 @@ export const GovernanceInstitutionPanel: React.FC<{ canEdit: boolean }> = ({ can
 
 export const GovernanceAnnouncementsPanel: React.FC = () => {
   const [announcements, setAnnouncements] = useState<any[]>([]);
+  const [institution, setInstitution] = useState<InstitutionalStructure | null>(null);
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
+  const [category, setCategory] = useState<
+    "general" | "department" | "academic" | "placement" | "event" | "platform_notice"
+  >("general");
   const [priority, setPriority] = useState<"info" | "important" | "urgent">("info");
   const [targetRole, setTargetRole] = useState("all");
   const [targetDepartment, setTargetDepartment] = useState("");
   const [targetYear, setTargetYear] = useState("");
+  const [targetBatch, setTargetBatch] = useState("");
+  const [eligibleGroup, setEligibleGroup] = useState("all");
   const [scheduledFor, setScheduledFor] = useState("");
   const [previewCount, setPreviewCount] = useState<number | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [sending, setSending] = useState(false);
+
+  const localTimezone =
+    typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC" : "UTC";
 
   const load = () => {
     fetchAnnouncements()
@@ -452,12 +464,15 @@ export const GovernanceAnnouncementsPanel: React.FC = () => {
 
   useEffect(() => {
     load();
+    fetchPublicInstitutionalConfig().then(setInstitution).catch(() => {});
   }, []);
 
   const buildAudience = () => ({
     roles: targetRole === "all" ? [] : [targetRole],
-    departments: targetDepartment.trim() ? [targetDepartment.trim()] : [],
-    academicYears: targetYear.trim() ? [targetYear.trim()] : [],
+    departments: targetDepartment.trim() && targetDepartment !== "all" ? [targetDepartment.trim()] : [],
+    academicYears: targetYear.trim() && targetYear !== "all" ? [targetYear.trim()] : [],
+    batches: targetBatch.trim() && targetBatch !== "all" ? [targetBatch.trim()] : [],
+    eligibleGroup,
   });
 
   const handlePreview = async () => {
@@ -484,18 +499,21 @@ export const GovernanceAnnouncementsPanel: React.FC = () => {
     }
     setSending(true);
     try {
+      const scheduledIso = mode === "schedule" && scheduledFor ? new Date(scheduledFor).toISOString() : null;
       const res = await publishAnnouncement({
         title: title.trim(),
         message: message.trim(),
+        category,
         priority,
+        timezone: localTimezone,
         targetAudience: buildAudience(),
         mode,
-        scheduledFor: mode === "schedule" ? scheduledFor : null,
+        scheduledFor: scheduledIso,
         confirmed,
       });
       toast.success(
         mode === "send_now"
-          ? `Announcement delivered to ${res.announcement?.deliveredCount ?? 0} accounts.`
+          ? `Delivered to ${res.announcement?.deliveredCount ?? 0} accounts (${res.announcement?.skippedPreferenceCount ?? 0} opted out).`
           : mode === "schedule"
           ? "Announcement scheduled cleanly."
           : "Announcement saved as draft."
@@ -521,7 +539,7 @@ export const GovernanceAnnouncementsPanel: React.FC = () => {
           Platform Announcements &amp; Targeted Communications
         </h2>
         <p className="text-sm text-muted-foreground">
-          Target specific roles, departments, or academic years through StudentHub's unified notification pipeline. Audience previews return aggregate counts only.
+          Target specific roles, departments, batches, or eligible groups through StudentHub's unified notification pipeline. Audience previews return aggregate counts only.
         </p>
       </div>
 
@@ -530,10 +548,24 @@ export const GovernanceAnnouncementsPanel: React.FC = () => {
           <CardTitle className="text-base">Compose Announcement</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
             <div className="md:col-span-2 space-y-1.5">
               <Label>Announcement Title</Label>
               <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Semester Registration & Placement Orientation" />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Category</Label>
+              <Select value={category} onValueChange={(v) => setCategory(v as any)}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="general">General</SelectItem>
+                  <SelectItem value="department">Department</SelectItem>
+                  <SelectItem value="academic">Academic</SelectItem>
+                  <SelectItem value="placement">Placement</SelectItem>
+                  <SelectItem value="event">Event</SelectItem>
+                  <SelectItem value="platform_notice">Platform Notice</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-1.5">
               <Label>Priority</Label>
@@ -553,7 +585,7 @@ export const GovernanceAnnouncementsPanel: React.FC = () => {
             <Textarea rows={3} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Write clear operational details for the selected campus audience..." />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
             <div className="space-y-1.5">
               <Label>Target Role</Label>
               <Select value={targetRole} onValueChange={setTargetRole}>
@@ -567,23 +599,73 @@ export const GovernanceAnnouncementsPanel: React.FC = () => {
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label>Target Department (Optional)</Label>
-              <Input value={targetDepartment} onChange={(e) => setTargetDepartment(e.target.value)} placeholder="e.g. CSE" />
+              <Label>Department (Optional)</Label>
+              <Input
+                value={targetDepartment}
+                onChange={(e) => setTargetDepartment(e.target.value)}
+                list="gov-dept-options"
+                placeholder="e.g. CSE"
+              />
+              <datalist id="gov-dept-options">
+                {(institution?.departments || []).filter((d) => d.active !== false).map((d) => (
+                  <option key={d.code} value={d.code}>{d.name}</option>
+                ))}
+              </datalist>
             </div>
             <div className="space-y-1.5">
-              <Label>Target Academic Year (Optional)</Label>
-              <Input value={targetYear} onChange={(e) => setTargetYear(e.target.value)} placeholder="e.g. 3rd Year" />
+              <Label>Academic Year</Label>
+              <Input
+                value={targetYear}
+                onChange={(e) => setTargetYear(e.target.value)}
+                list="gov-year-options"
+                placeholder="e.g. 3rd Year"
+              />
+              <datalist id="gov-year-options">
+                {(institution?.academicYears || []).map((y) => (
+                  <option key={y} value={y} />
+                ))}
+              </datalist>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Batch (Optional)</Label>
+              <Input
+                value={targetBatch}
+                onChange={(e) => setTargetBatch(e.target.value)}
+                list="gov-batch-options"
+                placeholder="e.g. Class of 2027"
+              />
+              <datalist id="gov-batch-options">
+                {(institution?.batches || []).map((b) => (
+                  <option key={b.label} value={b.label} />
+                ))}
+              </datalist>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Eligible Group</Label>
+              <Select value={eligibleGroup} onValueChange={setEligibleGroup}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Matching</SelectItem>
+                  <SelectItem value="verified_students">Institution Verified</SelectItem>
+                  <SelectItem value="host_verified">Verified Hosts</SelectItem>
+                  <SelectItem value="active_last_30d">Active Last 30d</SelectItem>
+                  <SelectItem value="placement_registered">Placement Registrants</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t">
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <Button type="button" variant="outline" size="sm" onClick={handlePreview}>
                 Preview Audience Count
               </Button>
               {previewCount !== null && (
-                <Badge variant="secondary">Estimated recipients: {previewCount}</Badge>
+                <Badge variant={previewCount > 50 ? "default" : "secondary"}>
+                  Estimated recipients: {previewCount}
+                </Badge>
               )}
+              <span className="text-[11px] text-muted-foreground">Timezone: {localTimezone}</span>
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
@@ -623,8 +705,9 @@ export const GovernanceAnnouncementsPanel: React.FC = () => {
             announcements.map((a) => (
               <div key={a._id} className="rounded-lg border p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm">
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Badge variant={a.priority === "urgent" ? "destructive" : "secondary"}>{a.priority}</Badge>
+                    <Badge variant="outline" className="capitalize">{(a.category || "general").replace("_", " ")}</Badge>
                     <Badge variant="outline">{a.status}</Badge>
                     <span className="font-medium">{a.title}</span>
                   </div>
@@ -633,9 +716,26 @@ export const GovernanceAnnouncementsPanel: React.FC = () => {
                 <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground shrink-0">
                   <span>
                     {a.status === "scheduled" && a.scheduledFor
-                      ? `Scheduled: ${new Date(a.scheduledFor).toLocaleString()}`
-                      : `Delivered ${a.deliveredCount}/${a.recipientCount} • ${new Date(a.createdAt).toLocaleString()}`}
+                      ? `Scheduled (${a.timezone || "UTC"}): ${new Date(a.scheduledFor).toLocaleString()}`
+                      : `Delivered ${a.deliveredCount}/${a.recipientCount}${a.skippedPreferenceCount ? ` · Opt-out ${a.skippedPreferenceCount}` : ""}${a.failedCount ? ` · Failed ${a.failedCount}` : ""} • ${new Date(a.createdAt).toLocaleString()}`}
                   </span>
+                  {(a.status === "failed" || a.status === "partial_failure") && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={async () => {
+                        try {
+                          await retryAnnouncement(a._id);
+                          toast.success("Retry dispatch completed.");
+                          load();
+                        } catch (err: any) {
+                          toast.error(err?.response?.data?.message || "Retry failed");
+                        }
+                      }}
+                    >
+                      Retry Failed
+                    </Button>
+                  )}
                   {(a.status === "draft" || a.status === "scheduled") && (
                     <>
                       <Button

@@ -16,6 +16,7 @@ const { startQuoteExpirationWorker } = require('./workers/quoteExpirationWorker'
 const { startLearningResourceCron } = require('./jobs/learningResourceCron');
 const { startCareerRemindersCron } = require('./jobs/careerRemindersCron');
 const { startLearningRemindersCron } = require('./jobs/learningRemindersCron');
+const { startAnnouncementCron } = require('./jobs/announcementCron');
 const mongoose = require('mongoose');
 const User = require('./models/User');
 const StudyGroup = require('./models/StudyGroup');
@@ -91,6 +92,7 @@ connectDB().then(async () => {
     const cronService = require('./services/cronService');
     cronService.init(io);
     startRoommateDigestCron(io);
+    startAnnouncementCron(io);
     
     const notificationService = require('./services/notificationService');
     notificationService.init(io);

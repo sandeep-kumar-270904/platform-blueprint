@@ -7,6 +7,7 @@ const TeamMember = require('../models/TeamMember');
 const EventRegistration = require('../models/EventRegistration');
 const { getJwtSecret } = require('../config/secrets');
 const { toIdString } = require('./socialPrivacyService');
+const { hasPermission } = require('../config/rbac');
 
 const EVENT_CATEGORIES = [
   { id: 'hackathon', label: 'Hackathons', group: 'Tech' },
@@ -49,7 +50,7 @@ function isOrganizerOrCoHost(event, user) {
   if (!event || !user) return false;
   const userId = String(user.id || user._id || '');
   if (!userId) return false;
-  if (user.role === 'admin') return true;
+  if (user.role === 'admin' || hasPermission(user, 'manage_events')) return true;
   if (toIdString(event.hostedBy) === userId) return true;
   if (Array.isArray(event.coOrganizers) && event.coOrganizers.some((id) => toIdString(id) === userId)) return true;
   return false;

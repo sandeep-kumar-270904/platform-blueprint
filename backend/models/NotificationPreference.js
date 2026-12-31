@@ -84,6 +84,14 @@ const NotificationPreferenceSchema = new mongoose.Schema({
       ai_study_reminders: { type: Boolean, default: false },
       ai_document_analysis: { type: Boolean, default: true },
       ai_goal_suggestions: { type: Boolean, default: false }
+    },
+    phase8: {
+      general_announcements: { type: Boolean, default: true },
+      department_announcements: { type: Boolean, default: true },
+      academic_announcements: { type: Boolean, default: true },
+      placement_announcements: { type: Boolean, default: true },
+      event_announcements: { type: Boolean, default: true },
+      platform_notices: { type: Boolean, default: true }
     }
   },
   

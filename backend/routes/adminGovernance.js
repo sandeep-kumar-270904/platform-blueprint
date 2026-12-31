@@ -36,6 +36,8 @@ const LearningResource = require('../models/LearningResource');
 const Community = require('../models/Community');
 const CommunityPost = require('../models/CommunityPost');
 const Event = require('../models/Event');
+const EventRegistration = require('../models/EventRegistration');
+const EventAttendance = require('../models/EventAttendance');
 const Job = require('../models/Job');
 const JobApplication = require('../models/JobApplication');
 const PlacementDrive = require('../models/PlacementDrive');
@@ -50,6 +52,10 @@ const QuizReport = require('../models/QuizReport');
 const NewsReport = require('../models/NewsReport');
 
 const notificationService = require('../services/notificationService');
+const {
+  buildAnnouncementRecipientFilter,
+  dispatchAnnouncementDoc,
+} = require('../services/announcementDispatchService');
 const { getAdminUsageOverview } = require('../services/ai/aiUsageService');
 const { buildSafeRegex } = require('../utils/regexSafety');
 const rateLimit = require('express-rate-limit');
@@ -2696,25 +2702,292 @@ router.post('/communities/:id/governance', requirePermission('manage_communities
 });
 
 // ---------------------------------------------------------------------------
-// 12. ANNOUNCEMENTS & TARGETED COMMUNICATIONS CENTER
+// 11B. EVENT GOVERNANCE & ATTENDANCE OVERSIGHT
 // ---------------------------------------------------------------------------
 
-function buildAnnouncementRecipientFilter(targetAudience = {}) {
-  const filter = { deletedAt: null, banned: false };
-  const roles = Array.isArray(targetAudience.roles) ? targetAudience.roles.filter(Boolean) : [];
-  const departments = Array.isArray(targetAudience.departments) ? targetAudience.departments.filter(Boolean) : [];
-  const academicYears = Array.isArray(targetAudience.academicYears) ? targetAudience.academicYears.filter(Boolean) : [];
-  const batches = Array.isArray(targetAudience.batches) ? targetAudience.batches.filter(Boolean) : [];
+router.get('/events', requirePermission('manage_events'), async (req, res) => {
+  try {
+    const status = String(req.query.status || 'all');
+    const eventType = String(req.query.eventType || 'all');
+    const q = String(req.query.q || '').trim().slice(0, 80);
+    const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
+    const limit = Math.min(50, Math.max(1, parseInt(String(req.query.limit || '20'), 10) || 20));
 
-  if (roles.length > 0) {
-    filter.$or = [{ role: { $in: roles } }, { governanceRole: { $in: roles } }];
+    const filter = {};
+    if (status !== 'all') filter.status = status;
+    if (eventType !== 'all') filter.eventType = eventType;
+    if (req.governance.role === 'department_admin' && req.governance.user?.department) {
+      filter.department = new RegExp(`^${String(req.governance.user.department).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
+    }
+    if (q) {
+      const rx = buildSafeRegex(q, 'i');
+      filter.$or = [{ title: rx }, { venue: rx }, { hostName: rx }, { department: rx }];
+    }
+
+    const [events, total] = await Promise.all([
+      Event.find(filter)
+        .populate('hostedBy', 'full_name username email department')
+        .populate('coOrganizers', 'full_name username email')
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      Event.countDocuments(filter),
+    ]);
+
+    res.json({ events, total, page, pages: Math.max(1, Math.ceil(total / limit)) });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to load events for governance', error: err.message });
   }
-  if (departments.length > 0) filter.department = { $in: departments };
-  if (academicYears.length > 0) filter.academicYear = { $in: academicYears };
-  if (batches.length > 0) filter.batch = { $in: batches };
+});
 
-  return filter;
-}
+router.patch('/events/:id', requirePermission('manage_events'), async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid event ID' });
+    }
+    const event = await Event.findById(req.params.id);
+    if (!event) return res.status(404).json({ message: 'Event not found' });
+
+    if (req.governance.role === 'department_admin' && event.department && !checkDepartmentScope(req.governance, event.department)) {
+      return res.status(403).json({ message: 'Event belongs to another department outside your scope.' });
+    }
+
+    const b = req.body || {};
+    const previousStatus = event.status;
+    let scheduleChanged = false;
+
+    if (typeof b.title === 'string' && b.title.trim()) event.title = b.title.trim().slice(0, 200);
+    if (typeof b.description === 'string' && b.description.trim()) event.description = b.description.trim().slice(0, 5000);
+    if (typeof b.venue === 'string') {
+      if (b.venue.trim() !== event.venue) scheduleChanged = true;
+      event.venue = b.venue.trim().slice(0, 300);
+    }
+    if (['online', 'in_person', 'hybrid'].includes(b.eventMode)) {
+      event.eventMode = b.eventMode;
+      event.isVirtual = b.eventMode === 'online';
+    }
+    if (typeof b.department === 'string') event.department = b.department.trim().slice(0, 100) || null;
+    if (b.startDate) {
+      const sd = new Date(b.startDate);
+      if (Number.isNaN(sd.getTime())) return res.status(400).json({ message: 'Invalid startDate' });
+      if (sd.getTime() !== new Date(event.startDate).getTime()) scheduleChanged = true;
+      event.startDate = sd;
+    }
+    if (b.endDate) {
+      const ed = new Date(b.endDate);
+      if (Number.isNaN(ed.getTime()) || ed < event.startDate) {
+        return res.status(400).json({ message: 'endDate must be valid and on or after startDate' });
+      }
+      event.endDate = ed;
+    }
+    if (typeof b.startTime === 'string' && b.startTime.trim()) event.startTime = b.startTime.trim().slice(0, 20);
+    if (typeof b.endTime === 'string' && b.endTime.trim()) event.endTime = b.endTime.trim().slice(0, 20);
+
+    if (b.capacity !== undefined) {
+      if (b.capacity === null || b.capacity === '') {
+        event.capacity = null;
+      } else {
+        const cap = Number(b.capacity);
+        if (!Number.isFinite(cap) || cap <= 0) {
+          return res.status(400).json({ message: 'Capacity must be a positive number' });
+        }
+        const confirmedCount = await EventRegistration.countDocuments({
+          eventId: event._id,
+          status: { $in: ['registered', 'approved', 'attended'] },
+        });
+        if (cap < confirmedCount) {
+          return res.status(400).json({
+            message: `Capacity (${cap}) cannot be lower than confirmed registrations (${confirmedCount}).`,
+          });
+        }
+        event.capacity = Math.round(cap);
+      }
+    }
+
+    if (typeof b.registrationRequired === 'boolean') event.registrationRequired = b.registrationRequired;
+    if (typeof b.approvalRequired === 'boolean') event.approvalRequired = b.approvalRequired;
+    if (typeof b.waitlistEnabled === 'boolean') event.waitlistEnabled = b.waitlistEnabled;
+    if (typeof b.attendanceEnabled === 'boolean') event.attendanceEnabled = b.attendanceEnabled;
+    if (b.registrationOpenAt !== undefined) event.registrationOpenAt = b.registrationOpenAt ? new Date(b.registrationOpenAt) : null;
+    if (b.registrationDeadline !== undefined) event.registrationDeadline = b.registrationDeadline ? new Date(b.registrationDeadline) : null;
+
+    if (Array.isArray(b.coOrganizers)) {
+      const validIds = b.coOrganizers.filter((id) => mongoose.Types.ObjectId.isValid(id)).slice(0, 10);
+      event.coOrganizers = validIds;
+    }
+
+    if (b.status && ['pending_approval', 'approved', 'rejected', 'cancelled'].includes(b.status)) {
+      if (b.status === 'rejected' && !String(b.rejectionReason || b.reason || '').trim()) {
+        return res.status(400).json({ message: 'Rejection reason is required.' });
+      }
+      event.status = b.status;
+      if (b.status === 'rejected') {
+        event.rejectionReason = String(b.rejectionReason || b.reason).trim().slice(0, 500);
+      }
+      if (b.status === 'approved') {
+        event.draft = false;
+        if (event.lifecycleStatus === 'draft') event.lifecycleStatus = 'upcoming';
+      }
+      if (b.status === 'cancelled') {
+        event.lifecycleStatus = 'cancelled';
+        event.cancelledReason = String(b.reason || 'Cancelled by administrator').trim().slice(0, 500);
+      }
+    }
+
+    await event.save();
+
+    if (event.status !== previousStatus && event.hostedBy) {
+      const notifType = event.status === 'approved' ? 'event_approved' : event.status === 'rejected' ? 'event_rejected' : 'event_updated';
+      await notificationService.createNotification({
+        userId: event.hostedBy,
+        actorId: req.governance.userId,
+        type: notifType,
+        relatedContentId: event._id,
+        message:
+          event.status === 'approved'
+            ? `Your event "${event.title}" has been approved and published.`
+            : event.status === 'rejected'
+              ? `Your event "${event.title}" was rejected: ${event.rejectionReason}`
+              : `Your event "${event.title}" status updated to ${event.status}.`,
+        actionUrl: `/events/${event._id}`,
+      });
+    }
+
+    if (scheduleChanged || event.status === 'cancelled') {
+      const attendees = await EventRegistration.find({
+        eventId: event._id,
+        status: { $in: ['registered', 'approved', 'waitlisted'] },
+      }).select('userId').lean();
+      for (const attendee of attendees) {
+        notificationService.createNotification({
+          userId: attendee.userId,
+          actorId: req.governance.userId,
+          type: event.status === 'cancelled' ? 'event_cancelled' : 'event_updated',
+          relatedContentId: event._id,
+          message:
+            event.status === 'cancelled'
+              ? `"${event.title}" has been cancelled.`
+              : `Details for "${event.title}" (date or venue) were updated by administration.`,
+          actionUrl: `/events/${event._id}`,
+        }).catch(() => {});
+      }
+    }
+
+    await recordAuditLog({
+      actorId: req.governance.userId,
+      actorEmail: req.governance.user.email,
+      actorRole: req.governance.role,
+      action: event.status !== previousStatus ? `event_${event.status}` : 'event_updated',
+      category: 'event',
+      targetType: 'event',
+      targetId: String(event._id),
+      targetLabel: event.title,
+      metadata: { previousStatus, nextStatus: event.status, capacity: event.capacity },
+      req,
+    });
+
+    const populated = await Event.findById(event._id)
+      .populate('hostedBy', 'full_name username email department')
+      .populate('coOrganizers', 'full_name username email')
+      .lean();
+    res.json({ event: populated });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to update event governance record', error: err.message });
+  }
+});
+
+router.get('/events/:id/registrations', requirePermission('manage_events'), async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid event ID' });
+    }
+    const event = await Event.findById(req.params.id).select('title capacity registrationCount attendanceEnabled department').lean();
+    if (!event) return res.status(404).json({ message: 'Event not found' });
+
+    const [registrations, attendanceRecords] = await Promise.all([
+      EventRegistration.find({ eventId: event._id })
+        .populate('userId', 'full_name username email department academicYear')
+        .sort({ registeredAt: 1 })
+        .lean(),
+      EventAttendance.find({ event_id: event._id }).lean(),
+    ]);
+
+    const summary = {
+      total: registrations.length,
+      confirmed: registrations.filter((r) => ['registered', 'approved', 'attended'].includes(r.status)).length,
+      pending: registrations.filter((r) => r.status === 'pending').length,
+      waitlisted: registrations.filter((r) => r.status === 'waitlisted').length,
+      attended: registrations.filter((r) => r.checkedIn || r.status === 'attended').length,
+      noShow: registrations.filter((r) => r.status === 'no_show').length,
+      attendanceRecordsCount: attendanceRecords.length,
+    };
+
+    res.json({ event, registrations, summary });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to load event registrations & attendance', error: err.message });
+  }
+});
+
+router.post('/events/:id/announcements', requirePermission('manage_events'), async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid event ID' });
+    }
+    const event = await Event.findById(req.params.id);
+    if (!event) return res.status(404).json({ message: 'Event not found' });
+
+    const title = String(req.body?.title || '').trim().slice(0, 160);
+    const message = String(req.body?.message || '').trim().slice(0, 2000);
+    if (!title || !message) {
+      return res.status(400).json({ message: 'Announcement title and message are required.' });
+    }
+
+    event.announcements = event.announcements || [];
+    event.announcements.unshift({ title, message, authorId: req.governance.userId, createdAt: new Date() });
+    await event.save();
+
+    const regs = await EventRegistration.find({
+      eventId: event._id,
+      status: { $in: ['registered', 'approved', 'waitlisted', 'attended'] },
+    }).select('userId').lean();
+
+    let notifiedCount = 0;
+    for (const r of regs) {
+      const notif = await notificationService.createNotification({
+        userId: r.userId,
+        actorId: req.governance.userId,
+        type: 'event_announcement',
+        relatedContentId: event._id,
+        title: `${event.title}: ${title}`,
+        message,
+        actionUrl: `/events/${event._id}`,
+      });
+      if (notif) notifiedCount += 1;
+    }
+
+    await recordAuditLog({
+      actorId: req.governance.userId,
+      actorEmail: req.governance.user.email,
+      actorRole: req.governance.role,
+      action: 'event_announcement_published',
+      category: 'event',
+      targetType: 'event',
+      targetId: String(event._id),
+      targetLabel: event.title,
+      metadata: { title, recipientCount: regs.length, notifiedCount },
+      req,
+    });
+
+    res.status(201).json({ announcements: event.announcements, recipientCount: regs.length, notifiedCount });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to publish official event announcement', error: err.message });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 12. ANNOUNCEMENTS & TARGETED COMMUNICATIONS CENTER
+// ---------------------------------------------------------------------------
 
 router.get('/announcements', requirePermission('send_announcements'), async (_req, res) => {
   try {
@@ -2731,64 +3004,28 @@ router.get('/announcements', requirePermission('send_announcements'), async (_re
 
 router.post('/announcements/preview', requirePermission('send_announcements'), async (req, res) => {
   try {
-    const filter = buildAnnouncementRecipientFilter(req.body?.targetAudience || {});
+    const filter = await buildAnnouncementRecipientFilter(req.body?.targetAudience || {});
     const matchingRecipientsCount = await User.countDocuments(filter);
     // Privacy rule: return count only, never leak user emails/PII during preview
-    res.json({ matchingRecipientsCount, maxBatchCap: 5000 });
+    res.json({
+      matchingRecipientsCount,
+      maxBatchCap: 5000,
+      requiresLargeAudienceConfirmation: matchingRecipientsCount > 50,
+    });
   } catch (err) {
     res.status(400).json({ message: err.message || 'Invalid targeting filter' });
   }
 });
-
-async function dispatchAnnouncementDoc(doc, matchingUsers, req, actorId) {
-  let delivered = 0;
-  let failed = 0;
-  const prefix = doc.priority === 'urgent' ? '[URGENT] ' : doc.priority === 'important' ? '[Announcement] ' : '';
-  const io = req.app.get('io');
-
-  if (matchingUsers.length > 0) {
-    await Promise.all(
-      matchingUsers.map(async (recipient) => {
-        try {
-          const notif = await notificationService.createNotification({
-            userId: recipient._id,
-            type: 'platform_announcement',
-            relatedContentId: doc._id,
-            message: `${prefix}${doc.title}: ${doc.message.slice(0, 220)}`,
-            actionUrl: doc.actionUrl || '/notifications',
-            metadata: { announcementId: String(doc._id), priority: doc.priority },
-          });
-          delivered += 1;
-          if (io && notif) {
-            io.to(String(recipient._id)).emit('notification:new', {
-              type: 'platform_announcement',
-              title: doc.title,
-              message: doc.message,
-            });
-          }
-        } catch {
-          failed += 1;
-        }
-      })
-    );
-  }
-
-  doc.status = 'sent';
-  doc.sentAt = new Date();
-  doc.sentBy = actorId;
-  doc.recipientCount = matchingUsers.length;
-  doc.deliveredCount = delivered;
-  doc.failedCount = failed;
-  await doc.save();
-}
 
 router.post('/announcements', requirePermission('send_announcements'), announcementLimiter, async (req, res) => {
   try {
     const {
       title,
       message,
+      category = 'general',
       priority = 'info',
       actionUrl = '/notifications',
+      timezone = 'UTC',
       targetAudience = {},
       mode = 'send_now', // 'draft' | 'schedule' | 'send_now'
       scheduledFor = null,
@@ -2802,18 +3039,32 @@ router.post('/announcements', requirePermission('send_announcements'), announcem
       return res.status(400).json({ message: 'Explicit confirmation is required before broadcasting an announcement.' });
     }
 
+    let scheduledDate = null;
+    if (mode === 'schedule') {
+      scheduledDate = scheduledFor ? new Date(scheduledFor) : null;
+      if (!scheduledDate || Number.isNaN(scheduledDate.getTime())) {
+        return res.status(400).json({ message: 'A valid scheduledFor date and time is required.' });
+      }
+      if (scheduledDate.getTime() < Date.now() - 60 * 1000) {
+        return res.status(400).json({ message: 'Scheduled delivery time cannot be in the past.' });
+      }
+    }
+
+    const validCategories = ['general', 'department', 'academic', 'placement', 'event', 'platform_notice'];
     const safeActionUrl = normalizeUrlOrEmpty(actionUrl) || '/notifications';
-    const filter = buildAnnouncementRecipientFilter(targetAudience);
+    const filter = await buildAnnouncementRecipientFilter(targetAudience);
     const matchingUsers = await User.find(filter).select('_id').limit(5000).lean();
 
     const doc = await PlatformAnnouncement.create({
       title: String(title).trim().slice(0, 180),
       message: String(message).trim().slice(0, 4000),
+      category: validCategories.includes(category) ? category : 'general',
       priority: ['info', 'important', 'urgent'].includes(priority) ? priority : 'info',
       actionUrl: safeActionUrl,
+      timezone: String(timezone || 'UTC').trim().slice(0, 64) || 'UTC',
       targetAudience,
       status: mode === 'draft' ? 'draft' : mode === 'schedule' ? 'scheduled' : 'sent',
-      scheduledFor: mode === 'schedule' && scheduledFor ? new Date(scheduledFor) : null,
+      scheduledFor: scheduledDate,
       sentAt: mode === 'send_now' ? new Date() : null,
       recipientCount: matchingUsers.length,
       createdBy: req.governance.userId,
@@ -2821,7 +3072,10 @@ router.post('/announcements', requirePermission('send_announcements'), announcem
     });
 
     if (mode === 'send_now') {
-      await dispatchAnnouncementDoc(doc, matchingUsers, req, req.governance.userId);
+      await dispatchAnnouncementDoc(doc, matchingUsers, {
+        io: req.app.get('io'),
+        actorId: req.governance.userId,
+      });
     }
 
     await recordAuditLog({
@@ -2835,9 +3089,12 @@ router.post('/announcements', requirePermission('send_announcements'), announcem
       targetLabel: doc.title,
       metadata: {
         mode,
+        category: doc.category,
         priority: doc.priority,
+        timezone: doc.timezone,
         recipientCount: doc.recipientCount,
         deliveredCount: doc.deliveredCount,
+        skippedPreferenceCount: doc.skippedPreferenceCount,
       },
       req,
     });
@@ -2861,9 +3118,12 @@ router.post('/announcements/:id/send', requirePermission('send_announcements'), 
     if (doc.status === 'sent' || doc.status === 'cancelled') {
       return res.status(400).json({ message: `Cannot send announcement in '${doc.status}' status.` });
     }
-    const filter = buildAnnouncementRecipientFilter(doc.targetAudience || {});
+    const filter = await buildAnnouncementRecipientFilter(doc.targetAudience || {});
     const matchingUsers = await User.find(filter).select('_id').limit(5000).lean();
-    await dispatchAnnouncementDoc(doc, matchingUsers, req, req.governance.userId);
+    await dispatchAnnouncementDoc(doc, matchingUsers, {
+      io: req.app.get('io'),
+      actorId: req.governance.userId,
+    });
 
     await recordAuditLog({
       actorId: req.governance.userId,
@@ -2874,12 +3134,52 @@ router.post('/announcements/:id/send', requirePermission('send_announcements'), 
       targetType: 'platform_announcement',
       targetId: String(doc._id),
       targetLabel: doc.title,
-      metadata: { recipientCount: doc.recipientCount, deliveredCount: doc.deliveredCount },
+      metadata: {
+        recipientCount: doc.recipientCount,
+        deliveredCount: doc.deliveredCount,
+        skippedPreferenceCount: doc.skippedPreferenceCount,
+      },
       req,
     });
     res.json({ announcement: doc });
   } catch (err) {
     res.status(500).json({ message: 'Failed to dispatch saved announcement', error: err.message });
+  }
+});
+
+router.post('/announcements/:id/retry', requirePermission('send_announcements'), announcementLimiter, async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid announcement ID' });
+    }
+    const doc = await PlatformAnnouncement.findById(req.params.id);
+    if (!doc) return res.status(404).json({ message: 'Announcement not found' });
+    if (!['failed', 'partial_failure', 'sent'].includes(doc.status)) {
+      return res.status(400).json({ message: `Retry is only available for dispatched/failed announcements.` });
+    }
+    const filter = await buildAnnouncementRecipientFilter(doc.targetAudience || {});
+    const matchingUsers = await User.find(filter).select('_id').limit(5000).lean();
+    await dispatchAnnouncementDoc(doc, matchingUsers, {
+      io: req.app.get('io'),
+      actorId: req.governance.userId,
+      isRetry: true,
+    });
+
+    await recordAuditLog({
+      actorId: req.governance.userId,
+      actorEmail: req.governance.user.email,
+      actorRole: req.governance.role,
+      action: 'announcement_retried',
+      category: 'announcement',
+      targetType: 'platform_announcement',
+      targetId: String(doc._id),
+      targetLabel: doc.title,
+      metadata: { retryCount: doc.retryCount, deliveredCount: doc.deliveredCount, failedCount: doc.failedCount },
+      req,
+    });
+    res.json({ announcement: doc });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to retry announcement delivery', error: err.message });
   }
 });
 
@@ -2894,6 +3194,8 @@ router.patch('/announcements/:id/cancel', requirePermission('send_announcements'
       return res.status(400).json({ message: 'Already dispatched announcements cannot be cancelled.' });
     }
     doc.status = 'cancelled';
+    doc.cancelledAt = new Date();
+    doc.cancelledBy = req.governance.userId;
     await doc.save();
     await recordAuditLog({
       actorId: req.governance.userId,

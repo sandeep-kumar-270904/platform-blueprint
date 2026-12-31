@@ -110,9 +110,22 @@ const jobSchema = new mongoose.Schema({
   applicationDeadline: { type: Date },
   status: {
     type: String,
-    enum: ['draft', 'published', 'paused', 'closed', 'expired', 'under_review'],
+    enum: ['draft', 'pending_review', 'under_review', 'approved', 'published', 'rejected', 'paused', 'closed', 'expired', 'archived'],
     default: 'published'
   },
+  rejectionReason: { type: String, trim: true, default: '' },
+  lastReviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  lastReviewedAt: { type: Date, default: null },
+  publicationHistory: [{
+    fromStatus: { type: String, trim: true, default: '' },
+    toStatus: { type: String, required: true, trim: true },
+    action: { type: String, required: true, trim: true },
+    reason: { type: String, trim: true, default: '' },
+    actorId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    actorName: { type: String, trim: true, default: '' },
+    actorRole: { type: String, trim: true, default: '' },
+    createdAt: { type: Date, default: Date.now }
+  }],
   applicantCount: { type: Number, default: 0, min: 0 },
   questions: [jobQuestionSchema]
 }, { timestamps: true });

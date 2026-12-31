@@ -12,7 +12,12 @@ const UploadedDocument = require('../models/UploadedDocument');
 const { evaluateOpportunityEligibility } = require('../services/opportunityEligibilityService');
 const { createNotification } = require('../services/notificationService');
 const { buildSafeRegex } = require('../utils/regexSafety');
-const { hasPermission } = require('../config/rbac');
+const { hasPermission, resolveGovernanceRole } = require('../config/rbac');
+const { recordAuditLog } = require('../models/GovernanceAuditLog');
+
+function canManageDrives(user) {
+  return Boolean(user && !user.banned && hasPermission(user, 'manage_placement_drives'));
+}
 
 function isPlacementAdmin(user) {
   return Boolean(
@@ -131,7 +136,7 @@ router.get('/:id', authMiddleware.optionalAuth, async (req, res) => {
 // POST /api/placement-drives - Placement Admin creates drive
 router.post('/', authMiddleware, async (req, res) => {
   try {
-    if (!isPlacementAdmin(req.user)) {
+    if (!canManageDrives(req.user)) {
       return res.status(403).json({ message: 'Only authorized placement administrators can create placement drives.' });
     }
 
@@ -170,6 +175,18 @@ router.post('/', authMiddleware, async (req, res) => {
       organizerId: req.user.id
     });
 
+    recordAuditLog({
+      actorId: req.user.id,
+      actorEmail: req.user.email || '',
+      actorRole: resolveGovernanceRole(req.user),
+      action: 'placement_drive_created',
+      category: 'placement',
+      targetType: 'placement_drive',
+      targetId: String(drive._id),
+      targetLabel: `${drive.company} — ${drive.role}`,
+      req
+    }).catch(() => {});
+
     res.status(201).json({ drive });
   } catch (err) {
     res.status(500).json({ message: 'Failed to create placement drive', error: err.message });
@@ -179,8 +196,8 @@ router.post('/', authMiddleware, async (req, res) => {
 // PUT /api/placement-drives/:id - Placement Admin updates drive
 router.put('/:id', authMiddleware, async (req, res) => {
   try {
-    if (!isPlacementAdmin(req.user)) {
-      return res.status(403).json({ message: 'Placement administrator permission required.' });
+    if (!canManageDrives(req.user)) {
+      return res.status(403).json({ message: 'Placement drive management permission required.' });
     }
     const drive = await PlacementDrive.findById(req.params.id);
     if (!drive) return res.status(404).json({ message: 'Placement drive not found' });
@@ -197,16 +214,88 @@ router.put('/:id', authMiddleware, async (req, res) => {
     if (body.applicationDeadline) drive.applicationDeadline = new Date(body.applicationDeadline);
 
     await drive.save();
+    recordAuditLog({
+      actorId: req.user.id,
+      actorEmail: req.user.email || '',
+      actorRole: resolveGovernanceRole(req.user),
+      action: 'placement_drive_updated',
+      category: 'placement',
+      targetType: 'placement_drive',
+      targetId: String(drive._id),
+      targetLabel: `${drive.company} — ${drive.role}`,
+      req
+    }).catch(() => {});
     res.json({ drive });
   } catch (err) {
     res.status(500).json({ message: 'Failed to update placement drive', error: err.message });
   }
 });
 
+// PATCH /api/placement-drives/:id/rounds - Update recruitment round schedule & notify registrants
+router.patch('/:id/rounds', authMiddleware, async (req, res) => {
+  try {
+    if (!canManageDrives(req.user)) {
+      return res.status(403).json({ message: 'Placement drive management permission required.' });
+    }
+    const drive = await PlacementDrive.findById(req.params.id);
+    if (!drive) return res.status(404).json({ message: 'Placement drive not found' });
+
+    const { rounds, notifyStudents = false } = req.body || {};
+    if (!Array.isArray(rounds) || rounds.length === 0) {
+      return res.status(400).json({ message: 'At least one recruitment round is required.' });
+    }
+
+    drive.rounds = rounds.map((r, idx) => ({
+      roundNumber: Number(r.roundNumber) || idx + 1,
+      name: String(r.name || `Round ${idx + 1}`).trim(),
+      stageType: r.stageType || 'registration',
+      description: String(r.description || '').trim(),
+      scheduledAt: r.scheduledAt ? new Date(r.scheduledAt) : undefined,
+      locationOrLink: String(r.locationOrLink || '').trim(),
+      status: ['upcoming', 'active', 'completed'].includes(r.status) ? r.status : 'upcoming'
+    }));
+    await drive.save();
+
+    if (notifyStudents) {
+      const regs = await PlacementRegistration.find({
+        driveId: drive._id,
+        status: { $ne: 'withdrawn' }
+      }).select('studentId').lean();
+      await Promise.all(
+        regs.map((r) =>
+          createNotification({
+            userId: r.studentId,
+            type: 'placement_drive_announcement',
+            message: `[${drive.company} - ${drive.role}] Recruitment schedule & rounds updated.`,
+            actionUrl: `/placement/drives/${drive._id}`
+          }).catch(() => {})
+        )
+      );
+    }
+
+    recordAuditLog({
+      actorId: req.user.id,
+      actorEmail: req.user.email || '',
+      actorRole: resolveGovernanceRole(req.user),
+      action: 'placement_rounds_updated',
+      category: 'placement',
+      targetType: 'placement_drive',
+      targetId: String(drive._id),
+      targetLabel: `${drive.company} — ${drive.role}`,
+      metadata: { roundCount: drive.rounds.length, notifyStudents: Boolean(notifyStudents) },
+      req
+    }).catch(() => {});
+
+    res.json({ drive });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to update placement rounds', error: err.message });
+  }
+});
+
 // POST /api/placement-drives/:id/announcements - Publish drive announcement to registered students
 router.post('/:id/announcements', authMiddleware, async (req, res) => {
   try {
-    if (!isPlacementAdmin(req.user)) {
+    if (!canManageDrives(req.user)) {
       return res.status(403).json({ message: 'Placement administrator permission required.' });
     }
     const { title, message } = req.body || {};
@@ -229,14 +318,16 @@ router.post('/:id/announcements', authMiddleware, async (req, res) => {
       status: { $ne: 'withdrawn' }
     }).select('studentId').lean();
 
-    for (const r of regs) {
-      createNotification({
-        userId: r.studentId,
-        type: 'placement_drive_announcement',
-        message: `[${drive.company} - ${drive.role}] ${title.trim()}`,
-        actionUrl: `/placement/drives/${drive._id}`
-      }).catch(() => {});
-    }
+    await Promise.all(
+      regs.map((r) =>
+        createNotification({
+          userId: r.userId || r.studentId,
+          type: 'placement_drive_announcement',
+          message: `[${drive.company} - ${drive.role}] ${title.trim()}`,
+          actionUrl: `/placement/drives/${drive._id}`
+        }).catch(() => {})
+      )
+    );
 
     res.status(201).json({ announcements: drive.announcements });
   } catch (err) {
@@ -387,8 +478,8 @@ router.get('/:id/registrations', authMiddleware, async (req, res) => {
 // PATCH /api/placement-drives/:id/registrations/:regId - Admin updates student round progression & outcome
 router.patch('/:id/registrations/:regId', authMiddleware, async (req, res) => {
   try {
-    if (!isPlacementAdmin(req.user)) {
-      return res.status(403).json({ message: 'Placement administrator permission required.' });
+    if (!canManageDrives(req.user)) {
+      return res.status(403).json({ message: 'Placement drive management permission required.' });
     }
 
     const reg = await PlacementRegistration.findOne({ _id: req.params.regId, driveId: req.params.id });
