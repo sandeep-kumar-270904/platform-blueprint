@@ -265,7 +265,9 @@ router.get('/', auth.optionalAuth, async (req, res) => {
       User.find({
         banned: { $ne: true },
         deletedAt: null,
+        deactivatedAt: null,
         'privacySettings.profileVisibility': { $ne: 'private' },
+        'privacySettings.searchable': { $ne: false },
         ...(blockedIds.size > 0 ? { _id: { $nin: Array.from(blockedIds) } } : {}),
         $or: [
           { username: regex },
@@ -274,8 +276,20 @@ router.get('/', auth.optionalAuth, async (req, res) => {
           { department: regex }
         ]
       })
-      .select('username full_name avatar_url role university department')
-      .limit(6),
+      .select('username full_name avatar_url role university department privacySettings')
+      .limit(6)
+      .lean()
+      .then((rows) =>
+        rows.map((u) => ({
+          _id: u._id,
+          username: u.username,
+          full_name: u.full_name,
+          avatar_url: u.avatar_url,
+          role: u.role,
+          university: u.university,
+          department: u.privacySettings?.showDepartmentYear === false ? '' : u.department,
+        }))
+      ),
 
       // Permission-aware community + public posts
       CommunityPost.find({

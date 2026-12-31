@@ -762,7 +762,9 @@ router.get('/social-overview', authMiddleware, async (req, res) => {
       _id: { $nin: Array.from(excludedIds) },
       banned: { $ne: true },
       deletedAt: null,
-      'privacySettings.profileVisibility': { $ne: 'private' }
+      deactivatedAt: null,
+      'privacySettings.profileVisibility': { $ne: 'private' },
+      'privacySettings.searchable': { $ne: false }
     })
       .select('username full_name avatar_url university department graduation_year skills interestTags privacySettings lastActiveAt blocked_users blockedUsers')
       .sort({ lastActiveAt: -1 })

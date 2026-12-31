@@ -683,6 +683,8 @@ const roommateSuggestionsRoutes = require('./routes/roommateSuggestions');
 const quizzesRoutes = require('./routes/quizzes');
 
 app.use('/api/users', require('./routes/users'));
+app.use('/api/support', require('./routes/support'));
+app.use('/api/product-feedback', require('./routes/productFeedback'));
 app.use('/api/notifications', notifications);
 app.use('/api/study-groups', studyGroups);
 app.use('/api/placement-referrals', placementReferrals);

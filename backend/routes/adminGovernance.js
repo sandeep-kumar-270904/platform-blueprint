@@ -46,6 +46,8 @@ const InterviewExperience = require('../models/InterviewExperience');
 const Notification = require('../models/Notification');
 const AIProviderConfig = require('../models/AIProviderConfig');
 const AIUsageRecord = require('../models/AIUsageRecord');
+const SupportTicket = require('../models/SupportTicket');
+const ProductFeedback = require('../models/ProductFeedback');
 const Report = require('../models/Report');
 const JobReport = require('../models/JobReport');
 const QuizReport = require('../models/QuizReport');
@@ -3499,6 +3501,181 @@ router.get('/audit-logs/:id', requirePermission('view_audit_logs'), async (req, 
     res.json({ log });
   } catch (err) {
     res.status(500).json({ message: 'Failed to load audit log detail', error: err.message });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 15. SUPPORT TICKETS & PRODUCT FEEDBACK ADMINISTRATION (PHASE 9)
+// ---------------------------------------------------------------------------
+
+router.get('/support-tickets', requireAnyPermission('moderate_reports', 'view_users'), async (req, res) => {
+  try {
+    const status = String(req.query.status || 'all');
+    const category = String(req.query.category || 'all');
+    const priority = String(req.query.priority || 'all');
+    const q = String(req.query.q || '').trim().slice(0, 80);
+    const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
+    const limit = Math.min(50, Math.max(1, parseInt(String(req.query.limit || '20'), 10) || 20));
+
+    const filter = {};
+    if (status !== 'all') filter.status = status;
+    if (category !== 'all') filter.category = category;
+    if (priority !== 'all') filter.priority = priority;
+    if (q) {
+      const rx = buildSafeRegex(q, 'i');
+      filter.$or = [{ ticketNumber: rx }, { subject: rx }, { description: rx }];
+    }
+
+    const [tickets, total] = await Promise.all([
+      SupportTicket.find(filter)
+        .sort({ lastActivityAt: -1, createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .populate('userId', 'full_name username email department')
+        .populate('assignedTo', 'full_name username governanceRole')
+        .lean(),
+      SupportTicket.countDocuments(filter),
+    ]);
+
+    res.json({ tickets, total, page, pages: Math.max(1, Math.ceil(total / limit)) });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to load support tickets queue', error: err.message });
+  }
+});
+
+router.patch('/support-tickets/:id', requireAnyPermission('moderate_reports', 'view_users'), async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid support ticket ID' });
+    }
+    const ticket = await SupportTicket.findById(req.params.id);
+    if (!ticket) return res.status(404).json({ message: 'Support ticket not found' });
+
+    const { status, priority, assignedTo, replyMessage } = req.body || {};
+    const prevStatus = ticket.status;
+
+    if (status && ['open', 'in_progress', 'waiting_for_user', 'resolved', 'closed'].includes(status)) {
+      ticket.status = status;
+      if (status === 'resolved' && !ticket.resolvedAt) ticket.resolvedAt = new Date();
+      if (status === 'closed' && !ticket.closedAt) ticket.closedAt = new Date();
+    }
+    if (priority && ['low', 'medium', 'high', 'urgent'].includes(priority)) {
+      ticket.priority = priority;
+    }
+    if (assignedTo !== undefined) {
+      ticket.assignedTo = assignedTo && mongoose.Types.ObjectId.isValid(assignedTo) ? assignedTo : null;
+    }
+    if (replyMessage && String(replyMessage).trim()) {
+      ticket.replies.push({
+        authorId: req.governance.userId,
+        authorName: req.governance.user.full_name || req.governance.user.username || 'Support Staff',
+        authorRole: req.governance.role,
+        isStaffReply: true,
+        message: String(replyMessage).trim().slice(0, 4000),
+      });
+      if (!status && ticket.status === 'open') {
+        ticket.status = 'in_progress';
+      }
+    }
+    ticket.lastActivityAt = new Date();
+    await ticket.save();
+
+    await recordAuditLog({
+      actorId: req.governance.userId,
+      actorEmail: req.governance.user.email,
+      actorRole: req.governance.role,
+      action: 'support_ticket_updated',
+      category: 'report',
+      targetType: 'support_ticket',
+      targetId: String(ticket._id),
+      targetLabel: `${ticket.ticketNumber}: ${ticket.subject}`,
+      metadata: { prevStatus, nextStatus: ticket.status, staffReply: Boolean(replyMessage) },
+      req,
+    });
+
+    if (ticket.userId) {
+      notificationService.createNotification({
+        userId: ticket.userId,
+        actorId: req.governance.userId,
+        type: 'support_ticket_updated',
+        relatedContentId: ticket._id,
+        message: `Support ticket ${ticket.ticketNumber} was updated (${ticket.status.replace(/_/g, ' ')}).`,
+        actionUrl: '/support',
+      }).catch(() => {});
+    }
+
+    const updated = await SupportTicket.findById(ticket._id)
+      .populate('userId', 'full_name username email department')
+      .populate('assignedTo', 'full_name username governanceRole')
+      .lean();
+    res.json({ ticket: updated });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to update support ticket', error: err.message });
+  }
+});
+
+router.get('/feedback', requireAnyPermission('moderate_reports', 'view_users'), async (req, res) => {
+  try {
+    const status = String(req.query.status || 'all');
+    const category = String(req.query.category || 'all');
+    const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
+    const limit = Math.min(50, Math.max(1, parseInt(String(req.query.limit || '20'), 10) || 20));
+
+    const filter = {};
+    if (status !== 'all') filter.status = status;
+    if (category !== 'all') filter.category = category;
+
+    const [items, total] = await Promise.all([
+      ProductFeedback.find(filter)
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .populate('userId', 'full_name username email department')
+        .lean(),
+      ProductFeedback.countDocuments(filter),
+    ]);
+
+    res.json({ feedback: items, total, page, pages: Math.max(1, Math.ceil(total / limit)) });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to load product feedback queue', error: err.message });
+  }
+});
+
+router.patch('/feedback/:id', requireAnyPermission('moderate_reports', 'view_users'), async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid feedback ID' });
+    }
+    const { status, adminNote } = req.body || {};
+    const doc = await ProductFeedback.findById(req.params.id);
+    if (!doc) return res.status(404).json({ message: 'Feedback item not found' });
+
+    if (status && ['submitted', 'under_review', 'planned', 'completed', 'declined'].includes(status)) {
+      doc.status = status;
+    }
+    if (typeof adminNote === 'string') {
+      doc.adminNote = adminNote.trim().slice(0, 1500);
+    }
+    doc.reviewedBy = req.governance.userId;
+    doc.reviewedAt = new Date();
+    await doc.save();
+
+    await recordAuditLog({
+      actorId: req.governance.userId,
+      actorEmail: req.governance.user.email,
+      actorRole: req.governance.role,
+      action: 'product_feedback_reviewed',
+      category: 'report',
+      targetType: 'product_feedback',
+      targetId: String(doc._id),
+      targetLabel: doc.title,
+      metadata: { status: doc.status },
+      req,
+    });
+
+    res.json({ feedback: doc });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to update product feedback', error: err.message });
   }
 });
 

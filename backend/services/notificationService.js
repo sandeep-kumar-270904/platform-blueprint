@@ -42,6 +42,9 @@ const sendNotification = async (data) => {
     const pref = await NotificationPreference.findOne({ user_id: userId });
     
     if (pref) {
+      if (pref.channels?.in_app === false && !data.importantSecurityAlert) {
+        return null;
+      }
       const typeMap = {
         'community_post_liked': 'community_like',
         'community_post_commented': 'community_comment',

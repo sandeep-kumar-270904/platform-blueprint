@@ -95,7 +95,16 @@ const NotificationPreferenceSchema = new mongoose.Schema({
     }
   },
   
-  // Phase 12: Calendar & Reminder Sync
+  // Phase 12: Calendar & Reminder Sync + Channel & Frequency Rules
+  channels: {
+    in_app: { type: Boolean, default: true },
+    email: { type: Boolean, default: true }
+  },
+  frequency: {
+    type: String,
+    enum: ['instant', 'daily_digest'],
+    default: 'instant'
+  },
   daily_digest: {
     enabled: { type: Boolean, default: true },
     delivery_time: { type: String, default: '08:00' }

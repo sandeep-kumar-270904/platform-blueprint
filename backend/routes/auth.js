@@ -8,15 +8,19 @@ const crypto = require('crypto');
 const emailService = require('../services/emailService');
 const fingerprintService = require('../services/fingerprintService');
 const AuthEvent = require('../models/AuthEvent');
+const UserSession = require('../models/UserSession');
 const authMiddleware = require('../middleware/auth');
 const verifyCaptcha = require('../middleware/captcha');
 const { getJwtSecret, getJwtRefreshSecret } = require('../config/secrets');
 const { resolveGovernanceRole } = require('../config/rbac');
 
-const generateTokens = (user) => {
+const hashToken = (token) => crypto.createHash('sha256').update(String(token)).digest('hex');
+
+const generateTokens = (user, sessionId = crypto.randomUUID()) => {
   const accessToken = jwt.sign(
     {
       id: user._id,
+      sid: sessionId,
       email: user.email,
       username: user.username,
       full_name: user.full_name,
@@ -26,12 +30,35 @@ const generateTokens = (user) => {
     { expiresIn: '1h' }
   );
   const refreshToken = jwt.sign(
-    { id: user._id },
+    { id: user._id, sid: sessionId },
     getJwtRefreshSecret(),
     { expiresIn: '30d' }
   );
-  return { accessToken, refreshToken };
+  return { accessToken, refreshToken, sessionId };
 };
+
+async function createTrackedSession({ userId, sessionId, refreshToken, req, fp = null }) {
+  try {
+    const info = fp || fingerprintService.getDeviceFingerprint(req);
+    const ip = String(req?.headers?.['x-forwarded-for'] || req?.socket?.remoteAddress || '').slice(0, 64);
+    const ua = String(req?.headers?.['user-agent'] || '').slice(0, 240);
+    await UserSession.create({
+      userId,
+      sessionId,
+      tokenHash: hashToken(refreshToken),
+      deviceOs: info?.os || 'Unknown OS',
+      deviceBrowser: info?.browser || 'Browser',
+      region: info?.region || 'Unknown',
+      ipAddress: ip,
+      userAgent: ua,
+      isRevoked: false,
+      lastUsedAt: new Date(),
+      expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+    });
+  } catch {
+    // Non-fatal in minimal test environments
+  }
+}
 
 const isDeployedEnv = process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'staging';
 
@@ -163,9 +190,17 @@ router.post('/register', verifyCaptcha, async (req, res) => {
       .sendWelcomeEmail(normalizedEmail, user.full_name || resolvedUsername, verificationToken)
       .catch(console.error);
 
-    const { accessToken, refreshToken } = generateTokens(user);
+    const { accessToken, refreshToken, sessionId } = generateTokens(user);
     user.refreshToken = refreshToken;
     await user.save();
+    await createTrackedSession({ userId: user._id, sessionId, refreshToken, req });
+    await AuthEvent.create({
+      userId: user._id,
+      eventType: 'login_success',
+      ipAddress: req.headers['x-forwarded-for'] || req.socket.remoteAddress,
+      userAgent: req.headers['user-agent'],
+      metadata: { via: 'register' }
+    }).catch(() => {});
 
     setCookies(res, accessToken, refreshToken);
     res.status(201).json({
@@ -234,6 +269,20 @@ router.post('/login', async (req, res) => {
       return res.status(401).json({ message: "That email or password isn't right" });
     }
 
+    let reactivated = false;
+    if (user.deactivatedAt) {
+      if (req.body?.reactivate === true) {
+        user.deactivatedAt = null;
+        user.deactivationReason = '';
+        reactivated = true;
+      } else {
+        return res.status(403).json({
+          message: 'Your account is currently deactivated. Confirm reactivation to sign back in.',
+          needsReactivation: true
+        });
+      }
+    }
+
     user.failedLoginAttempts = 0;
     user.lockUntil = null;
 
@@ -261,9 +310,19 @@ router.post('/login', async (req, res) => {
       user.pendingLinkProvider = null;
     }
 
-    const { accessToken, refreshToken } = generateTokens(user);
+    const { accessToken, refreshToken, sessionId } = generateTokens(user);
     user.refreshToken = refreshToken;
     await user.save();
+    await createTrackedSession({ userId: user._id, sessionId, refreshToken, req, fp });
+
+    if (reactivated) {
+      await AuthEvent.create({
+        userId: user._id,
+        eventType: 'account_reactivated',
+        ipAddress: req.headers['x-forwarded-for'] || req.socket.remoteAddress,
+        userAgent: req.headers['user-agent']
+      });
+    }
 
     await AuthEvent.create({
       userId: user._id,
@@ -274,7 +333,8 @@ router.post('/login', async (req, res) => {
 
     setCookies(res, accessToken, refreshToken);
     res.json({
-      message: 'Logged in successfully',
+      message: reactivated ? 'Account reactivated and logged in' : 'Logged in successfully',
+      reactivated,
       token: accessToken,
       user: serializeAuthUser(user),
       linkedProvider,
@@ -361,16 +421,28 @@ router.post('/refresh', async (req, res) => {
       return res.status(401).json({ message: 'Invalid refresh token' });
     }
 
-    if (user.banned || user.deletedAt) {
+    if (user.banned || user.deletedAt || user.deactivatedAt) {
       user.refreshToken = null;
       await user.save();
       clearAuthCookies(res);
-      return res.status(403).json({ message: 'Account is suspended or deleted' });
+      return res.status(403).json({ message: 'Account is suspended, deactivated, or deleted' });
     }
 
-    const tokens = generateTokens(user);
+    if (decoded.sid) {
+      const existingSess = await UserSession.findOne({ sessionId: decoded.sid, userId: user._id });
+      if (existingSess && existingSess.isRevoked) {
+        clearAuthCookies(res);
+        return res.status(401).json({ message: 'Session revoked' });
+      }
+    }
+
+    const tokens = generateTokens(user, decoded.sid || crypto.randomUUID());
     user.refreshToken = tokens.refreshToken;
     await user.save();
+    await UserSession.findOneAndUpdate(
+      { sessionId: tokens.sessionId, userId: user._id },
+      { $set: { tokenHash: hashToken(tokens.refreshToken), lastUsedAt: new Date() } }
+    ).catch(() => {});
 
     setCookies(res, tokens.accessToken, tokens.refreshToken);
     res.json({ message: 'Token refreshed', token: tokens.accessToken });
@@ -386,6 +458,12 @@ router.post('/logout', async (req, res) => {
     if (refreshToken) {
       const decoded = jwt.verify(refreshToken, getJwtRefreshSecret(), { ignoreExpiration: true });
       await User.findByIdAndUpdate(decoded.id, { refreshToken: null });
+      if (decoded.sid) {
+        await UserSession.updateOne(
+          { sessionId: decoded.sid, userId: decoded.id },
+          { $set: { isRevoked: true, revokedAt: new Date() } }
+        );
+      }
     }
   } catch (e) {
     // Ignore invalid tokens on logout

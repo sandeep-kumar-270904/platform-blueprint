@@ -12,8 +12,11 @@ const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const emailService = require('../services/emailService');
 const AuthEvent = require('../models/AuthEvent');
+const UserSession = require('../models/UserSession');
 const auth = require('../middleware/auth');
 const { getJwtRefreshSecret } = require('../config/secrets');
+
+const DEFAULT_NOTIFICATION_CHANNELS = { in_app: true, email: true };
 
 router.post('/request-email-change', auth, async (req, res) => {
   try {
@@ -161,36 +164,202 @@ router.post('/request-data-export', auth, async (req, res) => {
 
 router.post('/delete-account', auth, async (req, res) => {
   try {
-    const { email } = req.body;
+    const { email, currentPassword } = req.body || {};
     const user = await User.findById(req.user.id);
     if (!user) return res.status(404).json({ message: 'User not found' });
 
-    if (user.email !== email) {
-      return res.status(400).json({ message: 'Email does not match' });
+    if (!email || String(email).trim().toLowerCase() !== String(user.email || '').toLowerCase()) {
+      return res.status(400).json({ message: 'Confirmation email does not match' });
     }
 
-    // Soft delete & anonymize: keep the record but strip PII so posts remain as "Deleted User"
+    if (user.authProvider === 'local' && user.password) {
+      if (!currentPassword) {
+        return res.status(400).json({ message: 'Current password is required to delete your account' });
+      }
+      const isMatch = await bcrypt.compare(String(currentPassword), user.password);
+      if (!isMatch) {
+        return res.status(400).json({ message: 'Incorrect current password' });
+      }
+    }
+
+    // Soft delete & anonymize: preserve shared content integrity ("Deleted User") while removing PII
     user.deletedAt = new Date();
+    user.deactivatedAt = null;
     user.username = `DeletedUser_${user._id}`;
-    user.full_name = "Deleted User";
+    user.full_name = 'Deleted User';
+    user.bio = '';
+    user.location = '';
     user.avatar_url = null;
     user.email = `${user._id}@deleted.local`;
-    
-    // Invalidate sessions
     user.refreshToken = null;
     await user.save();
+
+    await UserSession.updateMany(
+      { userId: user._id, isRevoked: false },
+      { $set: { isRevoked: true, revokedAt: new Date() } }
+    );
 
     res.clearCookie('accessToken');
     res.clearCookie('refreshToken');
 
-    // Optionally send farewell email
-    console.log(`[Account Deletion] User ${user.email} scheduled for deletion.`);
-    
-    await AuthEvent.create({ userId: user._id, eventType: 'account_deleted', ipAddress: req.headers['x-forwarded-for'] || req.socket.remoteAddress, userAgent: req.headers['user-agent'] });
+    await AuthEvent.create({
+      userId: user._id,
+      eventType: 'account_deleted',
+      ipAddress: req.headers['x-forwarded-for'] || req.socket.remoteAddress,
+      userAgent: req.headers['user-agent'],
+    });
 
-    res.json({ message: 'Account scheduled for deletion' });
+    res.json({ message: 'Account scheduled for permanent deletion and personal data anonymized.' });
   } catch (err) {
     res.status(500).json({ message: 'Server error', error: err.message });
+  }
+});
+
+// POST /api/settings/deactivate-account - Temporarily deactivate account safely
+router.post('/deactivate-account', auth, async (req, res) => {
+  try {
+    const { currentPassword, confirmText, reason = '' } = req.body || {};
+    if (String(confirmText || '').trim().toUpperCase() !== 'DEACTIVATE') {
+      return res.status(400).json({ message: 'Type DEACTIVATE to confirm temporary account deactivation.' });
+    }
+    const user = await User.findById(req.user.id);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+
+    if (user.authProvider === 'local' && user.password) {
+      if (!currentPassword) {
+        return res.status(400).json({ message: 'Current password is required for re-authentication.' });
+      }
+      const isMatch = await bcrypt.compare(String(currentPassword), user.password);
+      if (!isMatch) {
+        return res.status(400).json({ message: 'Incorrect current password.' });
+      }
+    }
+
+    user.deactivatedAt = new Date();
+    user.deactivationReason = String(reason || '').trim().slice(0, 300);
+    user.refreshToken = null;
+    await user.save();
+
+    await UserSession.updateMany(
+      { userId: user._id, isRevoked: false },
+      { $set: { isRevoked: true, revokedAt: new Date() } }
+    );
+
+    await AuthEvent.create({
+      userId: user._id,
+      eventType: 'account_deactivated',
+      ipAddress: req.headers['x-forwarded-for'] || req.socket.remoteAddress,
+      userAgent: req.headers['user-agent'],
+      metadata: { reason: user.deactivationReason },
+    });
+
+    res.clearCookie('accessToken');
+    res.clearCookie('refreshToken');
+    res.json({
+      message: 'Account deactivated. You can reactivate anytime by signing back in.',
+      deactivatedAt: user.deactivatedAt,
+    });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to deactivate account', error: err.message });
+  }
+});
+
+// GET /api/settings/security-overview - Real sessions, login activity & provider connections
+router.get('/security-overview', auth, async (req, res) => {
+  try {
+    const [user, sessions, events] = await Promise.all([
+      User.findById(req.user.id)
+        .select('email isEmailVerified authProvider googleId githubId linkedinId knownDevices deactivatedAt deletedAt')
+        .lean(),
+      UserSession.find({ userId: req.user.id, isRevoked: false, expiresAt: { $gt: new Date() } })
+        .sort({ lastUsedAt: -1 })
+        .select('sessionId deviceOs deviceBrowser region ipAddress lastUsedAt createdAt')
+        .lean(),
+      AuthEvent.find({ userId: req.user.id })
+        .sort({ createdAt: -1 })
+        .limit(15)
+        .select('eventType ipAddress userAgent metadata createdAt')
+        .lean(),
+    ]);
+
+    if (!user) return res.status(404).json({ message: 'User not found' });
+
+    const currentSid = req.user.sessionId || null;
+    const maskedSessions = sessions.map((s) => ({
+      sessionId: s.sessionId,
+      deviceOs: s.deviceOs || 'Unknown OS',
+      deviceBrowser: s.deviceBrowser || 'Browser',
+      region: s.region || 'Unknown',
+      lastUsedAt: s.lastUsedAt || s.createdAt,
+      createdAt: s.createdAt,
+      isCurrent: Boolean(currentSid && s.sessionId === currentSid),
+    }));
+
+    res.json({
+      email: user.email,
+      isEmailVerified: Boolean(user.isEmailVerified),
+      authProvider: user.authProvider || 'local',
+      connectedProviders: {
+        google: Boolean(user.googleId),
+        github: Boolean(user.githubId),
+        linkedin: Boolean(user.linkedinId),
+      },
+      accountStatus: user.deletedAt ? 'scheduled_deletion' : user.deactivatedAt ? 'deactivated' : 'active',
+      deactivatedAt: user.deactivatedAt || null,
+      sessions: maskedSessions,
+      recentActivity: events,
+    });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to load account security overview', error: err.message });
+  }
+});
+
+// POST /api/settings/sessions/:sessionId/revoke
+router.post('/sessions/:sessionId/revoke', auth, async (req, res) => {
+  try {
+    const sess = await UserSession.findOne({ sessionId: req.params.sessionId, userId: req.user.id });
+    if (!sess) return res.status(404).json({ message: 'Session not found' });
+    sess.isRevoked = true;
+    sess.revokedAt = new Date();
+    await sess.save();
+
+    await AuthEvent.create({
+      userId: req.user.id,
+      eventType: 'session_revoked',
+      ipAddress: req.headers['x-forwarded-for'] || req.socket.remoteAddress,
+      userAgent: req.headers['user-agent'],
+      metadata: { targetSessionId: sess.sessionId },
+    });
+
+    res.json({ revoked: true, sessionId: sess.sessionId });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to revoke session', error: err.message });
+  }
+});
+
+// POST /api/settings/sessions/revoke-others
+router.post('/sessions/revoke-others', auth, async (req, res) => {
+  try {
+    const currentSid = req.user.sessionId || null;
+    const filter = currentSid
+      ? { userId: req.user.id, isRevoked: false, sessionId: { $ne: currentSid } }
+      : { userId: req.user.id, isRevoked: false };
+
+    const result = await UserSession.updateMany(filter, {
+      $set: { isRevoked: true, revokedAt: new Date() },
+    });
+
+    await AuthEvent.create({
+      userId: req.user.id,
+      eventType: 'sessions_revoked_all',
+      ipAddress: req.headers['x-forwarded-for'] || req.socket.remoteAddress,
+      userAgent: req.headers['user-agent'],
+      metadata: { count: result.modifiedCount || 0 },
+    });
+
+    res.json({ revokedCount: result.modifiedCount || 0 });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to revoke other sessions', error: err.message });
   }
 });
 
@@ -206,6 +375,8 @@ router.get('/notifications', auth, async (req, res) => {
         toggles: {
           community_like: true, community_comment: true, community_mention: true, community_follow: true, community_post: true, weekly_digest: true
         },
+        channels: DEFAULT_NOTIFICATION_CHANNELS,
+        frequency: 'instant',
         quiet_hours: { enabled: false, start_time: '22:00', end_time: '08:00' }
       };
     }
@@ -214,6 +385,8 @@ router.get('/notifications', auth, async (req, res) => {
       preferences: {
         ...user.notificationPreferences,
         toggles: pref.toggles,
+        channels: pref.channels || DEFAULT_NOTIFICATION_CHANNELS,
+        frequency: pref.frequency || 'instant',
         quiet_hours: pref.quiet_hours
       } 
     });
@@ -262,10 +435,19 @@ router.put('/notifications', auth, async (req, res) => {
     await user.save();
 
     // Update NotificationPreference
-    if (preferences.toggles || preferences.quiet_hours) {
+    if (preferences.toggles || preferences.quiet_hours || preferences.channels || preferences.frequency) {
       let pref = await NotificationPreference.findOne({ user_id: req.user.id });
       if (!pref) {
         pref = new NotificationPreference({ user_id: req.user.id });
+      }
+      if (preferences.channels) {
+        pref.channels = {
+          in_app: preferences.channels.in_app !== undefined ? Boolean(preferences.channels.in_app) : (pref.channels?.in_app ?? true),
+          email: preferences.channels.email !== undefined ? Boolean(preferences.channels.email) : (pref.channels?.email ?? true),
+        };
+      }
+      if (['instant', 'daily_digest'].includes(preferences.frequency)) {
+        pref.frequency = preferences.frequency;
       }
       if (preferences.toggles) {
         const currentToggles = pref.toggles?.toObject ? pref.toggles.toObject() : (pref.toggles || {});
@@ -298,11 +480,20 @@ router.put('/notifications', auth, async (req, res) => {
             : currentToggles.phase6,
           phase7: preferences.toggles.phase7
             ? { ...(currentToggles.phase7 || {}), ...preferences.toggles.phase7 }
-            : currentToggles.phase7
+            : currentToggles.phase7,
+          phase8: preferences.toggles.phase8
+            ? { ...(currentToggles.phase8 || {}), ...preferences.toggles.phase8 }
+            : currentToggles.phase8
         };
       }
       if (preferences.quiet_hours) {
-        pref.quiet_hours = { ...pref.quiet_hours, ...preferences.quiet_hours };
+        const qh = preferences.quiet_hours;
+        pref.quiet_hours = {
+          ...pref.quiet_hours,
+          ...qh,
+          start_time: qh.start_time || qh.start || pref.quiet_hours?.start_time || '22:00',
+          end_time: qh.end_time || qh.end || pref.quiet_hours?.end_time || '08:00',
+        };
       }
       await pref.save();
     }
@@ -311,6 +502,8 @@ router.put('/notifications', auth, async (req, res) => {
     res.json({
       message: 'Preferences updated',
       toggles: updatedPref?.toggles,
+      channels: updatedPref?.channels || DEFAULT_NOTIFICATION_CHANNELS,
+      frequency: updatedPref?.frequency || 'instant',
       quiet_hours: updatedPref?.quiet_hours
     });
   } catch (err) {

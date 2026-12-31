@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const UserSession = require('../models/UserSession');
 const { getJwtSecret } = require('../config/secrets');
 
 function extractToken(req) {
@@ -30,12 +31,24 @@ const authMiddleware = async function (req, res, next) {
     if (user.deletedAt) {
       return res.status(403).json({ message: 'Account has been scheduled for deletion' });
     }
+    if (user.deactivatedAt) {
+      return res.status(403).json({ message: 'Account is deactivated. Sign in to reactivate.', deactivated: true });
+    }
     if (user.banned) {
       return res.status(403).json({ message: 'Account is suspended or banned' });
+    }
+    if (decoded.sid) {
+      const sess = await UserSession.findOne({ sessionId: decoded.sid, userId: user._id })
+        .select('isRevoked')
+        .lean();
+      if (sess && sess.isRevoked) {
+        return res.status(401).json({ message: 'Session has been revoked. Please sign in again.' });
+      }
     }
 
     req.user = {
       id: user._id.toString(),
+      sessionId: decoded.sid || null,
       role: user.role,
       banned: Boolean(user.banned),
       quizBanned: Boolean(user.quizBanned),
@@ -66,9 +79,16 @@ module.exports.optionalAuth = async function (req, res, next) {
   try {
     const decoded = jwt.verify(token, getJwtSecret());
     const user = await User.findById(decoded.id || decoded._id);
-    if (user && !user.banned && !user.deletedAt) {
+    if (user && !user.banned && !user.deletedAt && !user.deactivatedAt) {
+      if (decoded.sid) {
+        const sess = await UserSession.findOne({ sessionId: decoded.sid, userId: user._id })
+          .select('isRevoked')
+          .lean();
+        if (sess && sess.isRevoked) return next();
+      }
       req.user = {
         id: user._id.toString(),
+        sessionId: decoded.sid || null,
         role: user.role,
         banned: false,
         quizBanned: Boolean(user.quizBanned),

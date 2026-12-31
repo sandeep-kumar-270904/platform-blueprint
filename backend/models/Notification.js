@@ -190,7 +190,10 @@ const notificationSchema = new mongoose.Schema({
       'account_suspended',
       'account_reactivated',
       'content_moderated',
-      'report_lifecycle_updated'
+      'report_lifecycle_updated',
+      'support_ticket_created',
+      'support_ticket_updated',
+      'account_security_alert'
     ],
     required: true
   },

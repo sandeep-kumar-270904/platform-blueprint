@@ -79,7 +79,9 @@ router.get('/discover', authMiddleware.optionalAuth, async (req, res) => {
     const filter = {
       banned: { $ne: true },
       deletedAt: null,
-      'privacySettings.profileVisibility': { $ne: 'private' }
+      deactivatedAt: null,
+      'privacySettings.profileVisibility': { $ne: 'private' },
+      'privacySettings.searchable': { $ne: false }
     };
 
     if (viewerId) {
@@ -241,10 +243,16 @@ router.put('/me/privacy', authMiddleware, async (req, res) => {
   try {
     const {
       profileVisibility,
+      searchable,
       showDepartmentYear,
       showConnections,
       showActivity,
       showOnlineStatus,
+      showContactInfo,
+      showLearningProgress,
+      showSharedResources,
+      showCommunityMemberships,
+      showSkillsProfile,
       allowMessagesFrom
     } = req.body;
 
@@ -252,18 +260,26 @@ router.put('/me/privacy', authMiddleware, async (req, res) => {
     if (!user) return res.status(404).json({ message: 'User not found' });
 
     const current = getEffectivePrivacy(user);
+    const nextShowSkills = typeof showSkillsProfile === 'boolean' ? showSkillsProfile : current.showSkillsProfile;
     user.privacySettings = {
       profileVisibility: ['public', 'connections', 'private'].includes(profileVisibility)
         ? profileVisibility
         : current.profileVisibility,
+      searchable: typeof searchable === 'boolean' ? searchable : current.searchable,
       showDepartmentYear: typeof showDepartmentYear === 'boolean' ? showDepartmentYear : current.showDepartmentYear,
       showConnections: typeof showConnections === 'boolean' ? showConnections : current.showConnections,
       showActivity: typeof showActivity === 'boolean' ? showActivity : current.showActivity,
       showOnlineStatus: typeof showOnlineStatus === 'boolean' ? showOnlineStatus : current.showOnlineStatus,
+      showContactInfo: typeof showContactInfo === 'boolean' ? showContactInfo : current.showContactInfo,
+      showLearningProgress: typeof showLearningProgress === 'boolean' ? showLearningProgress : current.showLearningProgress,
+      showSharedResources: typeof showSharedResources === 'boolean' ? showSharedResources : current.showSharedResources,
+      showCommunityMemberships: typeof showCommunityMemberships === 'boolean' ? showCommunityMemberships : current.showCommunityMemberships,
+      showSkillsProfile: nextShowSkills,
       allowMessagesFrom: ['everyone', 'connections', 'none'].includes(allowMessagesFrom)
         ? allowMessagesFrom
         : current.allowMessagesFrom
     };
+    user.skillsProfilePublic = nextShowSkills && user.privacySettings.profileVisibility !== 'private';
     await user.save();
 
     res.json({
@@ -291,8 +307,8 @@ router.get('/me/blocked', authMiddleware, async (req, res) => {
   }
 });
 
-// GET /api/users/search
-router.get('/search', async (req, res) => {
+// GET /api/users/search - Privacy-respecting user lookup
+router.get('/search', authMiddleware.optionalAuth, async (req, res) => {
   try {
     const { q } = req.query;
     if (!q || typeof q !== 'string' || !q.trim()) return res.json([]);
@@ -300,6 +316,11 @@ router.get('/search', async (req, res) => {
     const safeQuery = q.trim().slice(0, 64).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const searchRegex = new RegExp(safeQuery, 'i');
     const users = await User.find({
+      banned: { $ne: true },
+      deletedAt: null,
+      deactivatedAt: null,
+      'privacySettings.profileVisibility': { $ne: 'private' },
+      'privacySettings.searchable': { $ne: false },
       $or: [
         { username: searchRegex },
         { full_name: searchRegex }
@@ -337,9 +358,14 @@ router.put('/me', authMiddleware, async (req, res) => {
       locale,
       university,
       department,
+      academicYear,
+      semester,
+      section,
+      batch,
       graduation_year,
       degree,
-      location
+      location,
+      careerGoal
     } = req.body;
     
     // Check if username is taken (if it's changing)
@@ -351,21 +377,28 @@ router.put('/me', authMiddleware, async (req, res) => {
     }
 
     const updateFields = {};
-    if (full_name !== undefined) updateFields.full_name = full_name;
-    if (username !== undefined) updateFields.username = username;
+    if (full_name !== undefined) updateFields.full_name = String(full_name).trim().slice(0, 120);
+    if (username !== undefined) updateFields.username = String(username).trim().slice(0, 60);
     if (avatar_url !== undefined) updateFields.avatar_url = avatar_url;
-    if (bio !== undefined) updateFields.bio = bio;
-    if (university !== undefined) updateFields.university = university;
-    if (department !== undefined) updateFields.department = department;
+    if (bio !== undefined) updateFields.bio = String(bio).trim().slice(0, 1000);
+    if (university !== undefined) updateFields.university = String(university).trim().slice(0, 160);
+    if (department !== undefined) updateFields.department = String(department).trim().slice(0, 100);
+    if (academicYear !== undefined) updateFields.academicYear = String(academicYear).trim().slice(0, 60);
+    if (semester !== undefined) updateFields.semester = String(semester).trim().slice(0, 60);
+    if (section !== undefined) updateFields.section = String(section).trim().slice(0, 40);
+    if (batch !== undefined) updateFields.batch = String(batch).trim().slice(0, 60);
     if (graduation_year !== undefined) updateFields.graduation_year = graduation_year;
-    if (degree !== undefined) updateFields.degree = degree;
-    if (location !== undefined) updateFields.location = location;
-    if (locale) updateFields.locale = locale;
+    if (degree !== undefined) updateFields.degree = String(degree).trim().slice(0, 100);
+    if (location !== undefined) updateFields.location = String(location).trim().slice(0, 120);
+    if (careerGoal && typeof careerGoal === 'object') updateFields.careerGoal = careerGoal;
+    if (locale && ['en', 'te'].includes(locale)) updateFields.locale = locale;
     if (Array.isArray(interestTags)) {
       updateFields.interestTags = interestTags.map((t) => String(t).trim()).filter(Boolean).slice(0, 20);
     }
-    if (skills) {
-      updateFields.skills = skills.map(skill => (typeof skill === 'string' ? { skillName: skill } : skill));
+    if (Array.isArray(skills)) {
+      updateFields.skills = skills
+        .map((skill) => (typeof skill === 'string' ? { skillName: skill.trim() } : skill))
+        .filter((s) => s?.skillName);
     }
 
     const updatedUser = await User.findByIdAndUpdate(
@@ -380,18 +413,295 @@ router.put('/me', authMiddleware, async (req, res) => {
   }
 });
 
-// PUT /api/users/me/onboarding
+const DEFAULT_DASHBOARD_PREFERENCES = {
+  layout: 'balanced',
+  widgetVisibility: {
+    onboardingPrompt: true,
+    statsOverview: true,
+    peopleSuggestions: true,
+    scheduleCalendar: true,
+    recentActivity: true,
+    learningSummary: true,
+    careerSummary: true,
+    aiQuickWidget: true,
+    supportUpdates: true,
+  },
+  widgetOrder: [
+    'statsOverview',
+    'scheduleCalendar',
+    'learningSummary',
+    'careerSummary',
+    'peopleSuggestions',
+    'recentActivity',
+  ],
+  quickShortcuts: ['learning', 'communities', 'classrooms', 'events', 'opportunities', 'ai'],
+  preferredSubjects: [],
+  opportunityInterests: [],
+  communityInterests: [],
+};
+
+// GET /api/users/me/onboarding - Resume incomplete onboarding + profile completion
+router.get('/me/onboarding', authMiddleware, async (req, res) => {
+  try {
+    const user = await User.findById(req.user.id)
+      .select(
+        'full_name bio location university department degree academicYear semester section batch graduation_year skills interestTags careerGoal hasCompletedOnboarding onboardingProgress onboardingPreferences dashboardPreferences userPreferences institutionVerified'
+      )
+      .lean();
+    if (!user) return res.status(404).json({ message: 'User not found' });
+
+    const completionChecks = [
+      Boolean(user.full_name),
+      Boolean(user.university),
+      Boolean(user.department),
+      Boolean(user.academicYear || user.graduation_year),
+      Boolean(Array.isArray(user.skills) && user.skills.length > 0),
+      Boolean(Array.isArray(user.interestTags) && user.interestTags.length > 0),
+      Boolean(user.careerGoal?.targetRole),
+    ];
+    const completionPct = Math.round((completionChecks.filter(Boolean).length / completionChecks.length) * 100);
+
+    res.json({
+      hasCompletedOnboarding: Boolean(user.hasCompletedOnboarding),
+      onboardingProgress: user.onboardingProgress || {
+        currentStep: 0,
+        completedSteps: [],
+        skippedSteps: [],
+        dismissedBanner: false,
+      },
+      onboardingPreferences: user.onboardingPreferences || {},
+      completionPct,
+      profile: {
+        full_name: user.full_name || '',
+        bio: user.bio || '',
+        location: user.location || '',
+        university: user.university || '',
+        department: user.department || '',
+        degree: user.degree || '',
+        academicYear: user.academicYear || '',
+        semester: user.semester || '',
+        section: user.section || '',
+        batch: user.batch || '',
+        graduation_year: user.graduation_year || '',
+        skills: (user.skills || []).map((s) => (typeof s === 'string' ? s : s.skillName)).filter(Boolean),
+        interestTags: user.interestTags || [],
+        careerGoal: user.careerGoal || {},
+        institutionVerified: Boolean(user.institutionVerified),
+      },
+    });
+  } catch (error) {
+    res.status(500).json({ message: 'Failed to load onboarding state', error: error.message });
+  }
+});
+
+// PUT /api/users/me/onboarding - Save incremental or final onboarding progress cleanly
 router.put('/me/onboarding', authMiddleware, async (req, res) => {
   try {
-    const { hasCompletedOnboarding, onboardingPreferences } = req.body;
-    const user = await User.findByIdAndUpdate(
-      req.user.id,
-      { $set: { hasCompletedOnboarding, onboardingPreferences } },
-      { returnDocument: 'after' }
-    ).select('-password');
-    res.json({ message: 'Onboarding completed', user });
+    const {
+      hasCompletedOnboarding,
+      onboardingPreferences,
+      onboardingProgress,
+      profileUpdates,
+      dashboardPreferences,
+    } = req.body || {};
+
+    const user = await User.findById(req.user.id);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+
+    if (typeof hasCompletedOnboarding === 'boolean') {
+      user.hasCompletedOnboarding = hasCompletedOnboarding;
+    }
+    if (onboardingPreferences && typeof onboardingPreferences === 'object') {
+      user.onboardingPreferences = {
+        ...(user.onboardingPreferences || {}),
+        ...onboardingPreferences,
+      };
+    }
+    if (onboardingProgress && typeof onboardingProgress === 'object') {
+      const prevProg = user.onboardingProgress?.toObject ? user.onboardingProgress.toObject() : (user.onboardingProgress || {});
+      user.onboardingProgress = {
+        currentStep:
+          typeof onboardingProgress.currentStep === 'number'
+            ? Math.max(0, Math.min(10, onboardingProgress.currentStep))
+            : (prevProg.currentStep || 0),
+        completedSteps: Array.isArray(onboardingProgress.completedSteps)
+          ? [...new Set(onboardingProgress.completedSteps.map(String))]
+          : (prevProg.completedSteps || []),
+        skippedSteps: Array.isArray(onboardingProgress.skippedSteps)
+          ? [...new Set(onboardingProgress.skippedSteps.map(String))]
+          : (prevProg.skippedSteps || []),
+        dismissedBanner:
+          typeof onboardingProgress.dismissedBanner === 'boolean'
+            ? onboardingProgress.dismissedBanner
+            : Boolean(prevProg.dismissedBanner),
+        lastSavedAt: new Date(),
+      };
+    }
+
+    // Reuse canonical profile fields (never auto-verify institution)
+    if (profileUpdates && typeof profileUpdates === 'object') {
+      const allowedTextFields = ['full_name', 'bio', 'location', 'university', 'department', 'degree', 'academicYear', 'semester', 'section', 'batch'];
+      for (const f of allowedTextFields) {
+        if (typeof profileUpdates[f] === 'string') {
+          user[f] = profileUpdates[f].trim().slice(0, 200);
+        }
+      }
+      if (profileUpdates.graduation_year !== undefined && profileUpdates.graduation_year !== '') {
+        const yr = Number(profileUpdates.graduation_year);
+        if (Number.isFinite(yr) && yr >= 1980 && yr <= 2100) user.graduation_year = yr;
+      }
+      if (Array.isArray(profileUpdates.skills)) {
+        user.skills = profileUpdates.skills
+          .map((s) => (typeof s === 'string' ? { skillName: s.trim() } : s))
+          .filter((s) => s?.skillName)
+          .slice(0, 30);
+      }
+      if (Array.isArray(profileUpdates.interestTags)) {
+        user.interestTags = profileUpdates.interestTags.map((t) => String(t).trim()).filter(Boolean).slice(0, 20);
+      }
+      if (profileUpdates.careerGoal && typeof profileUpdates.careerGoal === 'object') {
+        user.careerGoal = {
+          ...(user.careerGoal || {}),
+          targetRole: String(profileUpdates.careerGoal.targetRole || '').trim().slice(0, 120),
+          targetSkills: Array.isArray(profileUpdates.careerGoal.targetSkills)
+            ? profileUpdates.careerGoal.targetSkills.map(String).filter(Boolean).slice(0, 20)
+            : (user.careerGoal?.targetSkills || []),
+        };
+      }
+    }
+
+    if (dashboardPreferences && typeof dashboardPreferences === 'object') {
+      const prevDash = user.dashboardPreferences?.toObject ? user.dashboardPreferences.toObject() : (user.dashboardPreferences || {});
+      user.dashboardPreferences = {
+        ...DEFAULT_DASHBOARD_PREFERENCES,
+        ...prevDash,
+        ...dashboardPreferences,
+        widgetVisibility: {
+          ...DEFAULT_DASHBOARD_PREFERENCES.widgetVisibility,
+          ...(prevDash.widgetVisibility || {}),
+          ...(dashboardPreferences.widgetVisibility || {}),
+        },
+      };
+    }
+
+    await user.save();
+    const safeUser = await User.findById(user._id).select('-password -refreshToken -resetPasswordToken -emailVerificationToken').lean();
+    res.json({ message: 'Onboarding progress saved', user: safeUser });
   } catch (error) {
     res.status(500).json({ message: 'Server error saving onboarding preferences', error: error.message });
+  }
+});
+
+// GET /api/users/me/dashboard-preferences
+router.get('/me/dashboard-preferences', authMiddleware, async (req, res) => {
+  try {
+    const user = await User.findById(req.user.id).select('dashboardPreferences').lean();
+    if (!user) return res.status(404).json({ message: 'User not found' });
+    const stored = user.dashboardPreferences || {};
+    res.json({
+      dashboardPreferences: {
+        ...DEFAULT_DASHBOARD_PREFERENCES,
+        ...stored,
+        widgetVisibility: {
+          ...DEFAULT_DASHBOARD_PREFERENCES.widgetVisibility,
+          ...(stored.widgetVisibility || {}),
+        },
+      },
+      defaults: DEFAULT_DASHBOARD_PREFERENCES,
+    });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to load dashboard preferences', error: err.message });
+  }
+});
+
+// PUT /api/users/me/dashboard-preferences
+router.put('/me/dashboard-preferences', authMiddleware, async (req, res) => {
+  try {
+    const b = req.body || {};
+    const user = await User.findById(req.user.id);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+
+    const prev = user.dashboardPreferences?.toObject ? user.dashboardPreferences.toObject() : (user.dashboardPreferences || {});
+    user.dashboardPreferences = {
+      layout: ['balanced', 'compact', 'focus'].includes(b.layout) ? b.layout : (prev.layout || 'balanced'),
+      widgetVisibility: {
+        ...DEFAULT_DASHBOARD_PREFERENCES.widgetVisibility,
+        ...(prev.widgetVisibility || {}),
+        ...(b.widgetVisibility && typeof b.widgetVisibility === 'object' ? b.widgetVisibility : {}),
+      },
+      widgetOrder: Array.isArray(b.widgetOrder) ? b.widgetOrder.map(String).slice(0, 12) : (prev.widgetOrder || DEFAULT_DASHBOARD_PREFERENCES.widgetOrder),
+      quickShortcuts: Array.isArray(b.quickShortcuts) ? b.quickShortcuts.map(String).slice(0, 10) : (prev.quickShortcuts || DEFAULT_DASHBOARD_PREFERENCES.quickShortcuts),
+      preferredSubjects: Array.isArray(b.preferredSubjects) ? b.preferredSubjects.map((s) => String(s).trim()).filter(Boolean).slice(0, 20) : (prev.preferredSubjects || []),
+      opportunityInterests: Array.isArray(b.opportunityInterests) ? b.opportunityInterests.map((s) => String(s).trim()).filter(Boolean).slice(0, 20) : (prev.opportunityInterests || []),
+      communityInterests: Array.isArray(b.communityInterests) ? b.communityInterests.map((s) => String(s).trim()).filter(Boolean).slice(0, 20) : (prev.communityInterests || []),
+    };
+    await user.save();
+    res.json({ dashboardPreferences: user.dashboardPreferences });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to update dashboard preferences', error: err.message });
+  }
+});
+
+// POST /api/users/me/dashboard-preferences/reset
+router.post('/me/dashboard-preferences/reset', authMiddleware, async (req, res) => {
+  try {
+    const user = await User.findByIdAndUpdate(
+      req.user.id,
+      { $set: { dashboardPreferences: DEFAULT_DASHBOARD_PREFERENCES } },
+      { returnDocument: 'after' }
+    ).select('dashboardPreferences').lean();
+    res.json({ dashboardPreferences: user?.dashboardPreferences || DEFAULT_DASHBOARD_PREFERENCES });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to reset dashboard preferences', error: err.message });
+  }
+});
+
+// GET /api/users/me/preferences
+router.get('/me/preferences', authMiddleware, async (req, res) => {
+  try {
+    const user = await User.findById(req.user.id).select('userPreferences locale').lean();
+    if (!user) return res.status(404).json({ message: 'User not found' });
+    res.json({
+      userPreferences: {
+        theme: user.userPreferences?.theme || 'system',
+        timezone: user.userPreferences?.timezone || 'UTC',
+        dateFormat: user.userPreferences?.dateFormat || 'MMM d, yyyy',
+        timeFormat: user.userPreferences?.timeFormat || '12h',
+        reducedMotion: user.userPreferences?.reducedMotion || 'system',
+        fontSize: user.userPreferences?.fontSize || 'default',
+        highContrast: Boolean(user.userPreferences?.highContrast),
+      },
+      locale: user.locale || 'en',
+    });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to load user preferences', error: err.message });
+  }
+});
+
+// PUT /api/users/me/preferences
+router.put('/me/preferences', authMiddleware, async (req, res) => {
+  try {
+    const b = req.body || {};
+    const user = await User.findById(req.user.id);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+
+    const prev = user.userPreferences?.toObject ? user.userPreferences.toObject() : (user.userPreferences || {});
+    user.userPreferences = {
+      theme: ['light', 'dark', 'system'].includes(b.theme) ? b.theme : (prev.theme || 'system'),
+      timezone: typeof b.timezone === 'string' && b.timezone.trim() ? b.timezone.trim().slice(0, 64) : (prev.timezone || 'UTC'),
+      dateFormat: ['MMM d, yyyy', 'dd/MM/yyyy', 'yyyy-MM-dd'].includes(b.dateFormat) ? b.dateFormat : (prev.dateFormat || 'MMM d, yyyy'),
+      timeFormat: ['12h', '24h'].includes(b.timeFormat) ? b.timeFormat : (prev.timeFormat || '12h'),
+      reducedMotion: ['system', 'reduce', 'no-preference'].includes(b.reducedMotion) ? b.reducedMotion : (prev.reducedMotion || 'system'),
+      fontSize: ['default', 'large'].includes(b.fontSize) ? b.fontSize : (prev.fontSize || 'default'),
+      highContrast: typeof b.highContrast === 'boolean' ? b.highContrast : Boolean(prev.highContrast),
+    };
+    if (b.locale && ['en', 'te'].includes(b.locale)) {
+      user.locale = b.locale;
+    }
+    await user.save();
+    res.json({ userPreferences: user.userPreferences, locale: user.locale });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to update preferences', error: err.message });
   }
 });
 
@@ -883,9 +1193,9 @@ router.get('/:id/profile', authMiddleware.optionalAuth, async (req, res) => {
       return res.status(400).json({ message: 'Invalid user ID' });
     }
     const targetUser = await User.findById(req.params.id).select(
-      'username full_name avatar_url university department degree graduation_year bio location learningStreak badges totalQuizPoints skills skillsProfilePublic role interestTags institutionVerified privacySettings lastActiveAt blocked_users blockedUsers banned deletedAt'
+      'username full_name email avatar_url university department degree academicYear semester section graduation_year bio location learningStreak badges totalQuizPoints skills skillsProfilePublic role interestTags institutionVerified privacySettings lastActiveAt blocked_users blockedUsers banned deletedAt deactivatedAt'
     );
-    if (!targetUser || targetUser.deletedAt || targetUser.banned) {
+    if (!targetUser || targetUser.deletedAt || targetUser.banned || targetUser.deactivatedAt) {
       return res.status(404).json({ message: 'User not found' });
     }
 
@@ -962,14 +1272,20 @@ router.get('/:id/profile', authMiddleware.optionalAuth, async (req, res) => {
     const showDeptYear = isSelf || privacy.showDepartmentYear;
     const showConnections = isSelf || privacy.showConnections;
     const showActivity = isSelf || privacy.showActivity;
+    const showContactInfo = isSelf || privacy.showContactInfo;
+    const showLearningProgress = isSelf || privacy.showLearningProgress;
+    const showCommunityMemberships = isSelf || privacy.showCommunityMemberships;
+    const showSkillsProfile = isSelf || privacy.showSkillsProfile;
 
-    // Real Study Groups (only public groups OR groups viewer is also in)
-    const targetGroups = await StudyGroup.find({
-      memberships: { $elemMatch: { user: targetUser._id, status: 'active' } }
-    })
-      .select('name description category privacy member_limit memberships last_activity')
-      .limit(12)
-      .lean();
+    // Real Study Groups (only public groups OR groups viewer is also in, respecting showCommunityMemberships)
+    const targetGroups = showCommunityMemberships
+      ? await StudyGroup.find({
+          memberships: { $elemMatch: { user: targetUser._id, status: 'active' } }
+        })
+          .select('name description category privacy member_limit memberships last_activity')
+          .limit(12)
+          .lean()
+      : [];
 
     const visibleGroups = targetGroups
       .filter((g) => {
@@ -1048,16 +1364,20 @@ router.get('/:id/profile', authMiddleware.optionalAuth, async (req, res) => {
 
     res.json({
       ...baseProfile,
+      email: showContactInfo ? (targetUser.email || '') : undefined,
       university: targetUser.university || '',
       department: showDeptYear ? targetUser.department || '' : '',
       degree: showDeptYear ? targetUser.degree || '' : '',
+      academicYear: showDeptYear ? targetUser.academicYear || '' : '',
+      semester: showDeptYear ? targetUser.semester || '' : '',
+      section: showDeptYear ? targetUser.section || '' : '',
       graduation_year: showDeptYear ? targetUser.graduation_year || null : null,
       bio: targetUser.bio || '',
       location: targetUser.location || '',
-      learningStreak: targetUser.learningStreak,
-      badges: targetUser.badges || [],
-      totalQuizPoints: targetUser.totalQuizPoints || 0,
-      skills: targetUser.skills || [],
+      learningStreak: showLearningProgress ? targetUser.learningStreak : null,
+      badges: showLearningProgress ? (targetUser.badges || []) : [],
+      totalQuizPoints: showLearningProgress ? (targetUser.totalQuizPoints || 0) : null,
+      skills: showSkillsProfile ? (targetUser.skills || []) : [],
       skillsProfilePublic: targetUser.skillsProfilePublic,
       interestTags: targetUser.interestTags || [],
       studyGroups: visibleGroups,

@@ -1,0 +1,442 @@
+const express = require('express');
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+const request = require('supertest');
+const mongoose = require('mongoose');
+const cookieParser = require('cookie-parser');
+const { MongoMemoryServer } = require('mongodb-memory-server');
+
+process.env.NODE_ENV = 'test';
+process.env.JWT_SECRET = 'test_phase9_jwt_secret_1234567890abcdef';
+process.env.JWT_REFRESH_SECRET = 'test_phase9_refresh_secret_1234567890';
+process.env.SESSION_SECRET = 'test_phase9_session_secret_1234567890';
+process.env.ENCRYPTION_KEY = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+
+const User = require('../models/User');
+const UserSession = require('../models/UserSession');
+const Notification = require('../models/Notification');
+const NotificationPreference = require('../models/NotificationPreference');
+const AuthEvent = require('../models/AuthEvent');
+const { GovernanceAuditLog } = require('../models/GovernanceAuditLog');
+
+const authRoutes = require('../routes/auth');
+const usersRoutes = require('../routes/users');
+const settingsRoutes = require('../routes/settings');
+const searchRoutes = require('../routes/search');
+const supportRoutes = require('../routes/support');
+const productFeedbackRoutes = require('../routes/productFeedback');
+const adminGovernanceRoutes = require('../routes/adminGovernance');
+const notificationService = require('../services/notificationService');
+const { getJwtSecret } = require('../config/secrets');
+
+let mongoServer;
+let app;
+let studentA;
+let studentB;
+let modAdmin;
+let tokenA;
+let tokenB;
+let tokenMod;
+
+function signSessionToken(user, sid) {
+  return jwt.sign({ id: user._id.toString(), role: user.role, sid }, getJwtSecret(), { expiresIn: '1h' });
+}
+
+beforeAll(async () => {
+  mongoServer = await MongoMemoryServer.create();
+  await mongoose.connect(mongoServer.getUri());
+
+  app = express();
+  app.use(express.json());
+  app.use(cookieParser());
+  app.set('io', { to: () => ({ emit: () => {} }) });
+
+  app.use('/api/auth', authRoutes);
+  app.use('/api/users', usersRoutes);
+  app.use('/api/settings', settingsRoutes);
+  app.use('/api/search', searchRoutes);
+  app.use('/api/support', supportRoutes);
+  app.use('/api/product-feedback', productFeedbackRoutes);
+  app.use('/api/admin/governance', adminGovernanceRoutes);
+
+  const hashedTestPassword = await bcrypt.hash('Password!123', 10);
+
+  studentA = await User.create({
+    email: 'phase9_a@studenthub.test',
+    password: hashedTestPassword,
+    username: 'phase9_student_a',
+    full_name: 'Alice Student',
+    university: 'State Tech',
+    department: 'Computer Science',
+    role: 'student',
+    isEmailVerified: true,
+    institutionVerified: false,
+  });
+
+  studentB = await User.create({
+    email: 'phase9_b@studenthub.test',
+    password: hashedTestPassword,
+    username: 'phase9_student_b',
+    full_name: 'Bob Private',
+    university: 'State Tech',
+    department: 'Computer Science',
+    role: 'student',
+    privacySettings: {
+      profileVisibility: 'private',
+      searchable: false,
+      showDepartmentYear: false,
+      showConnections: false,
+      showActivity: false,
+      showOnlineStatus: false,
+      showContactInfo: false,
+      showLearningProgress: false,
+      showSharedResources: false,
+      showCommunityMemberships: false,
+      showSkillsProfile: false,
+      allowMessagesFrom: 'none',
+    },
+  });
+
+  modAdmin = await User.create({
+    email: 'phase9_mod@studenthub.test',
+    password: 'Password!123',
+    username: 'phase9_mod',
+    full_name: 'Support Moderator',
+    role: 'admin',
+    adminRole: 'moderator',
+    governanceRole: 'content_moderator',
+  });
+
+  tokenA = signSessionToken(studentA, 'sid_a_initial');
+  tokenB = signSessionToken(studentB, 'sid_b_initial');
+  tokenMod = signSessionToken(modAdmin, 'sid_mod_initial');
+});
+
+afterAll(async () => {
+  await mongoose.disconnect();
+  if (mongoServer) await mongoServer.stop();
+});
+
+describe('Phase 9: Onboarding, Preferences, Privacy, Sessions, Support & Lifecycle', () => {
+  test('saves and resumes 7-stage onboarding without auto-verifying institution', async () => {
+    const putRes = await request(app)
+      .put('/api/users/me/onboarding')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({
+        hasCompletedOnboarding: false,
+        onboardingProgress: {
+          currentStep: 4,
+          completedSteps: ['welcome', 'basic_profile', 'academic_info'],
+          skippedSteps: [],
+        },
+        profileUpdates: {
+          academicYear: '3rd Year',
+          semester: 'Sem 5',
+          section: 'A',
+          institutionVerified: true, // Attempted privilege escalation must be ignored
+        },
+      });
+
+    expect(putRes.status).toBe(200);
+    const getRes = await request(app)
+      .get('/api/users/me/onboarding')
+      .set('Authorization', `Bearer ${tokenA}`);
+
+    expect(getRes.status).toBe(200);
+    expect(getRes.body.hasCompletedOnboarding).toBe(false);
+    expect(getRes.body.onboardingProgress.currentStep).toBe(4);
+    expect(getRes.body.profile.academicYear).toBe('3rd Year');
+    expect(getRes.body.profile.semester).toBe('Sem 5');
+
+    const freshA = await User.findById(studentA._id).lean();
+    expect(freshA.institutionVerified).toBe(false);
+  });
+
+  test('saves dashboard preferences, UX preferences, and restores dashboard defaults', async () => {
+    const updDash = await request(app)
+      .put('/api/users/me/dashboard-preferences')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({
+        layout: 'compact',
+        widgetVisibility: { aiQuickWidget: false, supportUpdates: true },
+        quickShortcuts: ['learning', 'support'],
+        preferredSubjects: ['Algorithms', 'Distributed Systems'],
+      });
+    expect(updDash.status).toBe(200);
+    expect(updDash.body.dashboardPreferences.layout).toBe('compact');
+    expect(updDash.body.dashboardPreferences.widgetVisibility.aiQuickWidget).toBe(false);
+
+    const resetRes = await request(app)
+      .post('/api/users/me/dashboard-preferences/reset')
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(resetRes.status).toBe(200);
+    expect(resetRes.body.dashboardPreferences.layout).toBe('balanced');
+    expect(resetRes.body.dashboardPreferences.widgetVisibility.aiQuickWidget).toBe(true);
+
+    const uxRes = await request(app)
+      .put('/api/users/me/preferences')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ theme: 'dark', reducedMotion: 'reduce', fontSize: 'large', highContrast: true });
+    expect(uxRes.status).toBe(200);
+    expect(uxRes.body.userPreferences.theme).toBe('dark');
+    expect(uxRes.body.userPreferences.reducedMotion).toBe('reduce');
+    expect(uxRes.body.userPreferences.highContrast).toBe(true);
+  });
+
+  test('enforces privacy & unsearchable profile controls across discover, users/search, api/search, and profile view', async () => {
+    const discoverRes = await request(app)
+      .get('/api/users/discover?q=Bob Private')
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(discoverRes.status).toBe(200);
+    const discoverIds = (discoverRes.body.users || []).map((u) => String(u._id));
+    expect(discoverIds).not.toContain(String(studentB._id));
+
+    const userSearchRes = await request(app)
+      .get('/api/users/search?q=phase9_student_b')
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(userSearchRes.status).toBe(200);
+    expect((userSearchRes.body.users || []).map((u) => String(u._id))).not.toContain(String(studentB._id));
+
+    const globalSearchRes = await request(app)
+      .get('/api/search?q=Bob Private&type=people')
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(globalSearchRes.status).toBe(200);
+    expect((globalSearchRes.body.results?.people || []).map((u) => String(u._id))).not.toContain(String(studentB._id));
+
+    const profileRes = await request(app)
+      .get(`/api/users/${studentB._id}/profile`)
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(profileRes.status).toBe(200);
+    expect(profileRes.body.department).toBeUndefined();
+    expect(profileRes.body.email).toBeUndefined();
+    expect(profileRes.body.canMessage).toBe(false);
+  });
+
+  test('updates notification channels, digest frequency, quiet hours, phase8, and suppresses in-app when muted (except importantSecurityAlert)', async () => {
+    const saveRes = await request(app)
+      .put('/api/settings/notifications')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({
+        preferences: {
+          channels: { in_app: false, email: true },
+          frequency: 'daily_digest',
+          quiet_hours: { enabled: true, start_time: '23:00', end_time: '07:00' },
+          toggles: { phase8: { official_announcements: true, support_ticket_updates: true } },
+        },
+      });
+    expect(saveRes.status).toBe(200);
+
+    const prefDoc = await NotificationPreference.findOne({ user_id: studentA._id }).lean();
+    expect(prefDoc.channels.in_app).toBe(false);
+    expect(prefDoc.frequency).toBe('daily_digest');
+    expect(prefDoc.quiet_hours.start_time).toBe('23:00');
+
+    const mutedResult = await notificationService.createNotification({
+      userId: studentA._id,
+      actorId: modAdmin._id,
+      type: 'announcement',
+      title: 'General Campus Notice',
+      message: 'Should be suppressed in-app because in_app=false',
+    });
+    expect(mutedResult).toBeNull();
+
+    const secResult = await notificationService.createNotification({
+      userId: studentA._id,
+      actorId: modAdmin._id,
+      type: 'account_security_alert',
+      title: 'Security Alert',
+      message: 'Session revoked',
+      importantSecurityAlert: true,
+    });
+    expect(secResult).toBeTruthy();
+
+    // Restore in-app for remaining tests
+    await request(app)
+      .put('/api/settings/notifications')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ preferences: { channels: { in_app: true, email: true }, frequency: 'instant' } });
+  });
+
+  test('tracks real active sessions, revokes another session, and rejects revoked JWTs', async () => {
+    const login1 = await request(app)
+      .post('/api/auth/login')
+      .set('User-Agent', 'Mozilla/5.0 Chrome/120.0 Windows')
+      .send({ email: 'phase9_a@studenthub.test', password: 'Password!123' });
+    expect(login1.status).toBe(200);
+    const tok1 = login1.body.token;
+
+    const login2 = await request(app)
+      .post('/api/auth/login')
+      .set('User-Agent', 'Mozilla/5.0 Firefox/121.0 Linux')
+      .send({ email: 'phase9_a@studenthub.test', password: 'Password!123' });
+    expect(login2.status).toBe(200);
+    const tok2 = login2.body.token;
+
+    const overview = await request(app)
+      .get('/api/settings/security-overview')
+      .set('Authorization', `Bearer ${tok1}`);
+    expect(overview.status).toBe(200);
+    expect(overview.body.sessions.length).toBeGreaterThanOrEqual(2);
+    expect(overview.body.recentActivity.length).toBeGreaterThanOrEqual(1);
+    const otherSession = overview.body.sessions.find((s) => !s.isCurrent);
+    expect(otherSession).toBeTruthy();
+
+    const revokeRes = await request(app)
+      .post(`/api/settings/sessions/${otherSession.sessionId}/revoke`)
+      .set('Authorization', `Bearer ${tok1}`);
+    expect(revokeRes.status).toBe(200);
+
+    // Revoked tok2 must immediately fail authMiddleware even if JWT signature is unexpired
+    const blockedRes = await request(app)
+      .get('/api/users/me/preferences')
+      .set('Authorization', `Bearer ${tok2}`);
+    expect(blockedRes.status).toBe(401);
+  });
+
+  test('Help Center articles search/vote, Support Ticket private isolation, staff workflow, reopen, and Product Feedback isolation', async () => {
+    const helpRes = await request(app).get('/api/support/help-articles?q=onboarding');
+    expect(helpRes.status).toBe(200);
+    expect(helpRes.body.articles.length).toBeGreaterThanOrEqual(1);
+    const firstSlug = helpRes.body.articles[0].slug;
+
+    const voteRes = await request(app)
+      .post(`/api/support/help-articles/${firstSlug}/feedback`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ helpful: true });
+    expect(voteRes.status).toBe(200);
+    expect(voteRes.body.helpfulCount).toBeGreaterThanOrEqual(1);
+
+    const createTicket = await request(app)
+      .post('/api/support/tickets')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({
+        subject: 'Calendar reminder mismatch',
+        category: 'technical_issue',
+        priority: 'high',
+        description: 'Reminders show UTC time on my dashboard card.',
+        attachments: [{ label: 'Bad JS link', url: 'javascript:alert(1)' }, { label: 'Doc', url: 'https://example.com/screen.png' }],
+      });
+    expect(createTicket.status).toBe(201);
+    const ticketId = createTicket.body.ticket._id;
+    expect(createTicket.body.ticket.attachments.length).toBe(1); // javascript: URI stripped
+
+    // Student B cannot read Student A's support ticket
+    const forbiddenTicket = await request(app)
+      .get(`/api/support/tickets/${ticketId}`)
+      .set('Authorization', `Bearer ${tokenB}`);
+    expect(forbiddenTicket.status).toBe(403);
+
+    // Moderator can resolve and reply via governance
+    const staffUpdate = await request(app)
+      .patch(`/api/admin/governance/support-tickets/${ticketId}`)
+      .set('Authorization', `Bearer ${tokenMod}`)
+      .send({ status: 'resolved', replyMessage: 'Fixed in timezone sync update.' });
+    expect(staffUpdate.status).toBe(200);
+    expect(staffUpdate.body.ticket.status).toBe('resolved');
+
+    // Student can reopen resolved ticket
+    const reopen = await request(app)
+      .post(`/api/support/tickets/${ticketId}/reopen`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ reason: 'Still seeing offset on mobile' });
+    expect(reopen.status).toBe(200);
+    expect(reopen.body.ticket.status).toBe('open');
+
+    // Product feedback is private per student and manageable by moderators
+    const fbCreate = await request(app)
+      .post('/api/product-feedback')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({
+        category: 'ui_feedback',
+        title: 'Love compact dashboard density',
+        description: 'Compact mode keeps schedule and deadlines side by side.',
+        rating: 5,
+      });
+    expect(fbCreate.status).toBe(201);
+
+    const fbMineB = await request(app)
+      .get('/api/product-feedback/mine')
+      .set('Authorization', `Bearer ${tokenB}`);
+    expect(fbMineB.status).toBe(200);
+    expect((fbMineB.body.feedback || []).length).toBe(0);
+
+    const fbAdmin = await request(app)
+      .patch(`/api/admin/governance/feedback/${fbCreate.body.feedback._id}`)
+      .set('Authorization', `Bearer ${tokenMod}`)
+      .send({ status: 'planned', adminNote: 'Scheduled for next polish sprint' });
+    expect(fbAdmin.status).toBe(200);
+    expect(fbAdmin.body.feedback.status).toBe('planned');
+
+    const auditCount = await GovernanceAuditLog.countDocuments({ targetType: { $in: ['support_ticket', 'product_feedback'] } });
+    expect(auditCount).toBeGreaterThanOrEqual(2);
+  });
+
+  test('supports account deactivation with reactivation and re-authenticated account deletion with anonymization', async () => {
+    const hashedLifecyclePw = await bcrypt.hash('Password!123', 10);
+    const tempUser = await User.create({
+      email: 'phase9_lifecycle@studenthub.test',
+      password: hashedLifecyclePw,
+      username: 'phase9_lifecycle',
+      full_name: 'Lifecycle Tester',
+      role: 'student',
+    });
+    const loginTemp = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'phase9_lifecycle@studenthub.test', password: 'Password!123' });
+    const tempTok = loginTemp.body.token;
+
+    // Deactivate with wrong password must fail
+    const badDeact = await request(app)
+      .post('/api/settings/deactivate-account')
+      .set('Authorization', `Bearer ${tempTok}`)
+      .send({ confirmText: 'DEACTIVATE', currentPassword: 'WrongPassword!' });
+    expect(badDeact.status).toBe(400);
+
+    const goodDeact = await request(app)
+      .post('/api/settings/deactivate-account')
+      .set('Authorization', `Bearer ${tempTok}`)
+      .send({ confirmText: 'DEACTIVATE', currentPassword: 'Password!123', reason: 'Summer break' });
+    expect(goodDeact.status).toBe(200);
+
+    // Login without reactivate returns 403 needsReactivation
+    const blockedLogin = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'phase9_lifecycle@studenthub.test', password: 'Password!123' });
+    expect(blockedLogin.status).toBe(403);
+    expect(blockedLogin.body.needsReactivation).toBe(true);
+
+    // Login with reactivate: true succeeds
+    const reactLogin = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'phase9_lifecycle@studenthub.test', password: 'Password!123', reactivate: true });
+    expect(reactLogin.status).toBe(200);
+    const activeTok = reactLogin.body.token;
+
+    // Delete with wrong password fails
+    const badDel = await request(app)
+      .post('/api/settings/delete-account')
+      .set('Authorization', `Bearer ${activeTok}`)
+      .send({ email: 'phase9_lifecycle@studenthub.test', currentPassword: 'WrongPassword!' });
+    expect(badDel.status).toBe(400);
+
+    // Delete with correct password anonymizes user & revokes sessions
+    const goodDel = await request(app)
+      .post('/api/settings/delete-account')
+      .set('Authorization', `Bearer ${activeTok}`)
+      .send({ email: 'phase9_lifecycle@studenthub.test', currentPassword: 'Password!123' });
+    expect(goodDel.status).toBe(200);
+
+    const deletedDoc = await User.findById(tempUser._id).lean();
+    expect(deletedDoc.deletedAt).toBeTruthy();
+    expect(deletedDoc.username).toMatch(/^DeletedUser_/);
+    expect(deletedDoc.email).toMatch(/@deleted\.local$/);
+
+    const activeSessions = await UserSession.countDocuments({ userId: tempUser._id, isRevoked: false });
+    expect(activeSessions).toBe(0);
+    const lifecycleEvents = await AuthEvent.countDocuments({
+      userId: tempUser._id,
+      eventType: { $in: ['account_deactivated', 'account_reactivated'] },
+    });
+    expect(lifecycleEvents).toBeGreaterThanOrEqual(2);
+  });
+});

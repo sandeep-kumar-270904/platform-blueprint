@@ -105,10 +105,16 @@ const UserSchema = new mongoose.Schema({
       enum: ['public', 'connections', 'private'],
       default: 'public'
     },
+    searchable: { type: Boolean, default: true },
     showDepartmentYear: { type: Boolean, default: true },
     showConnections: { type: Boolean, default: true },
     showActivity: { type: Boolean, default: true },
     showOnlineStatus: { type: Boolean, default: true },
+    showContactInfo: { type: Boolean, default: false },
+    showLearningProgress: { type: Boolean, default: true },
+    showSharedResources: { type: Boolean, default: true },
+    showCommunityMemberships: { type: Boolean, default: true },
+    showSkillsProfile: { type: Boolean, default: true },
     allowMessagesFrom: {
       type: String,
       enum: ['everyone', 'connections', 'none'],
@@ -138,9 +144,50 @@ const UserSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
+  onboardingProgress: {
+    currentStep: { type: Number, default: 0, min: 0 },
+    completedSteps: [{ type: String, trim: true }],
+    skippedSteps: [{ type: String, trim: true }],
+    dismissedBanner: { type: Boolean, default: false },
+    lastSavedAt: { type: Date, default: null }
+  },
   onboardingPreferences: {
     type: mongoose.Schema.Types.Mixed,
     default: {}
+  },
+  dashboardPreferences: {
+    layout: { type: String, enum: ['balanced', 'compact', 'focus'], default: 'balanced' },
+    widgetVisibility: {
+      onboardingPrompt: { type: Boolean, default: true },
+      statsOverview: { type: Boolean, default: true },
+      peopleSuggestions: { type: Boolean, default: true },
+      scheduleCalendar: { type: Boolean, default: true },
+      recentActivity: { type: Boolean, default: true },
+      learningSummary: { type: Boolean, default: true },
+      careerSummary: { type: Boolean, default: true },
+      aiQuickWidget: { type: Boolean, default: true },
+      supportUpdates: { type: Boolean, default: true }
+    },
+    widgetOrder: {
+      type: [String],
+      default: ['statsOverview', 'scheduleCalendar', 'learningSummary', 'careerSummary', 'peopleSuggestions', 'recentActivity']
+    },
+    quickShortcuts: {
+      type: [String],
+      default: ['learning', 'communities', 'classrooms', 'events', 'opportunities', 'ai']
+    },
+    preferredSubjects: [{ type: String, trim: true }],
+    opportunityInterests: [{ type: String, trim: true }],
+    communityInterests: [{ type: String, trim: true }]
+  },
+  userPreferences: {
+    theme: { type: String, enum: ['light', 'dark', 'system'], default: 'system' },
+    timezone: { type: String, trim: true, default: 'UTC' },
+    dateFormat: { type: String, enum: ['MMM d, yyyy', 'dd/MM/yyyy', 'yyyy-MM-dd'], default: 'MMM d, yyyy' },
+    timeFormat: { type: String, enum: ['12h', '24h'], default: '12h' },
+    reducedMotion: { type: String, enum: ['system', 'reduce', 'no-preference'], default: 'system' },
+    fontSize: { type: String, enum: ['default', 'large'], default: 'default' },
+    highContrast: { type: Boolean, default: false }
   },
   badges: [{
     badgeId: String,
@@ -213,9 +260,12 @@ const UserSchema = new mongoose.Schema({
   },
   customPermissions: [{ type: String, trim: true }],
   academicYear: { type: String, trim: true, default: '' },
+  semester: { type: String, trim: true, default: '' },
   section: { type: String, trim: true, default: '' },
   batch: { type: String, trim: true, default: '' },
   registrationNumber: { type: String, trim: true, default: '' },
+  deactivatedAt: { type: Date, default: null },
+  deactivationReason: { type: String, trim: true, default: '' },
   suspendedAt: { type: Date, default: null },
   suspendedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   suspensionReason: { type: String, trim: true, default: '' },

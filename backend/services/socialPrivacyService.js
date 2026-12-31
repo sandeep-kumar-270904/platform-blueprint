@@ -82,10 +82,16 @@ function getEffectivePrivacy(userDoc) {
   const p = userDoc?.privacySettings || {};
   return {
     profileVisibility: p.profileVisibility || 'public',
+    searchable: p.searchable !== false,
     showDepartmentYear: p.showDepartmentYear !== false,
     showConnections: p.showConnections !== false,
     showActivity: p.showActivity !== false,
     showOnlineStatus: p.showOnlineStatus !== false,
+    showContactInfo: Boolean(p.showContactInfo),
+    showLearningProgress: p.showLearningProgress !== false,
+    showSharedResources: p.showSharedResources !== false,
+    showCommunityMemberships: p.showCommunityMemberships !== false,
+    showSkillsProfile: p.showSkillsProfile !== false,
     allowMessagesFrom: p.allowMessagesFrom || 'everyone'
   };
 }
@@ -101,6 +107,8 @@ function formatDiscoverableUser(userDoc, options = {}) {
   const privacy = getEffectivePrivacy(userDoc);
   const uid = toIdString(userDoc._id);
   const showDeptYear = viewerIsSelf || privacy.showDepartmentYear;
+  const showSkills = viewerIsSelf || privacy.showSkillsProfile;
+  const showContact = viewerIsSelf || privacy.showContactInfo;
   const isOnline =
     (viewerIsSelf || privacy.showOnlineStatus) &&
     Boolean(
@@ -108,7 +116,7 @@ function formatDiscoverableUser(userDoc, options = {}) {
       (userDoc.lastActiveAt && Date.now() - new Date(userDoc.lastActiveAt).getTime() < 5 * 60 * 1000)
     );
 
-  const skillList = Array.isArray(userDoc.skills)
+  const skillList = showSkills && Array.isArray(userDoc.skills)
     ? userDoc.skills
         .map((s) => (typeof s === 'string' ? s : s?.skillName))
         .filter(Boolean)
@@ -120,6 +128,7 @@ function formatDiscoverableUser(userDoc, options = {}) {
     full_name: userDoc.full_name || userDoc.username || 'Student',
     avatar_url: userDoc.avatar_url || '',
     bio: userDoc.bio || '',
+    email: showContact ? (userDoc.email || '') : undefined,
     role: userDoc.role || 'student',
     university: userDoc.university || '',
     degree: showDeptYear ? userDoc.degree || '' : '',
