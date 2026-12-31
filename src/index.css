@@ -85,6 +85,27 @@
     top: var(--space-3);
   }
 
+  /* Accessibility Preferences (Phase 9) */
+  html.text-scale-large body {
+    font-size: 1.075rem;
+    line-height: 1.65;
+  }
+  html.text-scale-large main {
+    font-size: 1.05rem;
+  }
+  html.reduce-motion *,
+  html.reduce-motion *::before,
+  html.reduce-motion *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+  html.high-contrast :focus-visible {
+    outline-width: 3px;
+    outline-offset: 2px;
+  }
+
   /* Blur-up image transition */
   .blur-up {
     filter: blur(10px);

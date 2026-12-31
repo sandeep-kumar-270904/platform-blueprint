@@ -47,6 +47,7 @@ const Auth = () => {
   );
   const [formLoading, setFormLoading] = useState(false);
   const [authErrorMsg, setAuthErrorMsg] = useState("");
+  const [needsReactivation, setNeedsReactivation] = useState(false);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -112,9 +113,13 @@ const Auth = () => {
 
   useEffect(() => {
     if (user) {
-      navigate(from, { replace: true });
+      const destination =
+        activeTab === "signup" && !user.hasCompletedOnboarding
+          ? "/onboarding"
+          : from;
+      navigate(destination, { replace: true });
     }
-  }, [user, navigate, from]);
+  }, [user, navigate, from, activeTab]);
 
   useEffect(() => {
     if (urlError === "oauth_failed") toast.error("Social login failed. Please try again.");
@@ -212,16 +217,36 @@ const Auth = () => {
           consent,
           captchaToken,
         });
-        toast.success("Account created! Welcome to StudentHub.");
-        navigate(from, { replace: true });
+        toast.success("Account created! Let's personalize your workspace.");
+        navigate("/onboarding", { replace: true });
       } else {
+        setNeedsReactivation(false);
         await signIn({ email, password });
         navigate(from, { replace: true });
       }
     } catch (error: any) {
+      if (error?.needsReactivation) {
+        setNeedsReactivation(true);
+      } else {
+        setNeedsReactivation(false);
+      }
       setAuthErrorMsg(
         error?.message || `Failed to sign ${activeTab === "signin" ? "in" : "up"}`
       );
+      setFormLoading(false);
+    }
+  };
+
+  const handleReactivateAndSignIn = async () => {
+    setFormLoading(true);
+    setAuthErrorMsg("");
+    try {
+      await signIn({ email, password, reactivate: true });
+      setNeedsReactivation(false);
+      toast.success("Welcome back! Your StudentHub account has been reactivated.");
+      navigate(from, { replace: true });
+    } catch (error: any) {
+      setAuthErrorMsg(error?.message || "Failed to reactivate account");
       setFormLoading(false);
     }
   };
@@ -466,10 +491,24 @@ const Auth = () => {
               {authErrorMsg && (
                 <div
                   role="alert"
-                  className="mb-4 rounded-xl border border-[var(--status-error-border)] bg-[var(--status-error-bg)] px-3.5 py-2.5 text-xs font-medium text-[var(--status-error-fg)] flex items-start gap-2"
+                  className="mb-4 rounded-xl border border-[var(--status-error-border)] bg-[var(--status-error-bg)] px-3.5 py-2.5 text-xs font-medium text-[var(--status-error-fg)] space-y-2"
                 >
-                  <XCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-                  <span>{authErrorMsg}</span>
+                  <div className="flex items-start gap-2">
+                    <XCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>{authErrorMsg}</span>
+                  </div>
+                  {needsReactivation && isSignIn && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={handleReactivateAndSignIn}
+                      disabled={formLoading}
+                      className="w-full h-8 text-xs font-semibold"
+                    >
+                      Reactivate Account &amp; Sign In
+                    </Button>
+                  )}
                 </div>
               )}
 

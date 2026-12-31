@@ -1,6 +1,7 @@
 import { useState, useEffect, createContext, useContext } from "react";
 import { clearAllRecentModulesStorage } from "@/hooks/useRecentModules";
 import { API_ORIGIN } from "@/lib/api";
+import { applyClientUxPreferences, DashboardPreferencesState, OnboardingProgressState, UserUxPreferencesState } from "@/hooks/usePhase9Ux";
 
 export interface User {
   id: string;
@@ -48,8 +49,16 @@ export interface User {
   is_verified_host?: boolean;
   host_verification_status?: string;
   gamification_badges?: any[];
+  academicYear?: string;
+  semester?: string;
+  section?: string;
+  batch?: string;
+  institutionVerified?: boolean;
   hasCompletedOnboarding?: boolean;
   onboardingPreferences?: any;
+  onboardingProgress?: OnboardingProgressState;
+  dashboardPreferences?: DashboardPreferencesState;
+  userPreferences?: UserUxPreferencesState;
   careerGoal?: any;
   password?: string;
   authProvider?: string;
@@ -140,6 +149,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
             ...data.user,
             id: data.user._id || data.user.id
           });
+          if (data.user.userPreferences) {
+            applyClientUxPreferences(data.user.userPreferences);
+          }
         } else {
           if (activeToken) {
             localStorage.removeItem("token");
@@ -186,13 +198,18 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     const data = await res.json();
     if (!res.ok) {
       if (res.status === 429) throw new Error(data.message || "Too many attempts. Try again later.");
-      throw new Error(data.message || "Login failed");
+      const err: any = new Error(data.message || "Login failed");
+      if (data?.needsReactivation) err.needsReactivation = true;
+      throw err;
     }
     if (data.token) {
       localStorage.setItem("token", data.token);
       setToken(data.token);
     }
     setUser(data.user ? { ...data.user, id: data.user._id || data.user.id } : null);
+    if (data.user?.userPreferences) {
+      applyClientUxPreferences(data.user.userPreferences);
+    }
     return data;
   };
 

@@ -51,9 +51,14 @@ export default function NotificationSettings() {
     },
     quiet_hours: {
       enabled: false,
-      start: "22:00",
-      end: "08:00"
+      start_time: "22:00",
+      end_time: "08:00"
     },
+    channels: {
+      in_app: true,
+      email: true
+    },
+    frequency: 'instant' as 'instant' | 'daily_digest',
     alumniConnections: {
       connection_requests: true,
       connection_responses: true,
@@ -114,6 +119,11 @@ export default function NotificationSettings() {
       ai_document_analysis: true,
       ai_goal_suggestions: false
     },
+    phase8: {
+      official_announcements: true,
+      moderation_updates: true,
+      support_ticket_updates: true
+    },
     roommateConnections: {
       new_requests: 'instant',
       accepted: 'instant',
@@ -168,9 +178,26 @@ export default function NotificationSettings() {
             }));
           }
           if (data.preferences?.quiet_hours) {
+            const qh = data.preferences.quiet_hours;
             setPreferences(prev => ({
               ...prev,
-              quiet_hours: { ...prev.quiet_hours, ...data.preferences.quiet_hours }
+              quiet_hours: {
+                enabled: Boolean(qh.enabled),
+                start_time: qh.start_time || qh.start || prev.quiet_hours.start_time,
+                end_time: qh.end_time || qh.end || prev.quiet_hours.end_time,
+              }
+            }));
+          }
+          if (data.preferences?.channels) {
+            setPreferences(prev => ({
+              ...prev,
+              channels: { ...prev.channels, ...data.preferences.channels }
+            }));
+          }
+          if (data.preferences?.frequency === 'instant' || data.preferences?.frequency === 'daily_digest') {
+            setPreferences(prev => ({
+              ...prev,
+              frequency: data.preferences.frequency
             }));
           }
           if (data.preferences?.roommateConnections) {
@@ -225,6 +252,12 @@ export default function NotificationSettings() {
             setPreferences(prev => ({
               ...prev,
               phase7: { ...prev.phase7, ...data.preferences.toggles.phase7 }
+            }));
+          }
+          if (data.preferences?.toggles?.phase8) {
+            setPreferences(prev => ({
+              ...prev,
+              phase8: { ...prev.phase8, ...data.preferences.toggles.phase8 }
             }));
           }
           const roomRentalKeys = ['roomRentals_booking', 'roomRentals_inquiry', 'roomRentals_priceDrop', 'roomRentals_message'] as const;
@@ -415,6 +448,16 @@ export default function NotificationSettings() {
     }));
   };
 
+  const handlePhase8Toggle = (field: keyof typeof preferences.phase8) => {
+    setPreferences(prev => ({
+      ...prev,
+      phase8: {
+        ...prev.phase8,
+        [field]: !prev.phase8[field]
+      }
+    }));
+  };
+
   const handleRoommateToggle = (field: keyof typeof preferences.roommateConnections, value: string) => {
     setPreferences(prev => ({
       ...prev,
@@ -455,7 +498,8 @@ export default function NotificationSettings() {
               phase4: preferences.phase4,
               phase5: preferences.phase5,
               phase6: preferences.phase6,
-              phase7: preferences.phase7
+              phase7: preferences.phase7,
+              phase8: preferences.phase8
             }
           }
         })
@@ -480,11 +524,145 @@ export default function NotificationSettings() {
         <div>
           <h3 className="text-lg font-medium">Notification Settings</h3>
           <p className="text-sm text-muted-foreground">
-            Manage how you receive alerts and updates.
+            Manage delivery channels, digest cadence, quiet hours, and category-level alerts. Important account security alerts remain active even when in-app notifications are muted.
           </p>
         </div>
 
         <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Delivery Channels, Digest &amp; Quiet Hours</CardTitle>
+              <CardDescription>Choose where alerts arrive, delivery cadence, and optional quiet hours</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label htmlFor="channel-inapp" className="cursor-pointer">In-App Notifications</Label>
+                  <p className="text-xs text-muted-foreground">Show notifications inside your StudentHub inbox and bell menu</p>
+                </div>
+                <Switch
+                  id="channel-inapp"
+                  checked={preferences.channels.in_app}
+                  onCheckedChange={(checked) =>
+                    setPreferences(prev => ({ ...prev, channels: { ...prev.channels, in_app: checked } }))
+                  }
+                />
+              </div>
+
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label htmlFor="channel-email" className="cursor-pointer">Email Notifications</Label>
+                  <p className="text-xs text-muted-foreground">Receive alerts and summaries via your verified StudentHub email</p>
+                </div>
+                <Switch
+                  id="channel-email"
+                  checked={preferences.channels.email}
+                  onCheckedChange={(checked) =>
+                    setPreferences(prev => ({ ...prev, channels: { ...prev.channels, email: checked } }))
+                  }
+                />
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t">
+                <div>
+                  <Label htmlFor="notif-frequency">Delivery Cadence</Label>
+                  <p className="text-xs text-muted-foreground">Receive activity notifications immediately or bundled daily</p>
+                </div>
+                <select
+                  id="notif-frequency"
+                  className="p-2 bg-background border rounded-md text-sm"
+                  value={preferences.frequency}
+                  onChange={(e) =>
+                    setPreferences(prev => ({
+                      ...prev,
+                      frequency: e.target.value === 'daily_digest' ? 'daily_digest' : 'instant'
+                    }))
+                  }
+                >
+                  <option value="instant">Instant</option>
+                  <option value="daily_digest">Daily Digest</option>
+                </select>
+              </div>
+
+              <div className="space-y-3 pt-2 border-t">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <Label htmlFor="quiet-hours-enabled" className="cursor-pointer">Quiet Hours</Label>
+                    <p className="text-xs text-muted-foreground">Mute non-critical alerts during your focus or sleep window</p>
+                  </div>
+                  <Switch
+                    id="quiet-hours-enabled"
+                    checked={preferences.quiet_hours.enabled}
+                    onCheckedChange={(checked) =>
+                      setPreferences(prev => ({
+                        ...prev,
+                        quiet_hours: { ...prev.quiet_hours, enabled: checked }
+                      }))
+                    }
+                  />
+                </div>
+                {preferences.quiet_hours.enabled && (
+                  <div className="grid grid-cols-2 gap-3 pl-2">
+                    <div className="space-y-1">
+                      <Label htmlFor="quiet-start" className="text-xs text-muted-foreground">Start Time</Label>
+                      <input
+                        id="quiet-start"
+                        type="time"
+                        className="w-full p-2 bg-background border rounded-md text-sm"
+                        value={preferences.quiet_hours.start_time}
+                        onChange={(e) =>
+                          setPreferences(prev => ({
+                            ...prev,
+                            quiet_hours: { ...prev.quiet_hours, start_time: e.target.value }
+                          }))
+                        }
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="quiet-end" className="text-xs text-muted-foreground">End Time</Label>
+                      <input
+                        id="quiet-end"
+                        type="time"
+                        className="w-full p-2 bg-background border rounded-md text-sm"
+                        value={preferences.quiet_hours.end_time}
+                        onChange={(e) =>
+                          setPreferences(prev => ({
+                            ...prev,
+                            quiet_hours: { ...prev.quiet_hours, end_time: e.target.value }
+                          }))
+                        }
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Campus Announcements &amp; Support Updates</CardTitle>
+              <CardDescription>Manage official announcements, moderation notices, and support ticket replies</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {[
+                { key: 'official_announcements', label: 'Official Platform & Campus Announcements' },
+                { key: 'moderation_updates', label: 'Content & Report Moderation Updates' },
+                { key: 'support_ticket_updates', label: 'Support Ticket Status & Staff Replies' }
+              ].map(cat => (
+                <div key={`phase8-${cat.key}`} className="flex items-center justify-between">
+                  <Label htmlFor={`phase8-${cat.key}`} className="cursor-pointer">
+                    {cat.label}
+                  </Label>
+                  <Switch
+                    id={`phase8-${cat.key}`}
+                    checked={preferences.phase8[cat.key as keyof typeof preferences.phase8]}
+                    onCheckedChange={() => handlePhase8Toggle(cat.key as keyof typeof preferences.phase8)}
+                  />
+                </div>
+              ))}
+            </CardContent>
+          </Card>
           <Card>
             <CardHeader>
               <CardTitle>People, Connections &amp; Study Groups</CardTitle>

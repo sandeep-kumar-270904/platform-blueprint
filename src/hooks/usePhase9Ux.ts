@@ -1,0 +1,317 @@
+import api from "@/lib/api";
+
+export interface OnboardingProgressState {
+  currentStep: number;
+  completedSteps: string[];
+  skippedSteps: string[];
+  dismissedBanner: boolean;
+  lastSavedAt?: string | null;
+}
+
+export interface DashboardPreferencesState {
+  layout: "balanced" | "compact" | "focus";
+  widgetVisibility: {
+    onboardingPrompt: boolean;
+    statsOverview: boolean;
+    peopleSuggestions: boolean;
+    scheduleCalendar: boolean;
+    recentActivity: boolean;
+    learningSummary: boolean;
+    careerSummary: boolean;
+    aiQuickWidget: boolean;
+    supportUpdates: boolean;
+  };
+  widgetOrder: string[];
+  quickShortcuts: string[];
+  preferredSubjects: string[];
+  opportunityInterests: string[];
+  communityInterests: string[];
+}
+
+export interface UserUxPreferencesState {
+  theme: "light" | "dark" | "system";
+  timezone: string;
+  dateFormat: "MMM d, yyyy" | "dd/MM/yyyy" | "yyyy-MM-dd";
+  timeFormat: "12h" | "24h";
+  reducedMotion: "system" | "reduce" | "no-preference";
+  fontSize: "default" | "large";
+  highContrast: boolean;
+}
+
+export interface SecurityOverviewResponse {
+  email: string;
+  isEmailVerified: boolean;
+  authProvider: string;
+  connectedProviders: {
+    google: boolean;
+    github: boolean;
+    linkedin: boolean;
+  };
+  accountStatus: "active" | "deactivated" | "scheduled_deletion";
+  deactivatedAt?: string | null;
+  sessions: Array<{
+    sessionId: string;
+    deviceOs: string;
+    deviceBrowser: string;
+    region: string;
+    lastUsedAt: string;
+    createdAt: string;
+    isCurrent: boolean;
+  }>;
+  recentActivity: Array<{
+    _id: string;
+    eventType: string;
+    ipAddress?: string;
+    userAgent?: string;
+    metadata?: Record<string, any>;
+    createdAt: string;
+  }>;
+}
+
+export function applyClientUxPreferences(prefs: Partial<UserUxPreferencesState>) {
+  if (typeof document === "undefined") return;
+  const root = document.documentElement;
+
+  if (prefs.theme) {
+    if (prefs.theme === "system") {
+      localStorage.removeItem("theme");
+      const systemDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+      root.classList.toggle("dark", Boolean(systemDark));
+      root.style.colorScheme = systemDark ? "dark" : "light";
+    } else {
+      localStorage.setItem("theme", prefs.theme);
+      root.classList.toggle("dark", prefs.theme === "dark");
+      root.style.colorScheme = prefs.theme;
+    }
+  }
+
+  if (prefs.reducedMotion) {
+    root.classList.toggle("reduce-motion", prefs.reducedMotion === "reduce");
+  }
+  if (prefs.fontSize) {
+    root.classList.toggle("text-scale-large", prefs.fontSize === "large");
+  }
+  if (typeof prefs.highContrast === "boolean") {
+    root.classList.toggle("high-contrast", prefs.highContrast);
+  }
+  try {
+    const prev = JSON.parse(localStorage.getItem("sh_ux_prefs") || "{}");
+    localStorage.setItem("sh_ux_prefs", JSON.stringify({ ...prev, ...prefs }));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export async function fetchOnboardingState() {
+  const res = await api.get<{
+    hasCompletedOnboarding: boolean;
+    onboardingProgress: OnboardingProgressState;
+    onboardingPreferences: Record<string, any>;
+    completionPct: number;
+    profile: Record<string, any>;
+  }>("/users/me/onboarding");
+  return res.data;
+}
+
+export async function saveOnboardingState(payload: {
+  hasCompletedOnboarding?: boolean;
+  onboardingProgress?: Partial<OnboardingProgressState>;
+  onboardingPreferences?: Record<string, any>;
+  profileUpdates?: Record<string, any>;
+  dashboardPreferences?: Partial<DashboardPreferencesState>;
+}) {
+  const res = await api.put<{ message: string; user: any }>("/users/me/onboarding", payload);
+  return res.data;
+}
+
+export async function fetchDashboardPreferences() {
+  const res = await api.get<{
+    dashboardPreferences: DashboardPreferencesState;
+    defaults: DashboardPreferencesState;
+  }>("/users/me/dashboard-preferences");
+  return res.data;
+}
+
+export async function updateDashboardPreferences(payload: Partial<DashboardPreferencesState>) {
+  const res = await api.put<{ dashboardPreferences: DashboardPreferencesState }>(
+    "/users/me/dashboard-preferences",
+    payload
+  );
+  return res.data;
+}
+
+export async function resetDashboardPreferences() {
+  const res = await api.post<{ dashboardPreferences: DashboardPreferencesState }>(
+    "/users/me/dashboard-preferences/reset"
+  );
+  return res.data;
+}
+
+export async function fetchUserUxPreferences() {
+  const res = await api.get<{ userPreferences: UserUxPreferencesState; locale: string }>(
+    "/users/me/preferences"
+  );
+  return res.data;
+}
+
+export async function updateUserUxPreferences(
+  payload: Partial<UserUxPreferencesState> & { locale?: string }
+) {
+  const res = await api.put<{ userPreferences: UserUxPreferencesState; locale: string }>(
+    "/users/me/preferences",
+    payload
+  );
+  return res.data;
+}
+
+export async function fetchSecurityOverview() {
+  const res = await api.get<SecurityOverviewResponse>("/settings/security-overview");
+  return res.data;
+}
+
+export async function revokeSession(sessionId: string) {
+  const res = await api.post<{ revoked: boolean; sessionId: string }>(
+    `/settings/sessions/${sessionId}/revoke`
+  );
+  return res.data;
+}
+
+export async function revokeOtherSessions() {
+  const res = await api.post<{ revokedCount: number }>("/settings/sessions/revoke-others");
+  return res.data;
+}
+
+export async function deactivateAccount(payload: {
+  currentPassword?: string;
+  confirmText: string;
+  reason?: string;
+}) {
+  const res = await api.post<{ message: string; deactivatedAt: string }>(
+    "/settings/deactivate-account",
+    payload
+  );
+  return res.data;
+}
+
+export async function deleteAccountWithAuth(payload: { email: string; currentPassword?: string }) {
+  const res = await api.post<{ message: string }>("/settings/delete-account", payload);
+  return res.data;
+}
+
+export async function fetchHelpArticles(params?: { q?: string; category?: string }) {
+  const res = await api.get<{
+    articles: Array<{
+      slug: string;
+      category: string;
+      categoryLabel: string;
+      title: string;
+      summary: string;
+      routeHref: string;
+      relatedSlugs: string[];
+      body: string[];
+      faqs: Array<{ q: string; a: string }>;
+      helpfulCount: number;
+      notHelpfulCount: number;
+    }>;
+    categories: Array<{ id: string; label: string }>;
+  }>("/support/help-articles", { params });
+  return res.data;
+}
+
+export async function voteHelpArticle(slug: string, helpful: boolean) {
+  const res = await api.post<{ slug: string; helpfulCount: number; notHelpfulCount: number }>(
+    `/support/help-articles/${slug}/feedback`,
+    { helpful }
+  );
+  return res.data;
+}
+
+export async function fetchMySupportTickets(params?: { status?: string; page?: number; limit?: number }) {
+  const res = await api.get<{ tickets: any[]; total: number; page: number; pages: number }>(
+    "/support/tickets/mine",
+    { params }
+  );
+  return res.data;
+}
+
+export async function createSupportTicket(payload: {
+  subject: string;
+  category: string;
+  description: string;
+  priority?: string;
+  attachments?: Array<{ label: string; url: string }>;
+}) {
+  const res = await api.post<{ ticket: any }>("/support/tickets", payload);
+  return res.data;
+}
+
+export async function replySupportTicket(
+  ticketId: string,
+  payload: { message: string; attachments?: Array<{ label: string; url: string }> }
+) {
+  const res = await api.post<{ ticket: any }>(`/support/tickets/${ticketId}/replies`, payload);
+  return res.data;
+}
+
+export async function reopenSupportTicket(ticketId: string, reason = "") {
+  const res = await api.post<{ ticket: any }>(`/support/tickets/${ticketId}/reopen`, { reason });
+  return res.data;
+}
+
+export async function fetchMyProductFeedback(params?: { page?: number; limit?: number }) {
+  const res = await api.get<{ feedback: any[]; total: number; page: number; pages: number }>(
+    "/product-feedback/mine",
+    { params }
+  );
+  return res.data;
+}
+
+export async function submitProductFeedback(payload: {
+  category: "feature_request" | "ui_feedback" | "bug_report" | "general_suggestion";
+  title: string;
+  description: string;
+  rating?: number | null;
+  pageContext?: string;
+  attachmentUrl?: string;
+}) {
+  const res = await api.post<{ feedback: any }>("/product-feedback", payload);
+  return res.data;
+}
+
+export async function fetchAdminSupportTickets(params?: {
+  status?: string;
+  category?: string;
+  priority?: string;
+  q?: string;
+  page?: number;
+}) {
+  const res = await api.get<{ tickets: any[]; total: number; page: number; pages: number }>(
+    "/admin/governance/support-tickets",
+    { params }
+  );
+  return res.data;
+}
+
+export async function updateAdminSupportTicket(
+  ticketId: string,
+  payload: { status?: string; priority?: string; assignedTo?: string | null; replyMessage?: string }
+) {
+  const res = await api.patch<{ ticket: any }>(`/admin/governance/support-tickets/${ticketId}`, payload);
+  return res.data;
+}
+
+export async function fetchAdminProductFeedback(params?: { status?: string; category?: string; page?: number }) {
+  const res = await api.get<{ feedback: any[]; total: number; page: number; pages: number }>(
+    "/admin/governance/feedback",
+    { params }
+  );
+  return res.data;
+}
+
+export async function updateAdminProductFeedback(
+  feedbackId: string,
+  payload: { status?: string; adminNote?: string }
+) {
+  const res = await api.patch<{ feedback: any }>(`/admin/governance/feedback/${feedbackId}`, payload);
+  return res.data;
+}

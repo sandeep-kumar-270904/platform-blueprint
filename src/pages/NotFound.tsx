@@ -343,7 +343,7 @@ const NotFound = () => {
               variants={itemVariants}
               className="flex flex-col sm:flex-row gap-4 justify-center lg:justify-start mb-10"
             >
-              <motion.button whileTap={{ scale: 0.95 }} className="w-full sm:w-auto">
+              <motion.div whileTap={{ scale: 0.95 }} className="w-full sm:w-auto">
                 <Button 
                   size="lg" 
                   className="w-full h-14 px-8 text-lg shadow-lg shadow-primary/20 hover:shadow-primary/40 hover:-translate-y-0.5 transition-all group hover:bg-primary/90 rounded-xl"
@@ -352,9 +352,9 @@ const NotFound = () => {
                   <ArrowLeft className="mr-2 w-5 h-5 group-hover:-translate-x-1 transition-transform" />
                   Back to Home
                 </Button>
-              </motion.button>
+              </motion.div>
               
-              <motion.button whileTap={{ scale: 0.95 }} className="w-full sm:w-auto">
+              <motion.div whileTap={{ scale: 0.95 }} className="w-full sm:w-auto">
                 <Button 
                   size="lg" 
                   variant="outline" 
@@ -364,7 +364,7 @@ const NotFound = () => {
                   <Compass className="mr-2 w-5 h-5 text-muted-foreground group-hover:text-primary transition-colors" />
                   Explore StudentHub
                 </Button>
-              </motion.button>
+              </motion.div>
             </motion.div>
 
             {/* Smart Suggested Links & Actions */}

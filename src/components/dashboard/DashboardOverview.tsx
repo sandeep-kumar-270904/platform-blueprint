@@ -23,6 +23,14 @@ import { AICommandSection } from "@/components/dashboard/AICommandSection";
 import { cn } from "@/lib/utils";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { sendConnectionRequest, acceptConnectionRequest } from "@/hooks/usePhase1Social";
+import {
+  DashboardPreferencesState,
+  fetchDashboardPreferences,
+  fetchMySupportTickets,
+  fetchOnboardingState,
+  OnboardingProgressState,
+  saveOnboardingState,
+} from "@/hooks/usePhase9Ux";
 import { toast } from "sonner";
 import {
   ArrowRight,
@@ -51,6 +59,8 @@ import {
   Award,
   Flame,
   Check,
+  LifeBuoy,
+  SlidersHorizontal,
 } from "lucide-react";
 
 export interface DashboardStats {
@@ -98,7 +108,54 @@ export const DashboardOverview = ({
   const [selectedDay, setSelectedDay] = useState<Date | null>(null);
   const [connectingId, setConnectingId] = useState<string | null>(null);
   const [adminSummary, setAdminSummary] = useState<GovernanceOverviewData | null>(null);
+  const [dashPrefs, setDashPrefs] = useState<DashboardPreferencesState | null>(null);
+  const [onbInfo, setOnbInfo] = useState<{
+    hasCompletedOnboarding: boolean;
+    onboardingProgress: OnboardingProgressState;
+    completionPct: number;
+  } | null>(null);
+  const [recentTickets, setRecentTickets] = useState<any[]>([]);
   const showAdminGovernance = isAdminUser(user);
+
+  useEffect(() => {
+    if (targetUserId) return;
+    let active = true;
+    Promise.all([
+      fetchDashboardPreferences().catch(() => null),
+      fetchOnboardingState().catch(() => null),
+      fetchMySupportTickets({ limit: 3 }).catch(() => null),
+    ]).then(([prefsRes, onbRes, ticketsRes]) => {
+      if (!active) return;
+      if (prefsRes?.dashboardPreferences) setDashPrefs(prefsRes.dashboardPreferences);
+      if (onbRes) {
+        setOnbInfo({
+          hasCompletedOnboarding: Boolean(onbRes.hasCompletedOnboarding),
+          onboardingProgress: onbRes.onboardingProgress,
+          completionPct: Number(onbRes.completionPct || 0),
+        });
+      }
+      if (ticketsRes?.tickets) setRecentTickets(ticketsRes.tickets);
+    });
+    return () => {
+      active = false;
+    };
+  }, [targetUserId]);
+
+  const widgetVisible = (key: keyof DashboardPreferencesState["widgetVisibility"]) => {
+    if (!dashPrefs?.widgetVisibility) return true;
+    return dashPrefs.widgetVisibility[key] !== false;
+  };
+
+  const shortcutMeta: Record<string, { label: string; href: string }> = {
+    learning: { label: "Learning Workspace", href: "/learning-workspace" },
+    communities: { label: "Communities", href: "/communities" },
+    classrooms: { label: "Virtual Classrooms", href: "/classrooms" },
+    events: { label: "Events & Calendar", href: "/events" },
+    opportunities: { label: "Opportunities", href: "/opportunities" },
+    ai: { label: "AI Assistant", href: "/ai-assistant" },
+    people: { label: "People & Messages", href: "/people" },
+    support: { label: "Help & Support", href: "/support" },
+  };
 
   useEffect(() => {
     if (!showAdminGovernance) {
@@ -612,6 +669,18 @@ export const DashboardOverview = ({
           )}
 
           <Button
+            variant="outline"
+            size="sm"
+            asChild
+            className="rounded-full h-9 px-3.5 bg-white dark:bg-[#0D1A34] border-slate-200/80 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/10 text-xs font-medium"
+          >
+            <Link to="/settings/preferences">
+              <SlidersHorizontal className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+              Customize
+            </Link>
+          </Button>
+
+          <Button
             size="sm"
             asChild
             className="rounded-full h-9 px-4 bg-gradient-to-r from-[#7C5CFC] to-[#6366F1] hover:from-[#6D48F5] hover:to-[#4F46E5] text-white shadow-[0_6px_18px_-4px_rgba(124,92,252,0.45)] text-xs font-medium"
@@ -637,6 +706,80 @@ export const DashboardOverview = ({
               refetchCmd();
             }}
           />
+        </motion.div>
+      )}
+
+      {/* Personalized Quick Shortcuts & Onboarding Resume Prompt */}
+      {widgetVisible("onboardingPrompt") &&
+        onbInfo &&
+        !onbInfo.hasCompletedOnboarding &&
+        !onbInfo.onboardingProgress?.dismissedBanner && (
+          <motion.div
+            variants={itemVariants}
+            className={cn(
+              cardSurface,
+              "p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 border-primary/25 bg-primary/[0.04]"
+            )}
+          >
+            <div className="space-y-1 min-w-0">
+              <div className="flex items-center gap-2">
+                <Badge variant="outline" className="text-[11px] bg-primary/10 text-primary border-primary/20">
+                  Onboarding Stage {Math.min(7, Math.max(1, onbInfo.onboardingProgress?.currentStep || 1))} / 7
+                </Badge>
+                <span className="text-xs text-muted-foreground">
+                  Profile {onbInfo.completionPct || profileCompletion}% ready
+                </span>
+              </div>
+              <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                Finish personalizing your StudentHub workspace
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Add your academic details, interests, and preferred dashboard widgets anytime.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Button size="sm" asChild className="rounded-full h-8 text-xs">
+                <Link to="/onboarding">Resume Setup</Link>
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="rounded-full h-8 text-xs"
+                onClick={() => {
+                  setOnbInfo((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          onboardingProgress: { ...prev.onboardingProgress, dismissedBanner: true },
+                        }
+                      : prev
+                  );
+                  saveOnboardingState({ onboardingProgress: { dismissedBanner: true } }).catch(() => {});
+                }}
+              >
+                Dismiss
+              </Button>
+            </div>
+          </motion.div>
+        )}
+
+      {Array.isArray(dashPrefs?.quickShortcuts) && dashPrefs!.quickShortcuts.length > 0 && (
+        <motion.div variants={itemVariants} className="flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mr-1">
+            Quick Shortcuts
+          </span>
+          {dashPrefs!.quickShortcuts
+            .map((id) => ({ id, meta: shortcutMeta[id] }))
+            .filter((item) => Boolean(item.meta))
+            .map(({ id, meta }) => (
+              <Link
+                key={id}
+                to={meta.href}
+                className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium bg-white dark:bg-[#0D1A34] border border-slate-200/80 dark:border-white/10 text-slate-700 dark:text-slate-200 hover:border-primary/40 hover:text-primary transition-colors"
+              >
+                <span>{meta.label}</span>
+              </Link>
+            ))}
         </motion.div>
       )}
 
@@ -717,6 +860,7 @@ export const DashboardOverview = ({
       {/* ============================================================
           BAND 3: 4 CLEAN KPI STAT CARDS (CRM Pastel Icon Badge Strip)
          ============================================================ */}
+      {widgetVisible("statsOverview") && (
       <motion.div
         variants={itemVariants}
         className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
@@ -759,6 +903,7 @@ export const DashboardOverview = ({
           </Link>
         ))}
       </motion.div>
+      )}
 
       {/* ============================================================
           BAND 4: MAIN WORKSPACE + CHARTS (8 COLS) & SCHEDULE RAIL (4 COLS)
@@ -1926,24 +2071,30 @@ export const DashboardOverview = ({
           </motion.div>
 
           {/* Phase 6: Learning Workspace, Subjects, Notes, Planner & Academic Tasks */}
-          <motion.div variants={itemVariants}>
-            <LearningCommandSection
-              learning={cmdData.social?.learningWorkspaceOverview}
-            />
-          </motion.div>
+          {widgetVisible("learningSummary") && (
+            <motion.div variants={itemVariants}>
+              <LearningCommandSection
+                learning={cmdData.social?.learningWorkspaceOverview}
+              />
+            </motion.div>
+          )}
 
           {/* Phase 5: Opportunities, Applications, Placement Drives, Career Profile, Prep & Alumni */}
-          <motion.div variants={itemVariants}>
-            <CareerCommandSection
-              career={cmdData.social?.careerOverview}
-              onRefresh={refetchCmd}
-            />
-          </motion.div>
+          {widgetVisible("careerSummary") && (
+            <motion.div variants={itemVariants}>
+              <CareerCommandSection
+                career={cmdData.social?.careerOverview}
+                onRefresh={refetchCmd}
+              />
+            </motion.div>
+          )}
 
           {/* Phase 7: StudentHub AI Assistant */}
-          <motion.div variants={itemVariants}>
-            <AICommandSection ai={cmdData.social?.aiAssistantOverview} />
-          </motion.div>
+          {widgetVisible("aiQuickWidget") && (
+            <motion.div variants={itemVariants}>
+              <AICommandSection ai={cmdData.social?.aiAssistantOverview} />
+            </motion.div>
+          )}
         </div>
 
         {/* ============================================================
@@ -1951,6 +2102,7 @@ export const DashboardOverview = ({
            ============================================================ */}
         <div className="xl:col-span-4 space-y-5 min-w-0">
           {/* Vibrant Teal-to-Cobalt Gradient Schedule Panel */}
+          {widgetVisible("scheduleCalendar") && (
           <motion.div
             variants={itemVariants}
             className="rounded-[24px] bg-gradient-to-br from-[#00C4B8] via-[#0B8FE6] to-[#4A6CF7] text-white p-5 sm:p-6 shadow-[0_18px_40px_-14px_rgba(11,143,230,0.45)]"
@@ -2088,8 +2240,49 @@ export const DashboardOverview = ({
               </div>
             )}
           </motion.div>
+          )}
 
           {/* Recommended Next Steps (CRM Soft Bordered To-Do Card Rows) */}
+          {widgetVisible("supportUpdates") && (
+            <motion.div variants={itemVariants} className={cn(cardSurface, "p-5 space-y-3")}>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-[15px] font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                  <LifeBuoy className="h-4 w-4 text-[#7C5CFC]" aria-hidden="true" />
+                  Help &amp; Support
+                </h3>
+                <div className="flex items-center gap-2 text-xs">
+                  <Link to="/help" className="text-slate-500 hover:text-primary">
+                    Help Center
+                  </Link>
+                  <Link to="/support" className="font-medium text-[#7C5CFC] hover:underline">
+                    Tickets
+                  </Link>
+                </div>
+              </div>
+              {recentTickets.length === 0 ? (
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Need guidance or found a bug? Browse the Help Center or submit a private support request.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {recentTickets.slice(0, 2).map((tk) => (
+                    <Link
+                      key={tk._id}
+                      to="/support"
+                      className="flex items-center justify-between gap-2 rounded-xl border border-slate-100 dark:border-white/10 p-2.5 hover:bg-slate-50 dark:hover:bg-white/[0.04] transition-colors"
+                    >
+                      <span className="text-xs font-medium text-slate-800 dark:text-slate-200 truncate">
+                        {tk.subject}
+                      </span>
+                      <Badge variant="outline" className="text-[10px] shrink-0 capitalize">
+                        {String(tk.status || "open").replace(/_/g, " ")}
+                      </Badge>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </motion.div>
+          )}
           <motion.div variants={itemVariants} className={cn(cardSurface, "p-5")}>
             <div className="flex items-center justify-between gap-2 mb-3">
               <h3 className="text-[15px] font-semibold text-slate-900 dark:text-white flex items-center gap-2">

@@ -88,10 +88,16 @@ export interface InviteRecord {
 
 export interface PrivacySettingsState {
   profileVisibility: 'public' | 'connections' | 'private';
+  searchable?: boolean;
   showDepartmentYear: boolean;
   showConnections: boolean;
   showActivity: boolean;
   showOnlineStatus: boolean;
+  showContactInfo?: boolean;
+  showLearningProgress?: boolean;
+  showSharedResources?: boolean;
+  showCommunityMemberships?: boolean;
+  showSkillsProfile?: boolean;
   allowMessagesFrom: 'everyone' | 'connections' | 'none';
 }
 

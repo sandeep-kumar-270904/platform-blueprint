@@ -5,9 +5,10 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { Loader2, Download, AlertTriangle, CheckCircle2, Mail } from "lucide-react";
+import { Loader2, Download, AlertTriangle, CheckCircle2, Mail, PauseCircle, ShieldAlert } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { SettingsLayout } from "./SettingsLayout";
+import { deactivateAccount, deleteAccountWithAuth } from "@/hooks/usePhase9Ux";
 
 export default function AccountSettings() {
   const { user } = useAuth();
@@ -15,7 +16,13 @@ export default function AccountSettings() {
   const [resendLoading, setResendLoading] = useState(false);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [deleteEmail, setDeleteEmail] = useState("");
+  const [deletePassword, setDeletePassword] = useState("");
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deactivateLoading, setDeactivateLoading] = useState(false);
+  const [deactivateConfirmText, setDeactivateConfirmText] = useState("");
+  const [deactivatePassword, setDeactivatePassword] = useState("");
+  const [deactivateReason, setDeactivateReason] = useState("");
+  const [showDeactivateConfirm, setShowDeactivateConfirm] = useState(false);
 
   // Referral State
   const [companies, setCompanies] = useState<any[]>([]);
@@ -172,28 +179,56 @@ export default function AccountSettings() {
     }
   };
 
+  const requiresLocalPassword = (user as any)?.authProvider === "local" || !(user as any)?.authProvider;
+
+  const handleDeactivateAccount = async () => {
+    if (deactivateConfirmText.trim().toUpperCase() !== "DEACTIVATE") {
+      toast.error("Please type DEACTIVATE to confirm");
+      return;
+    }
+    if (requiresLocalPassword && !deactivatePassword) {
+      toast.error("Please enter your current password to deactivate your account");
+      return;
+    }
+    setDeactivateLoading(true);
+    try {
+      await deactivateAccount({
+        confirmText: deactivateConfirmText,
+        currentPassword: deactivatePassword || undefined,
+        reason: deactivateReason || undefined,
+      });
+      localStorage.removeItem("token");
+      localStorage.removeItem("accessToken");
+      toast.success("Account deactivated. You can reactivate anytime by signing back in.");
+      setTimeout(() => (window.location.href = "/auth"), 900);
+    } catch (e: any) {
+      toast.error(e?.response?.data?.message || e?.message || "Failed to deactivate account");
+    } finally {
+      setDeactivateLoading(false);
+    }
+  };
+
   const handleDeleteAccount = async () => {
     if (deleteEmail !== user?.email) {
       toast.error("Email does not match");
       return;
     }
+    if (requiresLocalPassword && !deletePassword) {
+      toast.error("Please enter your current password to confirm permanent deletion");
+      return;
+    }
     setDeleteLoading(true);
     try {
-      const token = localStorage.getItem('token') || localStorage.getItem('accessToken');
-      const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/settings/delete-account`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token && token !== 'null' && token !== 'undefined' ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        credentials: 'include',
-        body: JSON.stringify({ email: deleteEmail })
+      await deleteAccountWithAuth({
+        email: deleteEmail,
+        currentPassword: deletePassword || undefined,
       });
-      if (!res.ok) throw new Error("Deletion failed");
+      localStorage.removeItem("token");
+      localStorage.removeItem("accessToken");
       toast.success("Account anonymized successfully");
-      setTimeout(() => window.location.href = "/", 1000);
-    } catch (e) {
-      toast.error("Failed to delete account");
+      setTimeout(() => (window.location.href = "/"), 1000);
+    } catch (e: any) {
+      toast.error(e?.response?.data?.message || e?.message || "Failed to delete account");
     } finally {
       setDeleteLoading(false);
     }
@@ -353,29 +388,98 @@ export default function AccountSettings() {
             </CardContent>
           </Card>
 
-          <Card className="border-red-200">
+          {/* Deactivate Account (Reversible) */}
+          <Card className="border-amber-500/30">
             <CardHeader>
-              <CardTitle className="text-red-600 flex items-center gap-2"><AlertTriangle className="h-5 w-5" /> Danger Zone</CardTitle>
+              <CardTitle className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
+                <PauseCircle className="h-5 w-5" /> Temporary Account Deactivation
+              </CardTitle>
               <CardDescription>
-                Permanently delete your account. Your community posts and comments will be retained but anonymized as "Deleted User".
+                Take a break from StudentHub. Your profile is hidden from discovery and search, and all active sessions are signed out. Sign in again anytime to reactivate cleanly.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {!showDeactivateConfirm ? (
+                <Button variant="outline" onClick={() => setShowDeactivateConfirm(true)}>
+                  Deactivate Account
+                </Button>
+              ) : (
+                <div className="space-y-4 p-4 border rounded-lg bg-amber-500/5 border-amber-500/20">
+                  <p className="text-sm font-medium">
+                    Type <strong>DEACTIVATE</strong> to pause your account cleanly.
+                  </p>
+                  <Input
+                    value={deactivateConfirmText}
+                    onChange={(e) => setDeactivateConfirmText(e.target.value)}
+                    placeholder="Type DEACTIVATE"
+                  />
+                  {requiresLocalPassword && (
+                    <Input
+                      type="password"
+                      value={deactivatePassword}
+                      onChange={(e) => setDeactivatePassword(e.target.value)}
+                      placeholder="Current password (required)"
+                    />
+                  )}
+                  <Input
+                    value={deactivateReason}
+                    onChange={(e) => setDeactivateReason(e.target.value)}
+                    placeholder="Optional reason (e.g., Taking a semester break)"
+                  />
+                  <div className="flex gap-2">
+                    <Button variant="outline" onClick={() => setShowDeactivateConfirm(false)}>
+                      Cancel
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      onClick={handleDeactivateAccount}
+                      disabled={deactivateLoading || deactivateConfirmText.trim().toUpperCase() !== "DEACTIVATE"}
+                    >
+                      {deactivateLoading && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                      Confirm Deactivation
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Delete Account (Permanent + Anonymization) */}
+          <Card className="border-destructive/30">
+            <CardHeader>
+              <CardTitle className="text-destructive flex items-center gap-2"><AlertTriangle className="h-5 w-5" /> Danger Zone — Delete Account</CardTitle>
+              <CardDescription>
+                Permanently close your account. Your login, personal credentials, and active sessions are revoked. Shared community discussions, study group records, and mentorship attribution are anonymized as "Deleted User" to preserve campus integrity.
               </CardDescription>
             </CardHeader>
             <CardContent>
               {!showDeleteConfirm ? (
-                <Button variant="destructive" onClick={() => setShowDeleteConfirm(true)}>Delete Account</Button>
+                <Button variant="destructive" onClick={() => setShowDeleteConfirm(true)}>Delete Account Permanently</Button>
               ) : (
-                <div className="space-y-4 p-4 border rounded-lg bg-red-50/50">
+                <div className="space-y-4 p-4 border rounded-lg bg-destructive/5 border-destructive/20">
+                  <div className="flex items-start gap-2 text-xs text-muted-foreground">
+                    <ShieldAlert className="h-4 w-4 text-destructive shrink-0 mt-0.5" />
+                    <span>This action cannot be undone. Re-authentication is required before closure.</span>
+                  </div>
                   <p className="text-sm font-medium">Please type <strong>{user?.email}</strong> to confirm.</p>
                   <Input 
                     value={deleteEmail} 
                     onChange={e => setDeleteEmail(e.target.value)} 
                     placeholder="Enter your email"
                   />
+                  {requiresLocalPassword && (
+                    <Input
+                      type="password"
+                      value={deletePassword}
+                      onChange={e => setDeletePassword(e.target.value)}
+                      placeholder="Enter your current password"
+                    />
+                  )}
                   <div className="flex gap-2">
                     <Button variant="outline" onClick={() => setShowDeleteConfirm(false)}>Cancel</Button>
                     <Button variant="destructive" onClick={handleDeleteAccount} disabled={deleteLoading || deleteEmail !== user?.email}>
                       {deleteLoading && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-                      Confirm Deletion
+                      Confirm Permanent Deletion
                     </Button>
                   </div>
                 </div>

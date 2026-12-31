@@ -1,64 +1,68 @@
-import { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Shield, EyeOff, Eye, Mail, Download, AlertTriangle } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Eye, EyeOff, KeyRound, Laptop, Loader2, LogOut, Mail, ShieldCheck, Clock } from "lucide-react";
+import api from "@/lib/api";
+import {
+  fetchSecurityOverview,
+  revokeOtherSessions,
+  revokeSession,
+  SecurityOverviewResponse,
+} from "@/hooks/usePhase9Ux";
 
 export const SecuritySettings = () => {
-  const { user, signOut } = useAuth();
-  const navigate = useNavigate();
-  
-  // Email Change State
+  const { user, fetchUser } = useAuth();
+  const [overview, setOverview] = useState<SecurityOverviewResponse | null>(null);
+  const [loadingOverview, setLoadingOverview] = useState(true);
+
   const [newEmail, setNewEmail] = useState("");
   const [emailCurrentPassword, setEmailCurrentPassword] = useState("");
-  const [showEmailPassword, setShowEmailPassword] = useState(false);
   const [emailLoading, setEmailLoading] = useState(false);
-  const [emailSuccess, setEmailSuccess] = useState(false);
 
-  // Password Change State
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [showPasswordFields, setShowPasswordFields] = useState({ current: false, new: false, confirm: false });
+  const [showCurrent, setShowCurrent] = useState(false);
+  const [showNew, setShowNew] = useState(false);
   const [passwordLoading, setPasswordLoading] = useState(false);
 
-  // Data Export & Deletion State
-  const [exportLoading, setExportLoading] = useState(false);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [deleteEmailConfirm, setDeleteEmailConfirm] = useState("");
-  const [deleteLoading, setDeleteLoading] = useState(false);
-  
-  const isSocialOnly = user && !user.password && user.authProvider !== 'local';
+  const isSocialOnly = user && !user.password && user.authProvider !== "local";
 
-  const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+  const loadOverview = useCallback(async () => {
+    setLoadingOverview(true);
+    try {
+      const data = await fetchSecurityOverview();
+      setOverview(data);
+    } catch {
+      // Fallback silently if unauthenticated
+    } finally {
+      setLoadingOverview(false);
+    }
+  }, []);
 
-  const getAuthToken = () => document.cookie.split(';').find(c => c.trim().startsWith('accessToken='))?.split('=')[1];
+  useEffect(() => {
+    loadOverview();
+  }, [loadOverview]);
 
   const handleEmailChange = async (e: React.FormEvent) => {
     e.preventDefault();
     setEmailLoading(true);
     try {
-      const token = getAuthToken();
-      
-      const res = await fetch(`${API_URL}/api/settings/request-email-change`, {
-        method: "POST",
-        headers: { 
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`
-        },
-        body: JSON.stringify({ newEmail, currentPassword: emailCurrentPassword })
+      await api.post("/settings/request-email-change", {
+        newEmail,
+        currentPassword: emailCurrentPassword,
       });
-      
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.message || "Failed to request email change");
-      
-      setEmailSuccess(true);
+      toast.success("Confirmation link sent to your new email address.");
       setNewEmail("");
       setEmailCurrentPassword("");
-      toast.success("Confirmation email sent to new address");
-    } catch (error: any) {
-      toast.error(error.message);
+      loadOverview();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Failed to request email change");
     } finally {
       setEmailLoading(false);
     }
@@ -67,357 +71,249 @@ export const SecuritySettings = () => {
   const handlePasswordChange = async (e: React.FormEvent) => {
     e.preventDefault();
     if (newPassword !== confirmPassword) {
-      toast.error("New passwords don't match");
+      toast.error("New passwords do not match");
       return;
     }
-
     setPasswordLoading(true);
     try {
-      const token = getAuthToken();
-      
-      const res = await fetch(`${API_URL}/api/settings/change-password`, {
-        method: "POST",
-        headers: { 
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`
-        },
-        body: JSON.stringify({ currentPassword, newPassword })
-      });
-      
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.message || "Failed to change password");
-      
+      await api.post("/settings/change-password", { currentPassword, newPassword });
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-      toast.success("Password updated successfully");
-    } catch (error: any) {
-      toast.error(error.message);
+      toast.success("Password updated successfully.");
+      await fetchUser();
+      await loadOverview();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Failed to update password");
     } finally {
       setPasswordLoading(false);
     }
   };
 
-  const handleExportData = async () => {
-    setExportLoading(true);
+  const handleRevokeSession = async (sessionId: string) => {
     try {
-      const token = getAuthToken();
-      const res = await fetch(`${API_URL}/api/settings/export-data`, {
-        method: "POST",
-        headers: { "Authorization": `Bearer ${token}` }
-      });
-      
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.message || "Failed to initiate data export");
-      }
-      
-      toast.success("Preparing your download — we'll email you a link.");
-    } catch (error: any) {
-      toast.error(error.message);
-    } finally {
-      setExportLoading(false);
+      await revokeSession(sessionId);
+      toast.success("Session revoked.");
+      loadOverview();
+    } catch {
+      toast.error("Failed to revoke session");
     }
   };
 
-  const handleDeleteAccount = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (deleteEmailConfirm !== user?.email) return;
-
-    setDeleteLoading(true);
+  const handleRevokeOthers = async () => {
     try {
-      const token = getAuthToken();
-      const res = await fetch(`${API_URL}/api/settings/delete-account`, {
-        method: "POST",
-        headers: { 
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}` 
-        },
-        body: JSON.stringify({ email: deleteEmailConfirm })
-      });
-
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.message || "Failed to delete account");
-      }
-
-      await signOut();
-      toast.success("Your account has been deleted");
-      navigate("/", { replace: true });
-    } catch (error: any) {
-      toast.error(error.message);
-      setDeleteLoading(false);
+      const res = await revokeOtherSessions();
+      toast.success(`Revoked ${res.revokedCount} other active session(s).`);
+      loadOverview();
+    } catch {
+      toast.error("Failed to revoke other sessions");
     }
   };
 
   return (
-    <div className="max-w-2xl mx-auto space-y-8">
-      {/* Email Settings */}
-      <Card className="bg-[#FDFBF7] border-zinc-200 shadow-sm rounded-none">
-        <CardHeader className="border-b border-zinc-100 pb-4">
-          <CardTitle className="text-xl font-serif text-zinc-900 flex items-center gap-2">
-            <Mail className="h-4 w-4 text-amber-600" />
-            Change email
+    <div className="space-y-6">
+      {/* Account Security Status & Connected Providers */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base flex items-center justify-between gap-2 flex-wrap">
+            <span className="flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-primary" /> Account Security Status
+            </span>
+            <Badge variant={overview?.accountStatus === "active" ? "secondary" : "destructive"} className="capitalize">
+              {overview?.accountStatus || "active"}
+            </Badge>
           </CardTitle>
+          <CardDescription>
+            Authentication provider: <span className="font-medium capitalize text-foreground">{overview?.authProvider || user?.authProvider || "local"}</span>
+            {" · "}Email verification:{" "}
+            <span className="font-medium text-foreground">{overview?.isEmailVerified ? "Verified" : "Unverified"}</span>
+          </CardDescription>
         </CardHeader>
-        <CardContent className="pt-6 space-y-6">
-          <div className="space-y-1">
-            <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Current Email</span>
-            <p className="text-zinc-900 font-medium">{user?.email}</p>
-          </div>
-
-          <div aria-live="polite">
-            {emailSuccess && (
-              <div className="bg-amber-50 border-l-4 border-amber-500 p-4 mb-4">
-                <p className="text-amber-900 text-sm font-medium">Confirm your new email — check your inbox.</p>
-              </div>
-            )}
-          </div>
-
-          <form onSubmit={handleEmailChange} className="space-y-6">
-            <div className="space-y-2 relative">
-              <label htmlFor="newEmail" className="text-xs font-semibold uppercase tracking-wider text-zinc-500">New Email Address</label>
-              <input
-                id="newEmail"
-                type="email"
-                value={newEmail}
-                onChange={(e) => setNewEmail(e.target.value)}
-                required
-                className="w-full bg-transparent border-0 border-b-2 border-zinc-200 px-0 py-2 text-zinc-900 placeholder:text-zinc-300 focus:ring-0 focus:border-amber-500 outline-none transition-colors"
-                placeholder="new@example.com"
-              />
-            </div>
-
-            {!isSocialOnly && (
-              <div className="space-y-2 relative">
-                <label htmlFor="emailCurrentPassword" className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Current Password</label>
-                <div className="relative">
-                  <input
-                    id="emailCurrentPassword"
-                    type={showEmailPassword ? "text" : "password"}
-                    value={emailCurrentPassword}
-                    onChange={(e) => setEmailCurrentPassword(e.target.value)}
-                    required
-                    className="w-full bg-transparent border-0 border-b-2 border-zinc-200 px-0 py-2 pr-10 text-zinc-900 placeholder:text-zinc-300 focus:ring-0 focus:border-amber-500 outline-none transition-colors"
-                    placeholder="••••••••"
-                  />
-                  <button
-                    type="button"
-                    aria-label={showEmailPassword ? "Hide password" : "Show password"}
-                    aria-pressed={showEmailPassword}
-                    onClick={() => setShowEmailPassword(!showEmailPassword)}
-                    className="absolute right-0 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 transition-colors p-2 outline-none focus-visible:text-amber-500 focus-visible:ring-2 focus-visible:ring-amber-500 rounded"
-                  >
-                    {showEmailPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={emailLoading}
-              className="bg-zinc-950 text-zinc-50 py-2.5 px-6 font-medium transition-all hover:bg-zinc-800 disabled:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 border-b-[3px] border-amber-500 active:translate-y-[1px] active:border-b-2 text-sm"
-            >
-              {emailLoading ? "Updating..." : "Update email"}
-            </button>
-          </form>
+        <CardContent className="flex flex-wrap gap-2 text-xs">
+          <Badge variant={overview?.connectedProviders.google ? "default" : "outline"}>
+            Google {overview?.connectedProviders.google ? "Connected" : "Not linked"}
+          </Badge>
+          <Badge variant={overview?.connectedProviders.github ? "default" : "outline"}>
+            GitHub {overview?.connectedProviders.github ? "Connected" : "Not linked"}
+          </Badge>
+          <Badge variant={overview?.connectedProviders.linkedin ? "default" : "outline"}>
+            LinkedIn {overview?.connectedProviders.linkedin ? "Connected" : "Not linked"}
+          </Badge>
         </CardContent>
       </Card>
 
-      {/* Password Settings */}
-      <Card className="bg-[#FDFBF7] border-zinc-200 shadow-sm rounded-none">
-        <CardHeader className="border-b border-zinc-100 pb-4">
-          <CardTitle className="text-xl font-serif text-zinc-900 flex items-center gap-2">
-            <Shield className="h-4 w-4 text-amber-600" />
-            {isSocialOnly ? "Set a password" : "Change password"}
-          </CardTitle>
+      {/* Active Sessions */}
+      <Card>
+        <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <CardTitle className="text-base flex items-center gap-2">
+              <Laptop className="h-4 w-4 text-primary" /> Active Sessions ({overview?.sessions?.length || 0})
+            </CardTitle>
+            <CardDescription>Real authenticated devices with active refresh sessions.</CardDescription>
+          </div>
+          {(overview?.sessions?.length || 0) > 1 && (
+            <Button size="sm" variant="outline" onClick={handleRevokeOthers}>
+              <LogOut className="h-3.5 w-3.5 mr-1.5" /> Sign Out Other Devices
+            </Button>
+          )}
         </CardHeader>
-        <CardContent className="pt-6">
-          <form onSubmit={handlePasswordChange} className="space-y-6">
+        <CardContent className="space-y-2.5">
+          {loadingOverview ? (
+            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" /> Loading sessions...
+            </div>
+          ) : (overview?.sessions || []).length === 0 ? (
+            <p className="text-sm text-muted-foreground">No tracked device sessions yet for this login.</p>
+          ) : (
+            overview!.sessions.map((s) => (
+              <div key={s.sessionId} className="rounded-md border p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm">
+                <div>
+                  <div className="font-medium flex items-center gap-2">
+                    {s.deviceBrowser} on {s.deviceOs}
+                    {s.isCurrent && <Badge variant="secondary" className="text-[10px]">Current Session</Badge>}
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    Region: {s.region} · Last active {new Date(s.lastUsedAt).toLocaleString()}
+                  </div>
+                </div>
+                {!s.isCurrent && (
+                  <Button size="sm" variant="ghost" className="text-destructive" onClick={() => handleRevokeSession(s.sessionId)}>
+                    Revoke
+                  </Button>
+                )}
+              </div>
+            ))
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Password Management */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base flex items-center gap-2">
+            <KeyRound className="h-4 w-4 text-primary" /> {isSocialOnly ? "Set Password" : "Change Password"}
+          </CardTitle>
+          <CardDescription>Re-authentication is required for local accounts and rolls active session tokens.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handlePasswordChange} className="space-y-4 max-w-md">
             {!isSocialOnly && (
-              <div className="space-y-2 relative">
-                <label htmlFor="currentPassword" className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Current Password</label>
+              <div className="space-y-1.5">
+                <Label htmlFor="sec-current-pw">Current Password</Label>
                 <div className="relative">
-                  <input
-                    id="currentPassword"
-                    type={showPasswordFields.current ? "text" : "password"}
+                  <Input
+                    id="sec-current-pw"
+                    type={showCurrent ? "text" : "password"}
                     value={currentPassword}
                     onChange={(e) => setCurrentPassword(e.target.value)}
                     required
-                    className="w-full bg-transparent border-0 border-b-2 border-zinc-200 px-0 py-2 pr-10 text-zinc-900 placeholder:text-zinc-300 focus:ring-0 focus:border-amber-500 outline-none transition-colors"
-                    placeholder="••••••••"
                   />
                   <button
                     type="button"
-                    aria-label={showPasswordFields.current ? "Hide current password" : "Show current password"}
-                    aria-pressed={showPasswordFields.current}
-                    onClick={() => setShowPasswordFields(prev => ({ ...prev, current: !prev.current }))}
-                    className="absolute right-0 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 transition-colors p-2 outline-none focus-visible:text-amber-500 focus-visible:ring-2 focus-visible:ring-amber-500 rounded"
+                    aria-label={showCurrent ? "Hide current password" : "Show current password"}
+                    onClick={() => setShowCurrent((v) => !v)}
+                    className="absolute right-2.5 top-2.5 text-muted-foreground"
                   >
-                    {showPasswordFields.current ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    {showCurrent ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
                 </div>
               </div>
             )}
-
-            <div className="space-y-2 relative">
-              <label htmlFor="newPassword" className="text-xs font-semibold uppercase tracking-wider text-zinc-500">New Password</label>
+            <div className="space-y-1.5">
+              <Label htmlFor="sec-new-pw">New Password (min 8 chars)</Label>
               <div className="relative">
-                <input
-                  id="newPassword"
-                  type={showPasswordFields.new ? "text" : "password"}
+                <Input
+                  id="sec-new-pw"
+                  type={showNew ? "text" : "password"}
+                  minLength={8}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   required
-                  minLength={6}
-                  className="w-full bg-transparent border-0 border-b-2 border-zinc-200 px-0 py-2 pr-10 text-zinc-900 placeholder:text-zinc-300 focus:ring-0 focus:border-amber-500 outline-none transition-colors"
-                  placeholder="••••••••"
                 />
                 <button
                   type="button"
-                  aria-label={showPasswordFields.new ? "Hide new password" : "Show new password"}
-                  aria-pressed={showPasswordFields.new}
-                  onClick={() => setShowPasswordFields(prev => ({ ...prev, new: !prev.new }))}
-                  className="absolute right-0 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 transition-colors p-2 outline-none focus-visible:text-amber-500 focus-visible:ring-2 focus-visible:ring-amber-500 rounded"
+                  aria-label={showNew ? "Hide new password" : "Show new password"}
+                  onClick={() => setShowNew((v) => !v)}
+                  className="absolute right-2.5 top-2.5 text-muted-foreground"
                 >
-                  {showPasswordFields.new ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  {showNew ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
-              <p className="text-[11px] text-zinc-500 mt-1">Must be at least 6 characters long</p>
             </div>
-
-            <div className="space-y-2 relative">
-              <label htmlFor="confirmPassword" className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Confirm New Password</label>
-              <div className="relative">
-                <input
-                  id="confirmPassword"
-                  type={showPasswordFields.confirm ? "text" : "password"}
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  required
-                  minLength={6}
-                  className="w-full bg-transparent border-0 border-b-2 border-zinc-200 px-0 py-2 pr-10 text-zinc-900 placeholder:text-zinc-300 focus:ring-0 focus:border-amber-500 outline-none transition-colors"
-                  placeholder="••••••••"
-                />
-                <button
-                  type="button"
-                  aria-label={showPasswordFields.confirm ? "Hide confirm password" : "Show confirm password"}
-                  aria-pressed={showPasswordFields.confirm}
-                  onClick={() => setShowPasswordFields(prev => ({ ...prev, confirm: !prev.confirm }))}
-                  className="absolute right-0 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 transition-colors p-2 outline-none focus-visible:text-amber-500 focus-visible:ring-2 focus-visible:ring-amber-500 rounded"
-                >
-                  {showPasswordFields.confirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
-              <div aria-live="polite">
-                {newPassword && confirmPassword && newPassword !== confirmPassword && (
-                  <p className="text-amber-600 text-[11px] mt-1 font-medium">Passwords don't match</p>
-                )}
-              </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="sec-confirm-pw">Confirm New Password</Label>
+              <Input
+                id="sec-confirm-pw"
+                type="password"
+                minLength={8}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                required
+              />
             </div>
-
-            <button
-              type="submit"
-              disabled={passwordLoading || (newPassword !== confirmPassword && newPassword !== "")}
-              className="bg-zinc-950 text-zinc-50 py-2.5 px-6 font-medium transition-all hover:bg-zinc-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 disabled:opacity-70 disabled:cursor-not-allowed border-b-[3px] border-amber-500 active:translate-y-[1px] active:border-b-2 text-sm"
-            >
-              {passwordLoading ? "Updating..." : isSocialOnly ? "Set password" : "Update password"}
-            </button>
+            <Button type="submit" disabled={passwordLoading}>
+              {passwordLoading && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              Update Password
+            </Button>
           </form>
         </CardContent>
       </Card>
 
-      {/* Data Export & Account Deletion */}
-      <Card className="bg-[#FDFBF7] border-zinc-200 shadow-sm rounded-none">
-        <CardHeader className="border-b border-zinc-100 pb-4">
-          <CardTitle className="text-xl font-serif text-zinc-900 flex items-center gap-2">
-            <Download className="h-4 w-4 text-zinc-600" />
-            Data export
+      {/* Change Email */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base flex items-center gap-2">
+            <Mail className="h-4 w-4 text-primary" /> Request Email Change
           </CardTitle>
+          <CardDescription>Current email: {overview?.email || user?.email || "—"}</CardDescription>
         </CardHeader>
-        <CardContent className="pt-6">
-          <p className="text-sm text-zinc-600 mb-6">
-            Download a complete JSON and CSV export of everything tied to your account across all modules (profile, applications, logs, notes, etc). This will be prepared in the background and emailed to you.
-          </p>
-          <button
-            onClick={handleExportData}
-            disabled={exportLoading}
-            className="bg-white border-2 border-zinc-200 text-zinc-900 py-2.5 px-6 font-medium transition-all hover:bg-zinc-50 hover:border-zinc-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 disabled:opacity-70 text-sm"
-          >
-            {exportLoading ? "Requesting..." : "Download your data"}
-          </button>
+        <CardContent>
+          <form onSubmit={handleEmailChange} className="space-y-3 max-w-md">
+            <div className="space-y-1.5">
+              <Label htmlFor="sec-new-email">New Email Address</Label>
+              <Input id="sec-new-email" type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} required />
+            </div>
+            {!isSocialOnly && (
+              <div className="space-y-1.5">
+                <Label htmlFor="sec-email-pw">Current Password</Label>
+                <Input
+                  id="sec-email-pw"
+                  type="password"
+                  value={emailCurrentPassword}
+                  onChange={(e) => setEmailCurrentPassword(e.target.value)}
+                  required
+                />
+              </div>
+            )}
+            <Button type="submit" variant="outline" disabled={emailLoading}>
+              {emailLoading && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              Send Confirmation Email
+            </Button>
+          </form>
         </CardContent>
       </Card>
 
-      {/* Danger Zone */}
-      <Card className="bg-[#FDFBF7] border-red-200 shadow-sm rounded-none">
-        <CardHeader className="border-b border-red-100 pb-4">
-          <CardTitle className="text-xl font-serif text-red-800 flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 text-red-600" />
-            Delete account
+      {/* Recent Security & Login Activity */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base flex items-center gap-2">
+            <Clock className="h-4 w-4 text-primary" /> Recent Login &amp; Security Activity
           </CardTitle>
+          <CardDescription>Recorded security events from your account history.</CardDescription>
         </CardHeader>
-        <CardContent className="pt-6">
-          {!showDeleteConfirm ? (
-            <div>
-              <p className="text-sm text-zinc-600 mb-6">
-                Permanently erase your account, active sessions, and all module data. This action is irreversible after the 14-day grace period.
-              </p>
-              <button
-                onClick={() => setShowDeleteConfirm(true)}
-                className="bg-white border-2 border-red-200 text-red-700 py-2.5 px-6 font-medium transition-all hover:bg-red-50 hover:border-red-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 text-sm"
-              >
-                Delete account
-              </button>
-            </div>
+        <CardContent className="space-y-2 text-xs">
+          {(overview?.recentActivity || []).length === 0 ? (
+            <p className="text-sm text-muted-foreground">No security events recorded yet.</p>
           ) : (
-            <div className="space-y-6">
-              <div className="bg-red-50 border-l-4 border-red-500 p-4">
-                <p className="text-red-900 text-sm font-medium mb-2">Proceed with caution</p>
-                <p className="text-red-800 text-sm">
-                  Your account, active sessions, and all data will be scheduled for permanent deletion. 
-                  Your account will be permanently deleted in 14 days. Contact support before then if you change your mind.
-                </p>
+            overview!.recentActivity.map((ev) => (
+              <div key={ev._id} className="flex items-center justify-between rounded-md border p-2.5">
+                <div>
+                  <span className="font-medium capitalize">{ev.eventType.replace(/_/g, " ")}</span>
+                  <div className="text-muted-foreground line-clamp-1">{ev.userAgent || "Web client"}</div>
+                </div>
+                <span className="text-muted-foreground shrink-0">{new Date(ev.createdAt).toLocaleString()}</span>
               </div>
-
-              <form onSubmit={handleDeleteAccount} className="space-y-6">
-                <div className="space-y-2 relative">
-                  <label htmlFor="deleteEmailConfirm" className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
-                    Type your email to confirm
-                  </label>
-                  <input
-                    id="deleteEmailConfirm"
-                    type="email"
-                    value={deleteEmailConfirm}
-                    onChange={(e) => setDeleteEmailConfirm(e.target.value)}
-                    required
-                    className="w-full bg-transparent border-0 border-b-2 border-zinc-200 px-0 py-2 text-zinc-900 placeholder:text-zinc-300 focus:ring-0 focus:border-red-500 outline-none transition-colors"
-                    placeholder={user?.email}
-                  />
-                </div>
-
-                <div className="flex gap-4">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowDeleteConfirm(false);
-                      setDeleteEmailConfirm("");
-                    }}
-                    className="bg-zinc-100 text-zinc-600 py-2.5 px-6 font-medium transition-all hover:bg-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-500 text-sm"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={deleteLoading || deleteEmailConfirm !== user?.email}
-                    className="bg-red-950 text-red-50 py-2.5 px-6 font-medium transition-all hover:bg-red-900 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 border-b-[3px] border-red-500 active:translate-y-[1px] active:border-b-2 text-sm"
-                  >
-                    {deleteLoading ? "Deleting..." : "Delete my account"}
-                  </button>
-                </div>
-              </form>
-            </div>
+            ))
           )}
         </CardContent>
       </Card>

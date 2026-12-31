@@ -23,6 +23,7 @@ import {
   GraduationCap,
   Home,
   LayoutDashboard,
+  LifeBuoy,
   Megaphone,
   Menu,
   MessageSquare,
@@ -66,6 +67,7 @@ import {
   GovernanceInstitutionPanel,
   GovernanceOperationsPanel,
 } from "@/components/admin/governance/GovernanceCampusCommsOpsPanel";
+import { GovernanceSupportFeedbackPanel } from "@/components/admin/governance/GovernanceSupportFeedbackPanel";
 import { useAdmin } from "@/hooks/useAdmin";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -303,6 +305,12 @@ const AdminPanel = () => {
           icon: FileSearch,
           show: hasPermission("view_audit_logs"),
         },
+        {
+          id: "support",
+          label: "Support & Feedback",
+          icon: LifeBuoy,
+          show: hasPermission("moderate_reports") || hasPermission("view_users"),
+        },
       ],
     },
     {
@@ -515,6 +523,7 @@ const AdminPanel = () => {
             {activeSection === "announcements" && <GovernanceAnnouncementsPanel />}
             {activeSection === "health" && <GovernanceOperationsPanel hasPermission={hasPermission} />}
             {activeSection === "audit" && <GovernanceAuditLogsPanel />}
+            {activeSection === "support" && <GovernanceSupportFeedbackPanel />}
 
             {activeSection === "pending-requests" && (
               <div className="grid md:grid-cols-2 gap-6">

@@ -149,6 +149,11 @@ const AMADetailPage = lazy(() => import("./pages/AMADetailPage"));
 const NotificationSettings = lazy(() => import("./pages/NotificationSettings"));
 const AccountSettings = lazy(() => import("./pages/AccountSettings"));
 const ProfileSettings = lazy(() => import("./pages/ProfileSettings"));
+const PrivacySettings = lazy(() => import("./pages/PrivacySettings"));
+const PreferencesSettings = lazy(() => import("./pages/PreferencesSettings"));
+const SecuritySettingsPage = lazy(() => import("./pages/SecuritySettingsPage"));
+const HelpCenterPage = lazy(() => import("./pages/HelpCenterPage"));
+const SupportTicketsPage = lazy(() => import("./pages/SupportTicketsPage"));
 const UserProfile = lazy(() => import("./pages/UserProfile"));
 const People = lazy(() => import("./pages/People"));
 const Communities = lazy(() => import("./pages/Communities"));
@@ -445,9 +450,15 @@ const App = () => (
           <Route path="/profile" element={<ProtectedRoute><UserProfile /></ProtectedRoute>} />
           <Route path="/profile/:id" element={<UserProfile />} />
           <Route path="/settings" element={<ProtectedRoute><ProfileSettings /></ProtectedRoute>} />
+          <Route path="/settings/privacy" element={<ProtectedRoute><PrivacySettings /></ProtectedRoute>} />
+          <Route path="/settings/preferences" element={<ProtectedRoute><PreferencesSettings /></ProtectedRoute>} />
+          <Route path="/settings/security" element={<ProtectedRoute><SecuritySettingsPage /></ProtectedRoute>} />
           <Route path="/notifications" element={<ProtectedRoute><NotificationsPage /></ProtectedRoute>} />
           <Route path="/settings/notifications" element={<ProtectedRoute><NotificationSettings /></ProtectedRoute>} />
           <Route path="/settings/account" element={<ProtectedRoute><AccountSettings /></ProtectedRoute>} />
+          <Route path="/help" element={<HelpCenterPage />} />
+          <Route path="/support" element={<ProtectedRoute><SupportTicketsPage /></ProtectedRoute>} />
+          <Route path="/feedback" element={<ProtectedRoute><SupportTicketsPage /></ProtectedRoute>} />
           <Route path="/institutions/scholarships/:id/allocation" element={<ProtectedRoute><InstitutionAllocation /></ProtectedRoute>} />
 
           <Route path="/public/testimonial/:token" element={<PublicTestimonialForm />} />

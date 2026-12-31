@@ -1,0 +1,261 @@
+import React from "react";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { TooltipProvider } from "@/components/ui/tooltip";
+
+import OnboardingFlow from "@/pages/OnboardingFlow";
+import HelpCenterPage from "@/pages/HelpCenterPage";
+import SupportTicketsPage from "@/pages/SupportTicketsPage";
+import PreferencesSettings from "@/pages/PreferencesSettings";
+import { GovernanceSupportFeedbackPanel } from "@/components/admin/governance/GovernanceSupportFeedbackPanel";
+
+const mockFetchUser = vi.fn().mockResolvedValue(undefined);
+const mockSaveOnboardingState = vi.fn().mockResolvedValue({ message: "Saved", user: {} });
+const mockCreateSupportTicket = vi.fn().mockResolvedValue({
+  ticket: { _id: "tk_new", ticketNumber: "SH-9001", subject: "Need help", status: "open", priority: "medium", replies: [] },
+});
+const mockVoteHelpArticle = vi.fn().mockResolvedValue({ slug: "getting-started-onboarding", helpfulCount: 4, notHelpfulCount: 0 });
+const mockUpdateAdminTicket = vi.fn().mockResolvedValue({
+  ticket: { _id: "tk_1", ticketNumber: "SH-1001", subject: "Login issue", category: "account_access", priority: "high", status: "in_progress", description: "Help", replies: [] },
+});
+
+vi.mock("@/hooks/useAuth", () => ({
+  useAuth: () => ({
+    user: {
+      id: "user_1",
+      email: "alex@studenthub.test",
+      full_name: "Alex Student",
+      username: "alex_s",
+      role: "student",
+    },
+    token: "test-token",
+    loading: false,
+    fetchUser: mockFetchUser,
+    signOut: vi.fn(),
+  }),
+}));
+
+vi.mock("@/hooks/useAdminGovernance", () => ({
+  fetchPublicInstitutionalConfig: vi.fn().mockResolvedValue({
+    collegeInfo: { name: "State Institute of Tech" },
+    departments: [{ name: "Computer Science", code: "CSE" }],
+    academicYears: ["1st Year", "2nd Year", "3rd Year", "Final Year"],
+    semesters: ["Sem 1", "Sem 5"],
+    sections: ["A", "B"],
+  }),
+}));
+
+vi.mock("@/hooks/usePhase9Ux", () => ({
+  applyClientUxPreferences: vi.fn(),
+  fetchOnboardingState: vi.fn().mockResolvedValue({
+    hasCompletedOnboarding: false,
+    onboardingProgress: { currentStep: 3, completedSteps: ["welcome", "basic_profile"], skippedSteps: [], dismissedBanner: false },
+    onboardingPreferences: { primary_goal: "Placement & Career Prep", learning_style: "Mix of Both", time_availability: "5-10 hrs", six_month_goals: [] },
+    completionPct: 45,
+    profile: { full_name: "Alex Student", username: "alex_s", university: "State Institute of Tech", department: "Computer Science (CSE)", skills: [], interestTags: [] },
+  }),
+  saveOnboardingState: (...args: any[]) => mockSaveOnboardingState(...args),
+  fetchUserUxPreferences: vi.fn().mockResolvedValue({
+    userPreferences: {
+      theme: "system",
+      timezone: "UTC",
+      dateFormat: "MMM d, yyyy",
+      timeFormat: "12h",
+      reducedMotion: "system",
+      fontSize: "default",
+      highContrast: false,
+    },
+    locale: "en",
+  }),
+  updateUserUxPreferences: vi.fn().mockResolvedValue({
+    userPreferences: { theme: "dark", timezone: "UTC", dateFormat: "MMM d, yyyy", timeFormat: "12h", reducedMotion: "reduce", fontSize: "large", highContrast: false },
+    locale: "en",
+  }),
+  fetchDashboardPreferences: vi.fn().mockResolvedValue({
+    dashboardPreferences: {
+      layout: "balanced",
+      widgetVisibility: {
+        onboardingPrompt: true,
+        statsOverview: true,
+        peopleSuggestions: true,
+        scheduleCalendar: true,
+        recentActivity: true,
+        learningSummary: true,
+        careerSummary: true,
+        aiQuickWidget: true,
+        supportUpdates: true,
+      },
+      widgetOrder: ["statsOverview", "scheduleCalendar"],
+      quickShortcuts: ["learning", "communities"],
+      preferredSubjects: ["Systems"],
+      opportunityInterests: [],
+      communityInterests: [],
+    },
+  }),
+  updateDashboardPreferences: vi.fn().mockResolvedValue({ dashboardPreferences: { layout: "compact" } }),
+  resetDashboardPreferences: vi.fn().mockResolvedValue({
+    dashboardPreferences: {
+      layout: "balanced",
+      widgetVisibility: {
+        onboardingPrompt: true,
+        statsOverview: true,
+        peopleSuggestions: true,
+        scheduleCalendar: true,
+        recentActivity: true,
+        learningSummary: true,
+        careerSummary: true,
+        aiQuickWidget: true,
+        supportUpdates: true,
+      },
+      widgetOrder: ["statsOverview", "scheduleCalendar"],
+      quickShortcuts: ["learning"],
+      preferredSubjects: [],
+      opportunityInterests: [],
+      communityInterests: [],
+    },
+  }),
+  fetchHelpArticles: vi.fn().mockResolvedValue({
+    articles: [
+      {
+        slug: "getting-started-onboarding",
+        category: "getting_started",
+        categoryLabel: "Getting Started",
+        title: "Getting Started & Personalizing Your Command Center",
+        summary: "Complete or resume onboarding steps.",
+        routeHref: "/onboarding",
+        relatedSlugs: [],
+        body: ["Use /onboarding to set your academic stage and learning goals."],
+        faqs: [{ q: "Can I skip?", a: "Yes, optional steps can be skipped." }],
+        helpfulCount: 3,
+        notHelpfulCount: 0,
+      },
+    ],
+    categories: [{ id: "all", label: "All Topics" }, { id: "getting_started", label: "Getting Started" }],
+  }),
+  voteHelpArticle: (...args: any[]) => mockVoteHelpArticle(...args),
+  fetchMySupportTickets: vi.fn().mockResolvedValue({
+    tickets: [
+      {
+        _id: "tk_1",
+        ticketNumber: "SH-1001",
+        subject: "Issue uploading transcript",
+        category: "technical_issue",
+        priority: "medium",
+        status: "open",
+        description: "Upload timed out.",
+        replies: [],
+      },
+    ],
+    total: 1,
+    page: 1,
+    pages: 1,
+  }),
+  createSupportTicket: (...args: any[]) => mockCreateSupportTicket(...args),
+  replySupportTicket: vi.fn().mockResolvedValue({ ticket: {} }),
+  reopenSupportTicket: vi.fn().mockResolvedValue({ ticket: {} }),
+  fetchMyProductFeedback: vi.fn().mockResolvedValue({ feedback: [], total: 0, page: 1, pages: 1 }),
+  submitProductFeedback: vi.fn().mockResolvedValue({ feedback: { _id: "fb_1", title: "Idea" } }),
+  fetchAdminSupportTickets: vi.fn().mockResolvedValue({
+    tickets: [
+      {
+        _id: "tk_1",
+        ticketNumber: "SH-1001",
+        subject: "Login issue",
+        category: "account_access",
+        priority: "high",
+        status: "open",
+        description: "Help logging in",
+        userId: { full_name: "Alex", email: "alex@studenthub.test" },
+        replies: [],
+      },
+    ],
+  }),
+  updateAdminSupportTicket: (...args: any[]) => mockUpdateAdminTicket(...args),
+  fetchAdminProductFeedback: vi.fn().mockResolvedValue({
+    feedback: [
+      {
+        _id: "fb_1",
+        title: "Add keyboard cheat sheet",
+        category: "feature_request",
+        description: "Would help power users",
+        status: "submitted",
+        userId: { full_name: "Alex" },
+      },
+    ],
+  }),
+  updateAdminProductFeedback: vi.fn().mockResolvedValue({ feedback: { _id: "fb_1", status: "planned" } }),
+}));
+
+vi.mock("@/components/layout/Header", () => ({
+  Header: () => <header>MockHeader</header>,
+}));
+
+vi.mock("@/pages/SettingsLayout", () => ({
+  SettingsLayout: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+}));
+
+function wrap(ui: React.ReactElement) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <TooltipProvider>
+        <MemoryRouter>{ui}</MemoryRouter>
+      </TooltipProvider>
+    </QueryClientProvider>
+  );
+}
+
+describe("Phase 9 Frontend UX, Onboarding, Preferences, Help & Support", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("resumes 7-stage onboarding at saved step and persists progress", async () => {
+    wrap(<OnboardingFlow />);
+    await waitFor(() => expect(screen.getByText(/Stage 3 of 7/i)).toBeTruthy());
+    expect(screen.getByText(/Academic Information/i)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /Save & Continue/i }));
+    await waitFor(() => expect(mockSaveOnboardingState).toHaveBeenCalled());
+  });
+
+  it("renders grounded Help Center articles and submits helpful vote", async () => {
+    wrap(<HelpCenterPage />);
+    await waitFor(() =>
+      expect(screen.getAllByText(/Getting Started & Personalizing Your Command Center/i).length).toBeGreaterThanOrEqual(1)
+    );
+    const yesBtn = screen.getByRole("button", { name: /Yes \(3\)/i });
+    fireEvent.click(yesBtn);
+    await waitFor(() => expect(mockVoteHelpArticle).toHaveBeenCalledWith("getting-started-onboarding", true));
+  });
+
+  it("renders student Support & Feedback console and creates support ticket", async () => {
+    wrap(<SupportTicketsPage />);
+    await waitFor(() => expect(screen.getAllByText(/Issue uploading transcript/i).length).toBeGreaterThanOrEqual(1));
+
+    fireEvent.change(screen.getByPlaceholderText(/Cannot access placement drive pass/i), {
+      target: { value: "Need assistance with calendar sync" },
+    });
+    fireEvent.change(screen.getByPlaceholderText(/Include clear steps or context/i), {
+      target: { value: "Events show wrong offset." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Submit Ticket/i }));
+
+    await waitFor(() => expect(mockCreateSupportTicket).toHaveBeenCalled());
+  });
+
+  it("renders Dashboard & UX Preferences customization controls", async () => {
+    wrap(<PreferencesSettings />);
+    await waitFor(() => expect(screen.getByText(/Appearance, Language & Accessibility/i)).toBeTruthy());
+    expect(screen.getByText(/Dashboard Layout/i)).toBeTruthy();
+  });
+
+  it("renders Admin Governance Support & Feedback panel with valid workflow states", async () => {
+    wrap(<GovernanceSupportFeedbackPanel />);
+    await waitFor(() => expect(screen.getByText(/Login issue/i)).toBeTruthy());
+    fireEvent.change(screen.getByLabelText("Ticket status"), { target: { value: "in_progress" } });
+    await waitFor(() => expect(mockUpdateAdminTicket).toHaveBeenCalledWith("tk_1", { status: "in_progress" }));
+  });
+});

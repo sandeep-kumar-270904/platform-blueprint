@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
 import { SettingsLayout } from "./SettingsLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -39,6 +40,9 @@ export default function ProfileSettings() {
     university: "",
     department: "",
     degree: "",
+    academicYear: "",
+    semester: "",
+    section: "",
     graduation_year: "",
     avatar_url: "",
     skillsText: "",
@@ -76,6 +80,9 @@ export default function ProfileSettings() {
         university: user.university || "",
         department: user.department || "",
         degree: user.degree || "",
+        academicYear: user.academicYear || "",
+        semester: user.semester || "",
+        section: user.section || "",
         graduation_year: user.graduation_year ? String(user.graduation_year) : "",
         avatar_url: user.avatar_url || "",
         skillsText: skillsArr.join(", "),
@@ -154,6 +161,9 @@ export default function ProfileSettings() {
         university: formData.university,
         department: formData.department,
         degree: formData.degree,
+        academicYear: formData.academicYear,
+        semester: formData.semester,
+        section: formData.section,
         graduation_year: formData.graduation_year ? Number(formData.graduation_year) : undefined,
         avatar_url: formData.avatar_url,
         skills,
@@ -277,6 +287,18 @@ export default function ProfileSettings() {
                 <Input id="degree" name="degree" value={formData.degree} onChange={handleChange} placeholder="B.Tech / B.S." />
               </div>
               <div className="space-y-2">
+                <Label htmlFor="academicYear">Academic Year</Label>
+                <Input id="academicYear" name="academicYear" value={formData.academicYear} onChange={handleChange} placeholder="3rd Year" />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="semester">Semester</Label>
+                <Input id="semester" name="semester" value={formData.semester} onChange={handleChange} placeholder="Sem 5" />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="section">Section</Label>
+                <Input id="section" name="section" value={formData.section} onChange={handleChange} placeholder="A" />
+              </div>
+              <div className="space-y-2">
                 <Label htmlFor="graduation_year">Graduation Year</Label>
                 <Input id="graduation_year" name="graduation_year" type="number" value={formData.graduation_year} onChange={handleChange} placeholder="2027" />
               </div>
@@ -315,7 +337,7 @@ export default function ProfileSettings() {
               Privacy &amp; Messaging Controls
             </CardTitle>
             <CardDescription>
-              Control who can discover your profile, see your details, or send direct messages.
+              Control who can discover your profile, see your details, or send direct messages. For full searchability and granular visibility controls, open <Link to="/settings/privacy" className="text-primary underline underline-offset-2">Privacy &amp; Data Settings</Link>.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">

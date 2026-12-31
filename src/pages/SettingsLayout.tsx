@@ -1,7 +1,7 @@
 import React from "react";
 import { Header } from "@/components/layout/Header";
 import { Link, useLocation } from "react-router-dom";
-import { User, Bell, Shield, Sparkles, Code2 } from "lucide-react";
+import { User, Bell, Shield, Sparkles, Code2, Lock, SlidersHorizontal, LifeBuoy, UserCog } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const sidebarNavItems = [
@@ -11,14 +11,29 @@ const sidebarNavItems = [
     icon: User,
   },
   {
-    title: "Account",
-    href: "/settings/account",
-    icon: Shield,
+    title: "Privacy & Data",
+    href: "/settings/privacy",
+    icon: Lock,
+  },
+  {
+    title: "Preferences & Dashboard",
+    href: "/settings/preferences",
+    icon: SlidersHorizontal,
   },
   {
     title: "Notifications",
     href: "/settings/notifications",
     icon: Bell,
+  },
+  {
+    title: "Security",
+    href: "/settings/security",
+    icon: Shield,
+  },
+  {
+    title: "Account & Lifecycle",
+    href: "/settings/account",
+    icon: UserCog,
   },
   {
     title: "AI & Key Vault",
@@ -29,6 +44,11 @@ const sidebarNavItems = [
     title: "Developer Tools",
     href: "/resume/developer",
     icon: Code2,
+  },
+  {
+    title: "Help & Support",
+    href: "/support",
+    icon: LifeBuoy,
   },
 ];
 
