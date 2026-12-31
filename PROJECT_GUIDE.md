@@ -21,6 +21,10 @@ This guide is designed so you can **explain StudentHub clearly** (in demos, inte
 | **Events & Campus Activity** | Multi-mode events (`in_person`, `online`, `hybrid`), Draft/Publish/Reschedule/Cancel workflows, host approval/waitlist queue, announcements, HMAC-SHA256 QR passes (`sh_evt.*`) & check-in console (`/events`, `/events/create`, `/events/:id/manage`). | `Event`, `EventRegistration`, `EventAttendance`, `eventAccessService.js` |
 | **Unified Calendar & Reminders** | Single student schedule view (`Month`, `Week`, `Day`, `Agenda`) aggregating Events, Classrooms, Study Rooms, Study Group Sessions, Team Meetings & Private Personal Reminders + RFC 5545 `.ics` export (`/calendar`). | `PersonalReminder`, `/api/calendar/entries`, `/api/reminders`, `CalendarPage.tsx` |
 | **Email Services** | StudentHub welcome email on signup/OAuth, verification + resend flow, invite emails, 15-min classroom & 24h/1h event reminders, job/connection alerts, and XSS-safe templates over SMTP, Resend API, or Gmail OAuth2/App Password. | `emailService.js`, `VerifyEmail.tsx`, `/api/admin/email-status` |
+| **Opportunities & Placement Drives** | Student opportunity discovery, honest eligibility evaluation, ATS resume tracking, placement drive registration, round progression, and placement admin review/scheduling (`/opportunities`, `/placement/drives`, `/placement/admin/drives`, `/admin/career-opportunities`). | `Job`, `PlacementDrive`, `PlacementRegistration`, `opportunities.js`, `placementDrives.js` |
+| **Learning Workspace** | Subject/course organization, study plans, learning goals, academic tasks, shared notes/resources, and progress tracking (`/learning`). | `StudyPlan`, `LearningGoal`, `AcademicTask`, `/api/learning` |
+| **AI Assistant & Vault** | Context-aware Gemini / OpenAI-compatible chat, 14+ academic & career tools, document/PDF intelligence, and AES-256-GCM encrypted key vault (`/ai`). | `AIProviderConfig`, `AIUsageRecord`, `aiAssistant.js`, `aiUsageService.js` |
+| **Governance & RBAC Admin** | 10-role / 23-permission RBAC governance, department-scoped admin isolation, user & institutional config, unified reporting/moderation center, targeted announcements with cron scheduler, immutable `GovernanceAuditLog`, live platform health, and scoped global search (`/admin`). | `rbac.js`, `adminGovernance.js`, `GovernanceAuditLog`, `PlatformAnnouncement`, `announcementCron.js` |
 | **People & Connections** | Student discovery, connection requests, mutual friends, 1:1 direct messages, and tokenized friend/group/community/classroom invites. | `Connection`, `DirectMessage`, `Invite` |
 
 ### Key Architecture Decisions You Should Highlight
@@ -45,17 +49,17 @@ platform-blueprint/
 │   ├── components/             # 349 reusable UI & domain components
 │   ├── config/navigation.ts    # Centralized role-aware navigation & routes
 │   ├── hooks/                  # API hooks (useAuth, useCommandCenterData, usePhase1Social, usePhase2Communities, ...)
-│   ├── pages/                  # 168 route-level page modules
-│   └── tests/                  # Vitest + React Testing Library suites (15 test files, 66 tests)
+│   ├── pages/                  # Route-level page modules
+│   └── tests/                  # Vitest + React Testing Library suites (25 test files, 103 tests)
 ├── backend/                    # Express 5 + Mongoose 9 + Socket.IO server
 │   ├── config/secrets.js       # Production secret validation
 │   ├── controllers/            # Domain request handlers
-│   ├── jobs/ & workers/        # Cron reminders & slot/quote expiration cleanup
-│   ├── middleware/             # auth, optionalAuth, roleAuth, sanitize, rate limiters
-│   ├── models/                 # 278 Mongoose schemas
-│   ├── routes/                 # 171 Express route modules (server.js mounts all /api/* routes)
-│   ├── services/               # 38 domain services (RBAC, notifications, invites, email, Gemini, payments)
-│   └── tests/                  # Jest + Supertest + MongoMemoryServer suites (19 suites, 76 tests)
+│   ├── jobs/ & workers/        # Cron reminders, announcement scheduler & slot/quote expiration cleanup
+│   ├── middleware/             # auth, optionalAuth, rbac, sanitize, rate limiters
+│   ├── models/                 # Mongoose schemas (including GovernanceAuditLog, InstitutionalConfig, PlatformAnnouncement)
+│   ├── routes/                 # Express route modules (server.js mounts all /api/* routes)
+│   ├── services/               # Domain services (RBAC, notifications, invites, email, Gemini, payments)
+│   └── tests/                  # Jest + Supertest + MongoMemoryServer suites (29 suites, 132 tests)
 ├── docs/                       # Architecture, DB, API, security, and audit runbooks
 ├── .github/workflows/ci.yml    # Automated lint, typecheck, test, syntax, and build CI gate
 ├── DEPLOYMENT_GUIDE.md         # Vercel + Render + MongoDB Atlas checklist
@@ -87,10 +91,10 @@ npm run verify
 What `npm run verify` runs in order:
 1. `npm run typecheck` — `tsc -p tsconfig.app.json --noEmit` (catches missing types, broken imports, prop mismatches)
 2. `npm run lint` — `eslint .` (catches hook/lint issues across `src/`, ignoring `dist/` and `coverage/`)
-3. `npm test` — `vitest run` (runs all `15` frontend test suites / `66` tests)
+3. `npm test` — `vitest run` (runs all `25` frontend test files / `103` tests)
 4. `npm run check:backend` — validates JS syntax (`node --check`) on every `.js` file under `backend/`
 5. `npm run build` — compiles production Vite bundle + PWA service worker (`dist/` + `dist/sw.js`)
-6. `cd backend && npm test` — runs all `19` backend Jest integration & security suites (`76` tests) against `MongoMemoryServer`
+6. `cd backend && npm test` — runs all `29` backend Jest integration & security suites (`132` tests) against `MongoMemoryServer`
 
 ---
 
