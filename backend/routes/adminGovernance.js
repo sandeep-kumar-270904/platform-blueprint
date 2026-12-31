@@ -166,8 +166,90 @@ router.post('/reports', authMiddleware, isNotBanned, reportSubmitLimiter, async 
 // All endpoints below require authenticated administrative governance access
 router.use(authMiddleware, requireGovernanceAccess());
 
+// Safe short-lived response cache keyed by governance identity (role + department + permissions + query)
+const DASHBOARD_CACHE_TTL_MS = 25 * 1000;
+const dashboardCache = new Map();
+
+function invalidateDashboardCache() {
+  dashboardCache.clear();
+}
+
+router.use((req, res, next) => {
+  if (req.method !== 'GET') {
+    res.on('finish', () => {
+      if (res.statusCode < 400) invalidateDashboardCache();
+    });
+  }
+  next();
+});
+
+function buildDashboardCacheKey(req, prefix) {
+  const perms = [...(req.governance?.permissions || [])].sort().join(',');
+  const dept = req.governance?.role === 'department_admin' ? req.governance?.user?.department || '' : '*';
+  return `${prefix}|role:${req.governance?.role}|dept:${dept}|perms:${perms}|q:${JSON.stringify(req.query || {})}`;
+}
+
+function getCachedDashboardPayload(req, key) {
+  const bypass = req.query.refresh === '1' || req.query.refresh === 'true';
+  const testBypass = process.env.NODE_ENV === 'test' && req.query.useCache !== '1';
+  if (bypass || testBypass) return null;
+  const entry = dashboardCache.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    dashboardCache.delete(key);
+    return null;
+  }
+  return entry.payload;
+}
+
+function setCachedDashboardPayload(req, key, payload) {
+  const testBypass = process.env.NODE_ENV === 'test' && req.query.useCache !== '1';
+  if (testBypass) return;
+  if (dashboardCache.size >= 150) {
+    const firstKey = dashboardCache.keys().next().value;
+    if (firstKey) dashboardCache.delete(firstKey);
+  }
+  dashboardCache.set(key, { payload, expiresAt: Date.now() + DASHBOARD_CACHE_TTL_MS });
+}
+
+function buildTimeSeriesWindow(range) {
+  const now = new Date();
+  if (range === 'all') {
+    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1));
+    const buckets = [];
+    for (let i = 0; i < 12; i++) {
+      const d = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + i, 1));
+      buckets.push(d.toISOString().slice(0, 7)); // YYYY-MM
+    }
+    return { since: start, dateFormat: '%Y-%m', bucketUnit: 'month', buckets };
+  }
+  const days = range === '7d' ? 7 : range === '90d' ? 90 : 30;
+  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - (days - 1)));
+  const buckets = [];
+  for (let i = 0; i < days; i++) {
+    const d = new Date(start.getTime() + i * 24 * 60 * 60 * 1000);
+    buckets.push(d.toISOString().slice(0, 10)); // YYYY-MM-DD
+  }
+  return { since: start, dateFormat: '%Y-%m-%d', bucketUnit: 'day', buckets };
+}
+
+function countByDateField(Model, match, field, dateFormat) {
+  return Model.aggregate([
+    { $match: match },
+    { $group: { _id: { $dateToString: { format: dateFormat, date: `$${field}` } }, count: { $sum: 1 } } },
+  ]);
+}
+
+function toCountMap(rows = []) {
+  const map = new Map();
+  for (const r of rows) {
+    if (r && r._id) map.set(String(r._id), r.count || 0);
+  }
+  return map;
+}
+
 // ---------------------------------------------------------------------------
-// 2. GOVERNANCE IDENTITY & OVERVIEW DASHBOARD
+// 2. GOVERNANCE IDENTITY, OVERVIEW DASHBOARD, PAGINATED ACTIVITY & ANALYTICS
 // ---------------------------------------------------------------------------
 
 router.get('/me', async (req, res) => {
@@ -187,81 +269,207 @@ router.get('/me', async (req, res) => {
 router.get('/overview', async (req, res) => {
   try {
     const range = ['7d', '30d', '90d', 'all'].includes(req.query.range) ? req.query.range : '30d';
+    const activityPage = Math.max(1, parseInt(req.query.activityPage, 10) || 1);
+    const activityLimit = Math.min(25, Math.max(5, parseInt(req.query.activityLimit, 10) || 8));
+    const activityCategory = String(req.query.activityCategory || 'all');
+
+    const cacheKey = buildDashboardCacheKey(req, 'overview');
+    const cached = getCachedDashboardPayload(req, cacheKey);
+    if (cached) return res.json({ ...cached, cached: true });
+
     const since = parseRangeSince(range);
     const activeCutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
     const perms = new Set(req.governance.permissions);
     const isSuper = req.governance.role === 'super_admin';
     const allow = (p) => isSuper || perms.has(p);
 
+    const canViewUsers = allow('view_users') || allow('verify_profiles') || allow('manage_users');
+    const canViewReports = allow('moderate_reports');
+    const canViewApprovals =
+      allow('approve_resources') ||
+      allow('moderate_content') ||
+      allow('manage_events') ||
+      allow('publish_opportunities');
+    const canViewResources = allow('approve_resources') || allow('moderate_content') || allow('view_analytics');
+    const canViewOpportunities =
+      allow('publish_opportunities') || allow('manage_placement_drives') || allow('view_analytics');
+    const canViewEvents = allow('manage_events') || allow('view_analytics');
+    const canViewCommunities = allow('manage_communities') || allow('view_analytics') || allow('view_admin_dashboard');
+    const canViewComms = allow('send_announcements') || allow('view_platform_health');
+    const canViewAllAudit = allow('view_audit_logs');
+
+    const deptScope =
+      req.governance.role === 'department_admin' && req.governance.user?.department
+        ? req.governance.user.department
+        : null;
+    const baseUserMatch = { deletedAt: null, ...(deptScope ? { department: deptScope } : {}) };
+
+    const activityFilter = canViewAllAudit ? {} : { actorId: req.governance.userId };
+    if (range !== 'all') activityFilter.createdAt = { $gte: since };
+    if (activityCategory !== 'all') activityFilter.category = activityCategory;
+
     const [
-      totalUsers,
-      activeUsers,
-      suspendedUsers,
-      verifiedUsers,
-      newRegistrations,
-      pendingHostVerifs,
-      pendingGovReports,
-      pendingLegacyReports,
-      pendingJobReports,
-      pendingQuizReports,
-      pendingNewsReports,
-      pendingNotes,
-      pendingResources,
-      pendingEvents,
-      pendingJobs,
-      pendingExperiences,
-      publishedOpportunities,
-      upcomingEvents,
-      totalCommunities,
-      recentPostsCount,
-      recentNotificationsCount,
-      failedEmailsCount,
-      announcementsCount,
+      userFacetArr,
+      reportsCounts,
+      approvalsCounts,
+      resourceSubmissionCounts,
+      opportunitiesCount,
+      upcomingEventsCount,
+      communityCounts,
+      commsCounts,
       recentActivity,
+      activityTotal,
     ] = await Promise.all([
-      User.countDocuments({ deletedAt: null }),
-      User.countDocuments({ deletedAt: null, banned: false, lastActiveAt: { $gte: activeCutoff } }),
-      User.countDocuments({ deletedAt: null, banned: true }),
-      User.countDocuments({ deletedAt: null, $or: [{ isEmailVerified: true }, { institutionVerified: true }] }),
-      User.countDocuments({ deletedAt: null, created_at: { $gte: since } }),
-      User.countDocuments({ deletedAt: null, host_verification_status: 'pending' }),
-      GovernanceReport.countDocuments({ status: { $in: ['submitted', 'under_review', 'assigned', 'action_required'] } }),
-      Report.countDocuments({ status: 'pending' }),
-      JobReport.countDocuments({ status: 'pending' }),
-      QuizReport.countDocuments({ status: 'pending' }),
-      NewsReport.countDocuments({ status: 'pending' }),
-      Note.countDocuments({ moderationStatus: { $in: ['pending', 'flagged'] } }),
-      LearningResource.countDocuments({ status: 'PENDING' }),
-      Event.countDocuments({ status: 'pending_approval' }),
-      Job.countDocuments({ status: 'under_review' }),
-      InterviewExperience.countDocuments({ status: 'pending' }),
-      Job.countDocuments({ status: 'published' }),
-      Event.countDocuments({ status: 'approved', startDate: { $gte: new Date() } }),
-      Community.countDocuments({}),
-      CommunityPost.countDocuments({ createdAt: { $gte: since }, status: 'active' }),
-      Notification.countDocuments({ createdAt: { $gte: since } }),
-      Notification.countDocuments({
-        createdAt: { $gte: since },
-        emailSent: false,
-        emailFailureReason: { $exists: true, $ne: null },
-      }),
-      PlatformAnnouncement.countDocuments({ status: 'sent' }),
-      allow('view_audit_logs')
-        ? GovernanceAuditLog.find().sort({ createdAt: -1 }).limit(12).select('-ipAddress -userAgent').lean()
-        : GovernanceAuditLog.find({ actorId: req.governance.userId })
-            .sort({ createdAt: -1 })
-            .limit(8)
-            .select('-ipAddress -userAgent')
-            .lean(),
+      canViewUsers
+        ? User.aggregate([
+            { $match: baseUserMatch },
+            {
+              $facet: {
+                total: [{ $count: 'count' }],
+                students: [{ $match: { role: { $in: ['user', 'student'] } } }, { $count: 'count' }],
+                active: [{ $match: { banned: false, lastActiveAt: { $gte: activeCutoff } } }, { $count: 'count' }],
+                suspended: [{ $match: { banned: true } }, { $count: 'count' }],
+                verified: [
+                  { $match: { $or: [{ isEmailVerified: true }, { institutionVerified: true }] } },
+                  { $count: 'count' },
+                ],
+                newRegistrations: [{ $match: { created_at: { $gte: since } } }, { $count: 'count' }],
+                pendingHostVerifs: [{ $match: { host_verification_status: 'pending' } }, { $count: 'count' }],
+              },
+            },
+          ])
+        : Promise.resolve(null),
+      canViewReports
+        ? Promise.all([
+            GovernanceReport.countDocuments({
+              status: { $in: ['submitted', 'under_review', 'assigned', 'action_required'] },
+            }),
+            Report.countDocuments({ status: 'pending' }),
+            JobReport.countDocuments({ status: 'pending' }),
+            QuizReport.countDocuments({ status: 'pending' }),
+            NewsReport.countDocuments({ status: 'pending' }),
+          ])
+        : Promise.resolve(null),
+      canViewApprovals
+        ? Promise.all([
+            Note.countDocuments({ moderationStatus: { $in: ['pending', 'flagged'] } }),
+            LearningResource.countDocuments({ status: 'PENDING' }),
+            Event.countDocuments({ status: 'pending_approval' }),
+            Job.countDocuments({ status: 'under_review' }),
+            InterviewExperience.countDocuments({ status: 'pending' }),
+          ])
+        : Promise.resolve(null),
+      canViewResources
+        ? Promise.all([
+            Note.countDocuments({}),
+            LearningResource.countDocuments({}),
+            Note.countDocuments({ created_at: { $gte: since } }),
+            LearningResource.countDocuments({ createdAt: { $gte: since } }),
+          ])
+        : Promise.resolve(null),
+      canViewOpportunities ? Job.countDocuments({ status: 'published' }) : Promise.resolve(null),
+      canViewEvents ? Event.countDocuments({ status: 'approved', startDate: { $gte: new Date() } }) : Promise.resolve(null),
+      canViewCommunities
+        ? Promise.all([
+            Community.countDocuments({}),
+            CommunityPost.countDocuments({ createdAt: { $gte: since }, status: 'active' }),
+          ])
+        : Promise.resolve(null),
+      canViewComms
+        ? Promise.all([
+            Notification.countDocuments({ createdAt: { $gte: since } }),
+            Notification.countDocuments({
+              createdAt: { $gte: since },
+              emailSent: false,
+              emailFailureReason: { $exists: true, $ne: null },
+            }),
+            PlatformAnnouncement.countDocuments({ status: 'sent' }),
+          ])
+        : Promise.resolve(null),
+      GovernanceAuditLog.find(activityFilter)
+        .sort({ createdAt: -1 })
+        .skip((activityPage - 1) * activityLimit)
+        .limit(activityLimit)
+        .select('-ipAddress -userAgent')
+        .lean(),
+      GovernanceAuditLog.countDocuments(activityFilter),
     ]);
 
-    const inactiveUsers = Math.max(0, totalUsers - activeUsers - suspendedUsers);
+    const facet = userFacetArr?.[0];
+    const pickCount = (k) => facet?.[k]?.[0]?.count ?? 0;
 
-    res.json({
+    const totalUsers = canViewUsers ? pickCount('total') : null;
+    const studentsUsers = canViewUsers ? pickCount('students') : null;
+    const activeUsers = canViewUsers ? pickCount('active') : null;
+    const suspendedUsers = canViewUsers ? pickCount('suspended') : null;
+    const verifiedUsers = canViewUsers ? pickCount('verified') : null;
+    const newRegistrations = canViewUsers ? pickCount('newRegistrations') : null;
+    const pendingHostVerifs = canViewUsers ? pickCount('pendingHostVerifs') : null;
+    const inactiveUsers = canViewUsers ? Math.max(0, totalUsers - activeUsers - suspendedUsers) : null;
+
+    const [pendingGovReports, pendingLegacyReports, pendingJobReports, pendingQuizReports, pendingNewsReports] =
+      reportsCounts || [null, null, null, null, null];
+    const pendingModuleReports = canViewReports
+      ? pendingLegacyReports + pendingJobReports + pendingQuizReports + pendingNewsReports
+      : null;
+
+    const [pendingNotes, pendingResources, pendingEvents, pendingJobs, pendingExperiences] =
+      approvalsCounts || [null, null, null, null, null];
+
+    const [notesTotal, resourcesTotal, notesInRange, resourcesInRange] =
+      resourceSubmissionCounts || [null, null, null, null];
+
+    const [totalCommunities, recentPostsCount] = communityCounts || [null, null];
+    const [recentNotificationsCount, failedEmailsCount, announcementsCount] = commsCounts || [null, null, null];
+
+    const payload = {
       range,
       generatedAt: new Date().toISOString(),
+      cached: false,
+      scope: deptScope ? { department: deptScope } : { platformWide: true },
+      availability: {
+        users: {
+          available: canViewUsers,
+          scope: deptScope || 'platform',
+          reason: canViewUsers ? null : 'Restricted: requires users.view or users.verify permission',
+        },
+        moderation: {
+          available: canViewReports,
+          reason: canViewReports ? null : 'Restricted: requires reports.manage permission',
+        },
+        contentApprovals: {
+          available: canViewApprovals,
+          reason: canViewApprovals ? null : 'Restricted: requires content moderation or approval permission',
+        },
+        resources: {
+          available: canViewResources,
+          reason: canViewResources ? null : 'Restricted: requires content.approve or analytics.view permission',
+        },
+        opportunities: {
+          available: canViewOpportunities,
+          reason: canViewOpportunities ? null : 'Restricted: requires opportunities.manage or analytics.view permission',
+        },
+        events: {
+          available: canViewEvents,
+          reason: canViewEvents ? null : 'Restricted: requires events.manage or analytics.view permission',
+        },
+        communities: {
+          available: canViewCommunities,
+          reason: canViewCommunities ? null : 'Restricted: requires communities.manage or analytics.view permission',
+        },
+        communications: {
+          available: canViewComms,
+          reason: canViewComms ? null : 'Restricted: requires announcements.manage or health.view permission',
+        },
+        auditLogs: {
+          available: true,
+          scope: canViewAllAudit ? 'platform' : 'self_actions_only',
+          reason: canViewAllAudit ? null : 'Showing only your own administrative actions',
+        },
+      },
       users: {
         total: totalUsers,
+        students: studentsUsers,
         active: activeUsers,
         inactive: inactiveUsers,
         suspended: suspendedUsers,
@@ -271,9 +479,8 @@ router.get('/overview', async (req, res) => {
       },
       moderation: {
         pendingGovernanceReports: pendingGovReports,
-        pendingModuleReports: pendingLegacyReports + pendingJobReports + pendingQuizReports + pendingNewsReports,
-        totalPendingReports:
-          pendingGovReports + pendingLegacyReports + pendingJobReports + pendingQuizReports + pendingNewsReports,
+        pendingModuleReports,
+        totalPendingReports: canViewReports ? pendingGovReports + pendingModuleReports : null,
       },
       contentApprovals: {
         notes: pendingNotes,
@@ -281,11 +488,21 @@ router.get('/overview', async (req, res) => {
         events: pendingEvents,
         opportunities: pendingJobs,
         interviewExperiences: pendingExperiences,
-        totalPending: pendingNotes + pendingResources + pendingEvents + pendingJobs + pendingExperiences,
+        totalPending: canViewApprovals
+          ? pendingNotes + pendingResources + pendingEvents + pendingJobs + pendingExperiences
+          : null,
+      },
+      resourceSubmissions: {
+        notesTotal,
+        resourcesTotal,
+        total: canViewResources ? notesTotal + resourcesTotal : null,
+        notesInRange,
+        resourcesInRange,
+        inRange: canViewResources ? notesInRange + resourcesInRange : null,
       },
       platformActivity: {
-        publishedOpportunities,
-        upcomingEvents,
+        publishedOpportunities: opportunitiesCount,
+        upcomingEvents: upcomingEventsCount,
         communitiesCount: totalCommunities,
         recentCommunityPosts: recentPostsCount,
         notificationsSent: recentNotificationsCount,
@@ -293,9 +510,351 @@ router.get('/overview', async (req, res) => {
         announcementsPublished: announcementsCount,
       },
       recentActivity,
-    });
+      activityPagination: {
+        page: activityPage,
+        limit: activityLimit,
+        total: activityTotal,
+        pages: Math.max(1, Math.ceil(activityTotal / activityLimit)),
+      },
+    };
+
+    setCachedDashboardPayload(req, cacheKey, payload);
+    res.json(payload);
   } catch (err) {
     res.status(500).json({ message: 'Failed to load governance overview', error: err.message });
+  }
+});
+
+router.get('/activity', async (req, res) => {
+  try {
+    const range = ['7d', '30d', '90d', 'all'].includes(req.query.range) ? req.query.range : '30d';
+    const category = String(req.query.category || 'all');
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(25, Math.max(5, parseInt(req.query.limit, 10) || 8));
+
+    const perms = new Set(req.governance.permissions);
+    const canViewAllAudit = req.governance.role === 'super_admin' || perms.has('view_audit_logs');
+    const filter = canViewAllAudit ? {} : { actorId: req.governance.userId };
+    if (range !== 'all') filter.createdAt = { $gte: parseRangeSince(range) };
+    if (category !== 'all') filter.category = category;
+
+    const [logs, total] = await Promise.all([
+      GovernanceAuditLog.find(filter)
+        .sort({ createdAt: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .select('-ipAddress -userAgent')
+        .lean(),
+      GovernanceAuditLog.countDocuments(filter),
+    ]);
+
+    res.json({
+      logs,
+      total,
+      page,
+      limit,
+      pages: Math.max(1, Math.ceil(total / limit)),
+      scope: canViewAllAudit ? 'platform' : 'self_actions_only',
+    });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to load recent administrative activity', error: err.message });
+  }
+});
+
+router.get('/analytics', requireAnyPermission('view_analytics', 'view_admin_dashboard'), async (req, res) => {
+  try {
+    const range = ['7d', '30d', '90d', 'all'].includes(req.query.range) ? req.query.range : '30d';
+    const cacheKey = buildDashboardCacheKey(req, 'analytics');
+    const cached = getCachedDashboardPayload(req, cacheKey);
+    if (cached) return res.json({ ...cached, cached: true });
+
+    const { since, dateFormat, bucketUnit, buckets } = buildTimeSeriesWindow(range);
+    const activeCutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const perms = new Set(req.governance.permissions);
+    const isSuper = req.governance.role === 'super_admin';
+    const allow = (p) => isSuper || perms.has(p);
+
+    const canViewAnalytics = allow('view_analytics');
+    const canViewUsers = allow('view_users') || allow('verify_profiles') || allow('manage_users');
+    const canViewRegistrations = canViewUsers || canViewAnalytics;
+    const canViewContent = canViewAnalytics || allow('approve_resources') || allow('moderate_content');
+    const canViewCommunities = canViewAnalytics || allow('manage_communities');
+    const canViewOppEvents = canViewAnalytics || allow('publish_opportunities') || allow('manage_events');
+
+    const deptScope =
+      req.governance.role === 'department_admin' && req.governance.user?.department
+        ? req.governance.user.department
+        : null;
+    const baseUserMatch = { deletedAt: null, ...(deptScope ? { department: deptScope } : {}) };
+
+    const [
+      regBuckets,
+      studentRegBuckets,
+      userStatusFacet,
+      noteBuckets,
+      resourceBuckets,
+      eventBuckets,
+      jobBuckets,
+      postBuckets,
+      appBuckets,
+      commAgg,
+      oppEventAgg,
+    ] = await Promise.all([
+      canViewRegistrations
+        ? countByDateField(User, { ...baseUserMatch, created_at: { $gte: since } }, 'created_at', dateFormat)
+        : Promise.resolve(null),
+      canViewRegistrations
+        ? countByDateField(
+            User,
+            { ...baseUserMatch, role: { $in: ['user', 'student'] }, created_at: { $gte: since } },
+            'created_at',
+            dateFormat
+          )
+        : Promise.resolve(null),
+      canViewUsers
+        ? User.aggregate([
+            { $match: baseUserMatch },
+            {
+              $facet: {
+                total: [{ $count: 'count' }],
+                active: [{ $match: { banned: false, lastActiveAt: { $gte: activeCutoff } } }, { $count: 'count' }],
+                suspended: [{ $match: { banned: true } }, { $count: 'count' }],
+                verified: [
+                  { $match: { $or: [{ isEmailVerified: true }, { institutionVerified: true }] } },
+                  { $count: 'count' },
+                ],
+              },
+            },
+          ])
+        : Promise.resolve(null),
+      canViewContent
+        ? countByDateField(Note, { created_at: { $gte: since } }, 'created_at', dateFormat)
+        : Promise.resolve(null),
+      canViewContent
+        ? countByDateField(LearningResource, { createdAt: { $gte: since } }, 'createdAt', dateFormat)
+        : Promise.resolve(null),
+      canViewContent || canViewOppEvents
+        ? countByDateField(Event, { createdAt: { $gte: since } }, 'createdAt', dateFormat)
+        : Promise.resolve(null),
+      canViewContent || canViewOppEvents
+        ? countByDateField(Job, { createdAt: { $gte: since } }, 'createdAt', dateFormat)
+        : Promise.resolve(null),
+      canViewCommunities
+        ? countByDateField(CommunityPost, { createdAt: { $gte: since }, status: 'active' }, 'createdAt', dateFormat)
+        : Promise.resolve(null),
+      canViewOppEvents
+        ? countByDateField(JobApplication, { createdAt: { $gte: since } }, 'createdAt', dateFormat)
+        : Promise.resolve(null),
+      canViewCommunities
+        ? Promise.all([
+            Community.aggregate([
+              {
+                $facet: {
+                  total: [{ $count: 'count' }],
+                  active: [{ $match: { status: { $ne: 'archived' } } }, { $count: 'count' }],
+                  archived: [{ $match: { status: 'archived' } }, { $count: 'count' }],
+                  verified: [{ $match: { isVerified: true } }, { $count: 'count' }],
+                },
+              },
+            ]),
+            Community.find()
+              .sort({ discussionCount: -1, memberCount: -1 })
+              .limit(6)
+              .select('name category visibility isVerified status memberCount discussionCount')
+              .lean(),
+            CommunityPost.aggregate([
+              { $match: { createdAt: { $gte: since }, status: 'active', communityId: { $ne: null } } },
+              { $group: { _id: '$communityId', postsInRange: { $sum: 1 } } },
+            ]),
+          ])
+        : Promise.resolve(null),
+      canViewOppEvents
+        ? Promise.all([
+            Job.aggregate([
+              {
+                $facet: {
+                  published: [{ $match: { status: 'published' } }, { $count: 'count' }],
+                  pending: [{ $match: { status: 'under_review' } }, { $count: 'count' }],
+                  byType: [
+                    { $match: { status: 'published' } },
+                    { $group: { _id: { $ifNull: ['$jobType', 'other'] }, count: { $sum: 1 } } },
+                    { $sort: { count: -1 } },
+                  ],
+                },
+              },
+            ]),
+            Event.aggregate([
+              {
+                $facet: {
+                  upcomingApproved: [
+                    { $match: { status: 'approved', startDate: { $gte: new Date() } } },
+                    { $count: 'count' },
+                  ],
+                  approvedInRange: [
+                    { $match: { status: 'approved', createdAt: { $gte: since } } },
+                    { $count: 'count' },
+                  ],
+                  pending: [{ $match: { status: 'pending_approval' } }, { $count: 'count' }],
+                },
+              },
+            ]),
+            JobApplication.countDocuments({ createdAt: { $gte: since } }),
+          ])
+        : Promise.resolve(null),
+    ]);
+
+    const regMap = toCountMap(regBuckets || []);
+    const stuMap = toCountMap(studentRegBuckets || []);
+    const noteMap = toCountMap(noteBuckets || []);
+    const resMap = toCountMap(resourceBuckets || []);
+    const eventMap = toCountMap(eventBuckets || []);
+    const jobMap = toCountMap(jobBuckets || []);
+    const postMap = toCountMap(postBuckets || []);
+    const appMap = toCountMap(appBuckets || []);
+
+    const statusFacet = userStatusFacet?.[0];
+    const totalAcc = canViewUsers ? (statusFacet?.total?.[0]?.count ?? 0) : null;
+    const activeAcc = canViewUsers ? (statusFacet?.active?.[0]?.count ?? 0) : null;
+    const suspendedAcc = canViewUsers ? (statusFacet?.suspended?.[0]?.count ?? 0) : null;
+    const inactiveAcc = canViewUsers ? Math.max(0, totalAcc - activeAcc - suspendedAcc) : null;
+    const verifiedAcc = canViewUsers ? (statusFacet?.verified?.[0]?.count ?? 0) : null;
+
+    let communityActivity = {
+      available: false,
+      reason: 'Restricted: requires analytics.view or communities.manage permission',
+      totalCommunities: null,
+      activeCommunities: null,
+      archivedCommunities: null,
+      verifiedCommunities: null,
+      recentPosts: null,
+      topCommunities: [],
+    };
+
+    if (canViewCommunities && commAgg) {
+      const [cFacetArr, topComms, postByComm] = commAgg;
+      const cf = cFacetArr?.[0] || {};
+      const postByCommMap = new Map(postByComm.map((p) => [String(p._id), p.postsInRange || 0]));
+      const totalPostsInRange = buckets.reduce((sum, b) => sum + (postMap.get(b) || 0), 0);
+      communityActivity = {
+        available: true,
+        reason: null,
+        totalCommunities: cf.total?.[0]?.count ?? 0,
+        activeCommunities: cf.active?.[0]?.count ?? 0,
+        archivedCommunities: cf.archived?.[0]?.count ?? 0,
+        verifiedCommunities: cf.verified?.[0]?.count ?? 0,
+        recentPosts: totalPostsInRange,
+        topCommunities: topComms.map((c) => ({
+          _id: c._id,
+          name: c.name,
+          category: c.category,
+          visibility: c.visibility,
+          isVerified: Boolean(c.isVerified),
+          status: c.status || 'active',
+          memberCount: c.memberCount || 0,
+          discussionCount: c.discussionCount || 0,
+          postsInRange: postByCommMap.get(String(c._id)) || 0,
+        })),
+      };
+    }
+
+    let opportunityAndEventActivity = {
+      available: false,
+      reason: 'Restricted: requires analytics.view, opportunities.manage, or events.manage permission',
+      publishedOpportunities: null,
+      pendingOpportunities: null,
+      applicationsInRange: null,
+      upcomingEvents: null,
+      approvedEventsInRange: null,
+      pendingEvents: null,
+      opportunitiesByType: [],
+    };
+
+    if (canViewOppEvents && oppEventAgg) {
+      const [jobFacetArr, eventFacetArr, applicationsInRange] = oppEventAgg;
+      const jf = jobFacetArr?.[0] || {};
+      const ef = eventFacetArr?.[0] || {};
+      opportunityAndEventActivity = {
+        available: true,
+        reason: null,
+        publishedOpportunities: jf.published?.[0]?.count ?? 0,
+        pendingOpportunities: jf.pending?.[0]?.count ?? 0,
+        applicationsInRange,
+        upcomingEvents: ef.upcomingApproved?.[0]?.count ?? 0,
+        approvedEventsInRange: ef.approvedInRange?.[0]?.count ?? 0,
+        pendingEvents: ef.pending?.[0]?.count ?? 0,
+        opportunitiesByType: (jf.byType || []).map((t) => ({ type: t._id, count: t.count })),
+      };
+    }
+
+    const payload = {
+      range,
+      bucketUnit,
+      generatedAt: new Date().toISOString(),
+      cached: false,
+      registrationTrends: {
+        available: canViewRegistrations,
+        reason: canViewRegistrations ? null : 'Restricted: requires analytics.view or users.view permission',
+        scope: deptScope || 'platform',
+        series: canViewRegistrations
+          ? buckets.map((b) => ({
+              date: b,
+              registrations: regMap.get(b) || 0,
+              students: stuMap.get(b) || 0,
+            }))
+          : [],
+      },
+      accountStatusDistribution: {
+        available: canViewUsers,
+        reason: canViewUsers ? null : 'Restricted: requires users.view permission',
+        total: totalAcc,
+        verified: verifiedAcc,
+        unverified: canViewUsers ? Math.max(0, totalAcc - verifiedAcc) : null,
+        segments: canViewUsers
+          ? [
+              { name: 'Active (30d)', key: 'active', value: activeAcc },
+              { name: 'Inactive', key: 'inactive', value: inactiveAcc },
+              { name: 'Suspended', key: 'suspended', value: suspendedAcc },
+            ]
+          : [],
+      },
+      contentSubmissionTrends: {
+        available: canViewContent,
+        reason: canViewContent ? null : 'Restricted: requires analytics.view or content moderation permission',
+        series: canViewContent
+          ? buckets.map((b) => ({
+              date: b,
+              notes: noteMap.get(b) || 0,
+              resources: resMap.get(b) || 0,
+              events: eventMap.get(b) || 0,
+              opportunities: jobMap.get(b) || 0,
+            }))
+          : [],
+      },
+      platformActivityTrends: {
+        available: canViewAnalytics || canViewCommunities || canViewOppEvents,
+        reason:
+          canViewAnalytics || canViewCommunities || canViewOppEvents
+            ? null
+            : 'Restricted: requires analytics.view permission',
+        series:
+          canViewAnalytics || canViewCommunities || canViewOppEvents
+            ? buckets.map((b) => ({
+                date: b,
+                posts: canViewCommunities ? postMap.get(b) || 0 : 0,
+                applications: canViewOppEvents ? appMap.get(b) || 0 : 0,
+                events: canViewOppEvents ? eventMap.get(b) || 0 : 0,
+                notes: canViewContent ? noteMap.get(b) || 0 : 0,
+              }))
+            : [],
+      },
+      communityActivity,
+      opportunityAndEventActivity,
+    };
+
+    setCachedDashboardPayload(req, cacheKey, payload);
+    res.json(payload);
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to load governance analytics', error: err.message });
   }
 });
 

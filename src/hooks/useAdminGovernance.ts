@@ -1,38 +1,56 @@
 import api from "@/lib/api";
 
+export interface GovernanceDomainAvailability {
+  available: boolean;
+  reason?: string | null;
+  scope?: string;
+}
+
 export interface GovernanceOverviewData {
   range: string;
   generatedAt: string;
+  cached?: boolean;
+  scope?: { department?: string; platformWide?: boolean };
+  availability?: Record<string, GovernanceDomainAvailability>;
   users: {
-    total: number;
-    active: number;
-    inactive: number;
-    suspended: number;
-    verified: number;
-    newRegistrations: number;
-    pendingHostVerifications: number;
+    total: number | null;
+    students?: number | null;
+    active: number | null;
+    inactive: number | null;
+    suspended: number | null;
+    verified: number | null;
+    newRegistrations: number | null;
+    pendingHostVerifications: number | null;
   };
   moderation: {
-    pendingGovernanceReports: number;
-    pendingModuleReports: number;
-    totalPendingReports: number;
+    pendingGovernanceReports: number | null;
+    pendingModuleReports: number | null;
+    totalPendingReports: number | null;
   };
   contentApprovals: {
-    notes: number;
-    resources: number;
-    events: number;
-    opportunities: number;
-    interviewExperiences: number;
-    totalPending: number;
+    notes: number | null;
+    resources: number | null;
+    events: number | null;
+    opportunities: number | null;
+    interviewExperiences: number | null;
+    totalPending: number | null;
+  };
+  resourceSubmissions?: {
+    notesTotal: number | null;
+    resourcesTotal: number | null;
+    total: number | null;
+    notesInRange: number | null;
+    resourcesInRange: number | null;
+    inRange: number | null;
   };
   platformActivity: {
-    publishedOpportunities: number;
-    upcomingEvents: number;
-    communitiesCount: number;
-    recentCommunityPosts: number;
-    notificationsSent: number;
-    notificationEmailFailures: number;
-    announcementsPublished: number;
+    publishedOpportunities: number | null;
+    upcomingEvents: number | null;
+    communitiesCount: number | null;
+    recentCommunityPosts: number | null;
+    notificationsSent: number | null;
+    notificationEmailFailures: number | null;
+    announcementsPublished: number | null;
   };
   recentActivity: Array<{
     _id: string;
@@ -45,6 +63,83 @@ export interface GovernanceOverviewData {
     outcome: string;
     createdAt: string;
   }>;
+  activityPagination?: {
+    page: number;
+    limit: number;
+    total: number;
+    pages: number;
+  };
+}
+
+export interface GovernanceAnalyticsData {
+  range: string;
+  bucketUnit: "day" | "month";
+  generatedAt: string;
+  cached?: boolean;
+  registrationTrends: {
+    available: boolean;
+    reason?: string | null;
+    scope?: string;
+    series: Array<{ date: string; registrations: number; students: number }>;
+  };
+  accountStatusDistribution: {
+    available: boolean;
+    reason?: string | null;
+    total: number | null;
+    verified: number | null;
+    unverified: number | null;
+    segments: Array<{ name: string; key: string; value: number }>;
+  };
+  contentSubmissionTrends: {
+    available: boolean;
+    reason?: string | null;
+    series: Array<{ date: string; notes: number; resources: number; events: number; opportunities: number }>;
+  };
+  platformActivityTrends: {
+    available: boolean;
+    reason?: string | null;
+    series: Array<{ date: string; posts: number; applications: number; events: number; notes: number }>;
+  };
+  communityActivity: {
+    available: boolean;
+    reason?: string | null;
+    totalCommunities: number | null;
+    activeCommunities: number | null;
+    archivedCommunities: number | null;
+    verifiedCommunities: number | null;
+    recentPosts: number | null;
+    topCommunities: Array<{
+      _id: string;
+      name: string;
+      category: string;
+      visibility: string;
+      isVerified: boolean;
+      status: string;
+      memberCount: number;
+      discussionCount: number;
+      postsInRange: number;
+    }>;
+  };
+  opportunityAndEventActivity: {
+    available: boolean;
+    reason?: string | null;
+    publishedOpportunities: number | null;
+    pendingOpportunities: number | null;
+    applicationsInRange: number | null;
+    upcomingEvents: number | null;
+    approvedEventsInRange: number | null;
+    pendingEvents: number | null;
+    opportunitiesByType: Array<{ type: string; count: number }>;
+  };
+}
+
+export interface GovernanceActivityResponse {
+  logs: GovernanceOverviewData["recentActivity"];
+  total: number;
+  page: number;
+  limit: number;
+  pages: number;
+  scope: "platform" | "self_actions_only";
 }
 
 export interface HealthCheckItem {
@@ -92,8 +187,38 @@ export interface GovernanceUserRow {
   created_at?: string;
 }
 
-export async function fetchGovernanceOverview(range: "7d" | "30d" | "90d" | "all" = "30d") {
-  const res = await api.get<GovernanceOverviewData>("/admin/governance/overview", { params: { range } });
+export async function fetchGovernanceOverview(
+  range: "7d" | "30d" | "90d" | "all" = "30d",
+  options?: { refresh?: boolean; activityPage?: number; activityLimit?: number }
+) {
+  const res = await api.get<GovernanceOverviewData>("/admin/governance/overview", {
+    params: {
+      range,
+      ...(options?.refresh ? { refresh: "1" } : {}),
+      ...(options?.activityPage ? { activityPage: options.activityPage } : {}),
+      ...(options?.activityLimit ? { activityLimit: options.activityLimit } : {}),
+    },
+  });
+  return res.data;
+}
+
+export async function fetchGovernanceAnalytics(
+  range: "7d" | "30d" | "90d" | "all" = "30d",
+  options?: { refresh?: boolean }
+) {
+  const res = await api.get<GovernanceAnalyticsData>("/admin/governance/analytics", {
+    params: { range, ...(options?.refresh ? { refresh: "1" } : {}) },
+  });
+  return res.data;
+}
+
+export async function fetchGovernanceActivity(params: {
+  range?: "7d" | "30d" | "90d" | "all";
+  category?: string;
+  page?: number;
+  limit?: number;
+}) {
+  const res = await api.get<GovernanceActivityResponse>("/admin/governance/activity", { params });
   return res.data;
 }
 

@@ -4,6 +4,7 @@ import { useAuth } from "@/hooks/useAuth";
 import {
   APP_NAV_GROUPS,
   QUICK_JUMP_SUBROUTES,
+  isAdminUser,
   isStandaloneRoute,
 } from "@/config/navigation";
 
@@ -56,10 +57,11 @@ export function useRecentModules() {
   const { user } = useAuth();
   const location = useLocation();
   const storageKey = user?.id ? `${STORAGE_PREFIX}${user.id}` : null;
+  const userIsAdmin = isAdminUser(user);
 
   const [recentModules, setRecentModules] = useState<RecentModuleEntry[]>([]);
 
-  // Load for current authenticated user
+  // Load for current authenticated user (never surface admin routes to non-admin accounts)
   useEffect(() => {
     if (!storageKey) {
       setRecentModules([]);
@@ -70,7 +72,15 @@ export function useRecentModules() {
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
-          setRecentModules(parsed.slice(0, MAX_RECENT));
+          const safeEntries = userIsAdmin
+            ? parsed
+            : parsed.filter(
+                (item) =>
+                  typeof item?.href === "string" &&
+                  !item.href.startsWith("/admin") &&
+                  !item.href.startsWith("/placement/admin")
+              );
+          setRecentModules(safeEntries.slice(0, MAX_RECENT));
           return;
         }
       }
@@ -78,11 +88,17 @@ export function useRecentModules() {
       // ignore malformed JSON
     }
     setRecentModules([]);
-  }, [storageKey]);
+  }, [storageKey, userIsAdmin]);
 
   // Record route visit
   useEffect(() => {
     if (!storageKey || isStandaloneRoute(location.pathname)) return;
+    if (
+      !userIsAdmin &&
+      (location.pathname.startsWith("/admin") || location.pathname.startsWith("/placement/admin"))
+    ) {
+      return;
+    }
     const meta = TRACKABLE_ROUTES.get(location.pathname);
     if (!meta) return;
 
@@ -105,7 +121,7 @@ export function useRecentModules() {
       }
       return next;
     });
-  }, [location.pathname, storageKey]);
+  }, [location.pathname, storageKey, userIsAdmin]);
 
   const clearRecent = useCallback(() => {
     setRecentModules([]);

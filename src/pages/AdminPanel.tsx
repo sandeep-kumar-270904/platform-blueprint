@@ -1,13 +1,15 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Header } from "@/components/layout/Header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import {
   Activity,
   AlertTriangle,
   BarChart3,
+  Bell,
   Briefcase,
   Building2,
   CheckCircle2,
@@ -22,15 +24,18 @@ import {
   Home,
   LayoutDashboard,
   Megaphone,
+  Menu,
   MessageSquare,
   Network,
   Newspaper,
   PanelLeftClose,
   PanelLeftOpen,
+  Search,
   Server,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
+  User,
   Users,
   Video,
   Wrench,
@@ -74,9 +79,10 @@ const AdminPanel = () => {
 
   const [activeSection, setActiveSection] = useState(initialSection);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const [globalStats, setGlobalStats] = useState<any>(null);
-  const [statsLoading, setStatsLoading] = useState(true);
+  const [legacyLoaded, setLegacyLoaded] = useState(false);
   const [pendingHosts, setPendingHosts] = useState<any[]>([]);
   const [pendingMentors, setPendingMentors] = useState<any[]>([]);
   const [pendingEvents, setPendingEvents] = useState<any[]>([]);
@@ -94,16 +100,17 @@ const AdminPanel = () => {
   const navigateSection = (section: string) => {
     setActiveSection(section);
     setSearchParams({ section });
+    setMobileNavOpen(false);
   };
 
   useEffect(() => {
     const paramSec = searchParams.get("section");
-    if (paramSec && paramSec !== activeSection) {
-      setActiveSection(paramSec);
+    if (paramSec) {
+      setActiveSection((prev) => (prev !== paramSec ? paramSec : prev));
     }
   }, [searchParams]);
 
-  const fetchAdminOverviewData = async () => {
+  const fetchAdminOverviewData = useCallback(async () => {
     try {
       const opts = { headers: getAuthHeaders(), credentials: "include" as RequestCredentials };
       const [statsRes, hostsRes, mentorsRes, eventsRes, intRes, claimsRes] = await Promise.all([
@@ -123,21 +130,18 @@ const AdminPanel = () => {
         const claimsData = await claimsRes.json();
         setPendingClaims(Array.isArray(claimsData?.claims) ? claimsData.claims : []);
       }
+      setLegacyLoaded(true);
     } catch (error) {
-      console.error("Failed to load admin overview data", error);
-    } finally {
-      setStatsLoading(false);
+      console.error("Failed to load legacy verification queues", error);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    if (authLoading) return;
-    if (isAdmin) {
+    if (authLoading || !isAdmin) return;
+    if (activeSection === "pending-requests" && !legacyLoaded) {
       fetchAdminOverviewData();
-    } else {
-      setStatsLoading(false);
     }
-  }, [isAdmin, authLoading]);
+  }, [isAdmin, authLoading, activeSection, legacyLoaded, fetchAdminOverviewData]);
 
   const handleHostAction = async (userId: string, action: "approve" | "reject") => {
     try {
@@ -207,7 +211,7 @@ const AdminPanel = () => {
     }
   };
 
-  if (authLoading || statsLoading) {
+  if (authLoading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="animate-pulse flex flex-col items-center">
@@ -334,7 +338,80 @@ const AdminPanel = () => {
               Permission-checked platform governance, moderation workflows, institutional controls, and operational telemetry.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
+              <SheetTrigger asChild>
+                <Button type="button" variant="outline" size="sm" className="lg:hidden">
+                  <Menu className="h-4 w-4 mr-1.5" />
+                  Sections
+                </Button>
+              </SheetTrigger>
+              <SheetContent side="left" className="w-72 overflow-y-auto">
+                <SheetHeader className="pb-3 border-b">
+                  <SheetTitle className="text-left flex items-center gap-2">
+                    <ShieldCheck className="h-4 w-4 text-primary" /> Governance Menu
+                  </SheetTitle>
+                </SheetHeader>
+                <div className="mt-4 space-y-5">
+                  {navGroups.map((group) => {
+                    const visibleItems = group.items.filter((i) => i.show);
+                    if (visibleItems.length === 0) return null;
+                    return (
+                      <div key={group.group} className="space-y-1">
+                        <div className="px-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                          {group.group}
+                        </div>
+                        {visibleItems.map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => navigateSection(item.id)}
+                            className={cn(
+                              "w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-sm font-medium text-left",
+                              activeSection === item.id
+                                ? "bg-primary/10 text-primary"
+                                : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                            )}
+                          >
+                            <span className="flex items-center gap-2.5 min-w-0">
+                              <item.icon className="h-4 w-4 shrink-0" />
+                              <span className="truncate">{item.label}</span>
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    );
+                  })}
+                </div>
+              </SheetContent>
+            </Sheet>
+            {hasPermission("global_admin_search") && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  navigateSection("overview");
+                  setTimeout(() => document.getElementById("admin-global-search-input")?.focus(), 80);
+                }}
+                title="Jump to permission-aware global admin search"
+              >
+                <Search className="h-3.5 w-3.5 mr-1.5" />
+                <span className="hidden sm:inline">Global Search</span>
+              </Button>
+            )}
+            <Button variant="outline" size="sm" asChild>
+              <Link to="/notifications" title="Admin Notifications">
+                <Bell className="h-3.5 w-3.5 sm:mr-1.5" />
+                <span className="hidden sm:inline">Notifications</span>
+              </Link>
+            </Button>
+            <Button variant="outline" size="sm" asChild>
+              <Link to="/profile" title="Account & Profile">
+                <User className="h-3.5 w-3.5 sm:mr-1.5" />
+                <span className="hidden sm:inline">Account</span>
+              </Link>
+            </Button>
             <Button
               type="button"
               variant="outline"
@@ -345,7 +422,7 @@ const AdminPanel = () => {
             >
               {sidebarCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
             </Button>
-            <Button variant="outline" asChild>
+            <Button variant="outline" size="sm" asChild>
               <Link to="/dashboard">Student View</Link>
             </Button>
           </div>

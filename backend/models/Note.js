@@ -100,4 +100,7 @@ const NoteSchema = new mongoose.Schema({
   }
 });
 
+NoteSchema.index({ moderationStatus: 1, created_at: -1 });
+NoteSchema.index({ created_at: -1 });
+
 module.exports = mongoose.model('Note', NoteSchema);

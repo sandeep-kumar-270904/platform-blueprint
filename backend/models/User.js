@@ -498,6 +498,10 @@ const UserSchema = new mongoose.Schema({
   mutedCreators: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }]
 });
 
+UserSchema.index({ deletedAt: 1, created_at: -1 });
+UserSchema.index({ deletedAt: 1, banned: 1, lastActiveAt: -1 });
+UserSchema.index({ deletedAt: 1, department: 1 });
+
 // Query helper for privacy
 UserSchema.query.visibleCandidates = function() {
   return this.where({ 'careerVisibility.visibleToRecruiters': true });

@@ -3,9 +3,9 @@ const router = express.Router();
 const mongoose = require('mongoose');
 const User = require('../models/User');
 const authMiddleware = require('../middleware/auth');
-const adminMiddleware = require('../middleware/admin');
+const { requirePermission } = require('../middleware/rbac');
 
-router.use(authMiddleware, adminMiddleware);
+router.use(authMiddleware, requirePermission('view_analytics'));
 
 // GET /api/admin/analytics/growth
 router.get('/growth', async (req, res) => {
