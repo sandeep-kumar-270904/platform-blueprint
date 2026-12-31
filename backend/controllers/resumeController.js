@@ -620,7 +620,28 @@ exports.trackExport = async (req, res) => {
 
 
 const fs = require('fs');
-const pdfParse = require('pdf-parse');
+const pdfParseMod = require('pdf-parse');
+
+async function extractPdfTextBuffer(dataBuffer) {
+  if (typeof pdfParseMod === 'function') {
+    const data = await pdfParseMod(dataBuffer);
+    return String(data?.text || '');
+  }
+  if (pdfParseMod && typeof pdfParseMod.PDFParse === 'function') {
+    const parser = new pdfParseMod.PDFParse({ data: dataBuffer });
+    try {
+      const result = await parser.getText();
+      return String(result?.text || '');
+    } finally {
+      if (typeof parser.destroy === 'function') {
+        await parser.destroy().catch(() => {});
+      }
+    }
+  }
+  throw new Error('PDF parser unavailable');
+}
+
+exports.extractPdfTextBuffer = extractPdfTextBuffer;
 
 // Import from File (PDF or Text)
 exports.importFromFile = async (req, res) => {
@@ -628,16 +649,18 @@ exports.importFromFile = async (req, res) => {
     if (!req.file) return res.status(400).json({ message: 'No file uploaded' });
     
     let rawText = '';
-    if (req.file.mimetype === 'application/pdf') {
-      const dataBuffer = fs.readFileSync(req.file.path);
-      const data = await pdfParse(dataBuffer);
-      rawText = data.text;
-    } else {
-      rawText = fs.readFileSync(req.file.path, 'utf8');
+    try {
+      if (req.file.mimetype === 'application/pdf') {
+        const dataBuffer = fs.readFileSync(req.file.path);
+        rawText = await extractPdfTextBuffer(dataBuffer);
+      } else {
+        rawText = fs.readFileSync(req.file.path, 'utf8');
+      }
+    } finally {
+      if (req.file.path && fs.existsSync(req.file.path)) {
+        fs.unlinkSync(req.file.path);
+      }
     }
-    
-    // Cleanup file
-    fs.unlinkSync(req.file.path);
 
     if (!rawText || rawText.trim().length === 0) {
       return res.status(400).json({ message: 'Could not extract text. Please ensure the file is text-based and not a scanned image.' });

@@ -1,7 +1,7 @@
 import React from "react";
 import { Header } from "@/components/layout/Header";
 import { Link, useLocation } from "react-router-dom";
-import { User, Bell, Shield, Palette } from "lucide-react";
+import { User, Bell, Shield, Sparkles, Code2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const sidebarNavItems = [
@@ -20,6 +20,16 @@ const sidebarNavItems = [
     href: "/settings/notifications",
     icon: Bell,
   },
+  {
+    title: "AI & Key Vault",
+    href: "/ai?tab=settings",
+    icon: Sparkles,
+  },
+  {
+    title: "Developer Tools",
+    href: "/resume/developer",
+    icon: Code2,
+  },
 ];
 
 interface SettingsLayoutProps {
@@ -28,34 +38,35 @@ interface SettingsLayoutProps {
 
 export function SettingsLayout({ children }: SettingsLayoutProps) {
   const location = useLocation();
+  const currentTarget = `${location.pathname}${location.search}`;
 
   return (
-    <div className="min-h-screen bg-[var(--paper)]">
+    <div className="min-h-screen bg-background">
       <Header />
-      <div className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-8">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-8 pt-24">
         <div className="mb-8">
           <h2 className="text-3xl font-bold tracking-tight">Settings</h2>
           <p className="text-muted-foreground mt-2">
-            Manage your account settings and set e-mail preferences.
+            Manage your profile, privacy, notifications, AI preferences, and developer settings.
           </p>
         </div>
         <div className="flex flex-col space-y-8 lg:flex-row lg:space-x-12 lg:space-y-0">
           <aside className="-mx-4 lg:w-1/5 overflow-x-auto pb-2 lg:pb-0 scrollbar-hide">
             <nav className="flex space-x-2 lg:flex-col lg:space-x-0 lg:space-y-1 px-4 lg:px-0">
               {sidebarNavItems.map((item) => {
-                const isActive = location.pathname === item.href;
+                const isActive = currentTarget === item.href || location.pathname === item.href;
                 return (
                   <Link
                     key={item.href}
                     to={item.href}
                     className={cn(
-                      "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all",
+                      "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium whitespace-nowrap transition-all",
                       isActive
-                        ? "bg-[var(--gold)]/10 text-[var(--gold-deep)] hover:bg-[var(--gold)]/20"
+                        ? "bg-primary/10 text-primary hover:bg-primary/15"
                         : "text-muted-foreground hover:bg-muted hover:text-foreground"
                     )}
                   >
-                    <item.icon className={cn("h-4 w-4", isActive ? "text-[var(--gold)]" : "text-muted-foreground")} />
+                    <item.icon className={cn("h-4 w-4 shrink-0", isActive ? "text-primary" : "text-muted-foreground")} />
                     {item.title}
                   </Link>
                 );

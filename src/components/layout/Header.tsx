@@ -737,19 +737,30 @@ export const Header = () => {
             </Button>
 
             {user && (
-              <div>
+              <div className="grid grid-cols-2 gap-2">
                 <Link
                   to="/dashboard"
                   onClick={() => setMobileMenuOpen(false)}
                   aria-current={location.pathname === "/dashboard" ? "page" : undefined}
                   className={cn(
-                    "flex items-center gap-2.5 min-h-11 rounded-lg px-3 py-2 text-sm font-semibold border border-primary/20 bg-primary/5 text-primary",
+                    "flex items-center justify-center gap-2 min-h-11 rounded-lg px-3 py-2 text-xs font-semibold border border-primary/20 bg-primary/5 text-primary",
                     location.pathname === "/dashboard" && "bg-primary text-primary-foreground"
                   )}
                 >
                   <LayoutDashboard className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Command Center</span>
+                  <span>Dashboard</span>
                 </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    openAssistant();
+                  }}
+                  className="flex items-center justify-center gap-2 min-h-11 rounded-lg px-3 py-2 text-xs font-semibold border border-primary/20 bg-primary/5 text-primary hover:bg-primary/10 transition-colors"
+                >
+                  <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Ask AI</span>
+                </button>
               </div>
             )}
 

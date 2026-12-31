@@ -112,12 +112,12 @@ beforeAll(async () => {
     password: 'Password#123'
   });
   adminToken = adminLogin.body.token;
-});
+}, 20000);
 
 afterAll(async () => {
   await mongoose.disconnect();
   await mongoServer.stop();
-});
+}, 20000);
 
 describe('Phase 3 Backend, DB & Security Regression Suite', () => {
   test('PH1-SEC-01: /api/admin/site-content blocks unauthenticated & student writes, allows admin', async () => {

@@ -106,7 +106,7 @@ router.post('/register', auth, async (req, res) => {
 router.get('/me', auth, async (req, res) => {
   try {
     const profile = await AlumniProfile.findOne({ userId: req.user.id }).populate('collegeId', 'name');
-    if (!profile) return res.status(404).json({ message: 'Alumni profile not found' });
+    if (!profile) return res.json(null);
     res.json(profile);
   } catch (error) {
     res.status(500).json({ message: 'Error fetching profile', error: error.message });

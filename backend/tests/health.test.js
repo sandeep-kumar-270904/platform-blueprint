@@ -14,6 +14,12 @@ describe('Backend Health, Readiness, Production Config & Security Headers', () =
     expect(serverSrc).toContain('io.close()');
     expect(serverSrc).toContain('mongoose.connection.readyState');
     expect(serverSrc).toContain("app.disable('x-powered-by')");
+    expect(serverSrc).toContain("Permissions-Policy', 'camera=(self), microphone=(self), geolocation=(self)'");
+
+    const vercelCfg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'vercel.json'), 'utf8'));
+    const allHeaders = (vercelCfg.headers || []).flatMap((h) => h.headers || []);
+    const permHeader = allHeaders.find((h) => h.key === 'Permissions-Policy');
+    expect(permHeader?.value).toBe('camera=(self), microphone=(self), geolocation=(self)');
 
     const app = express();
     app.disable('x-powered-by');

@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Header } from "@/components/layout/Header";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
-  DollarSign, GraduationCap, FileText, Activity, MessageSquare, ShieldAlert, BarChart3, AlertTriangle, Users, Video, Building2, Wrench, Home, CheckCircle2, XCircle, Clock
+  DollarSign, GraduationCap, FileText, Activity, MessageSquare, ShieldAlert, BarChart3, AlertTriangle, Users, Video, Building2, Wrench, Home, CheckCircle2, XCircle, Clock, Sparkles, Newspaper, ClipboardList, Briefcase
 } from "lucide-react";
 import { AdminModerationQueue } from "@/components/admin/AdminModerationQueue";
 import { AdminFinancials } from "@/components/admin/AdminFinancials";
@@ -26,6 +26,7 @@ import { toast } from 'sonner';
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
 const AdminPanel = () => {
+  const navigate = useNavigate();
   const { isAdmin, loading: authLoading } = useAdmin();
   const [globalStats, setGlobalStats] = useState<any>(null);
   const [statsLoading, setStatsLoading] = useState(true);
@@ -307,57 +308,78 @@ const AdminPanel = () => {
               <Card>
                 <CardHeader>
                   <CardTitle>Module Dashboards</CardTitle>
-                  <CardDescription>Deep dive into specific module settings and verifications.</CardDescription>
+                  <CardDescription>Deep dive into every domain console, moderation queue, and AI platform control.</CardDescription>
                 </CardHeader>
-                <CardContent className="grid grid-cols-1 gap-4">
-                  <Button variant="outline" className="justify-start h-12 text-left" asChild>
-                    <Link to="/admin/mentors"><Users className="mr-3 h-5 w-5 text-blue-500" /> Mentors & Enterprise Cohorts</Link>
+                <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <Button variant="outline" className="justify-start h-11 text-left" asChild>
+                    <Link to="/ai?tab=settings"><Sparkles className="mr-2.5 h-4 w-4 text-primary shrink-0" /> AI Key Vault &amp; Telemetry</Link>
                   </Button>
-                  <Button variant="outline" className="justify-start h-12 text-left" asChild>
-                    <Link to="/admin/colleges"><GraduationCap className="mr-3 h-5 w-5 text-purple-500" /> College Insights</Link>
+                  <Button variant="outline" className="justify-start h-11 text-left" asChild>
+                    <Link to="/admin/mentors"><Users className="mr-2.5 h-4 w-4 text-blue-500 shrink-0" /> Mentors &amp; Cohorts</Link>
                   </Button>
-                  <Button variant="outline" className="justify-start h-12 text-left" asChild>
-                    <Link to="/admin/resumes"><FileText className="mr-3 h-5 w-5 text-indigo-500" /> Resume Builder & AI</Link>
+                  <Button variant="outline" className="justify-start h-11 text-left" asChild>
+                    <Link to="/admin/colleges"><GraduationCap className="mr-2.5 h-4 w-4 text-purple-500 shrink-0" /> College Insights</Link>
                   </Button>
-                  <Button variant="outline" className="justify-start h-12 text-left" asChild>
-                    <Link to="/admin/community"><MessageSquare className="mr-3 h-5 w-5 text-teal-500" /> Community Feed</Link>
+                  <Button variant="outline" className="justify-start h-11 text-left" asChild>
+                    <Link to="/admin/resumes"><FileText className="mr-2.5 h-4 w-4 text-indigo-500 shrink-0" /> Resume Builder &amp; AI</Link>
                   </Button>
-                  <Button variant="outline" className="justify-start h-12 text-left" asChild>
-                    <Link to="/admin/placement"><Activity className="mr-3 h-5 w-5 text-green-500" /> Placement Prep</Link>
+                  <Button variant="outline" className="justify-start h-11 text-left" asChild>
+                    <Link to="/admin/community"><MessageSquare className="mr-2.5 h-4 w-4 text-teal-500 shrink-0" /> Community Feed</Link>
                   </Button>
-                  <Button variant="outline" className="justify-start h-12 text-left" asChild>
-                    <Link to="/admin/study-groups"><Users className="mr-3 h-5 w-5 text-indigo-500" /> Peer Study Groups</Link>
+                  <Button variant="outline" className="justify-start h-11 text-left" asChild>
+                    <Link to="/admin/placement"><Activity className="mr-2.5 h-4 w-4 text-green-500 shrink-0" /> Placement Prep</Link>
                   </Button>
-                  <Button variant="outline" className="justify-start h-12 text-left" asChild>
-                    <Link to="/admin/classrooms"><Video className="mr-3 h-5 w-5 text-red-500" /> Virtual Classrooms</Link>
+                  <Button variant="outline" className="justify-start h-11 text-left" asChild>
+                    <Link to="/placement/admin/drives"><Briefcase className="mr-2.5 h-4 w-4 text-emerald-600 shrink-0" /> Placement Drives</Link>
                   </Button>
-                  <Button variant="outline" className="justify-start h-12 text-left" asChild>
-                    <Link to="/admin/skill-swap"><Activity className="mr-3 h-5 w-5 text-pink-500" /> Skill Swap Moderation</Link>
+                  <Button variant="outline" className="justify-start h-11 text-left" asChild>
+                    <Link to="/admin/career-opportunities"><Briefcase className="mr-2.5 h-4 w-4 text-sky-600 shrink-0" /> Career Opportunities</Link>
                   </Button>
-                  <Button variant="outline" className="justify-start h-12 text-left" asChild>
-                    <Link to="/admin/creators"><Video className="mr-3 h-5 w-5 text-indigo-500" /> Creators Zone Moderation</Link>
+                  <Button variant="outline" className="justify-start h-11 text-left" asChild>
+                    <Link to="/admin/study-groups"><Users className="mr-2.5 h-4 w-4 text-indigo-500 shrink-0" /> Peer Study Groups</Link>
                   </Button>
-                  <Button variant="outline" className="justify-start h-12 text-left" asChild>
-                    <Link to="/admin/hostels"><Building2 className="mr-3 h-5 w-5 text-emerald-500" /> Student Hostels Moderation</Link>
+                  <Button variant="outline" className="justify-start h-11 text-left" asChild>
+                    <Link to="/admin/classrooms"><Video className="mr-2.5 h-4 w-4 text-red-500 shrink-0" /> Virtual Classrooms</Link>
                   </Button>
-                  <Button variant="outline" className="justify-start h-12 text-left" asChild>
-                    <Link to="/admin/roommates"><Home className="mr-3 h-5 w-5 text-cyan-500" /> Roommate Finder Moderation</Link>
+                  <Button variant="outline" className="justify-start h-11 text-left" asChild>
+                    <Link to="/admin/quizzes-overview"><ClipboardList className="mr-2.5 h-4 w-4 text-amber-500 shrink-0" /> Quizzes Overview</Link>
                   </Button>
-                  <Button variant="outline" className="justify-start h-12 text-left" asChild>
-                    <Link to="/admin/repair"><Wrench className="mr-3 h-5 w-5 text-gray-600" /> Repair & Maintenance</Link>
+                  <Button variant="outline" className="justify-start h-11 text-left" asChild>
+                    <Link to="/admin/quiz-reports"><ShieldAlert className="mr-2.5 h-4 w-4 text-rose-500 shrink-0" /> Quiz Reports</Link>
                   </Button>
-                  <Button variant="outline" className="justify-start h-12 text-left" asChild>
-                    <Link to="/admin/alumni"><GraduationCap className="mr-3 h-5 w-5 text-blue-500" /> Alumni Verification</Link>
+                  <Button variant="outline" className="justify-start h-11 text-left" asChild>
+                    <Link to="/admin/news-moderation"><Newspaper className="mr-2.5 h-4 w-4 text-slate-600 shrink-0" /> Tech News Moderation</Link>
                   </Button>
-                  <Button variant="outline" className="justify-start h-12 text-left" asChild>
-                    <Link to="/admin/salary-moderation"><DollarSign className="mr-3 h-5 w-5 text-green-600" /> Salary Insights Moderation</Link>
+                  <Button variant="outline" className="justify-start h-11 text-left" asChild>
+                    <Link to="/admin/skill-swap"><Activity className="mr-2.5 h-4 w-4 text-pink-500 shrink-0" /> Skill Swap Moderation</Link>
+                  </Button>
+                  <Button variant="outline" className="justify-start h-11 text-left" asChild>
+                    <Link to="/admin/creators"><Video className="mr-2.5 h-4 w-4 text-indigo-500 shrink-0" /> Creators Zone</Link>
+                  </Button>
+                  <Button variant="outline" className="justify-start h-11 text-left" asChild>
+                    <Link to="/admin/hostels"><Building2 className="mr-2.5 h-4 w-4 text-emerald-500 shrink-0" /> Student Hostels</Link>
+                  </Button>
+                  <Button variant="outline" className="justify-start h-11 text-left" asChild>
+                    <Link to="/admin/room-rentals"><Home className="mr-2.5 h-4 w-4 text-blue-600 shrink-0" /> Room Rentals</Link>
+                  </Button>
+                  <Button variant="outline" className="justify-start h-11 text-left" asChild>
+                    <Link to="/admin/roommates"><Home className="mr-2.5 h-4 w-4 text-cyan-500 shrink-0" /> Roommate Finder</Link>
+                  </Button>
+                  <Button variant="outline" className="justify-start h-11 text-left" asChild>
+                    <Link to="/admin/repair"><Wrench className="mr-2.5 h-4 w-4 text-gray-600 shrink-0" /> Repair &amp; Maintenance</Link>
+                  </Button>
+                  <Button variant="outline" className="justify-start h-11 text-left" asChild>
+                    <Link to="/admin/alumni"><GraduationCap className="mr-2.5 h-4 w-4 text-blue-500 shrink-0" /> Alumni Verification</Link>
+                  </Button>
+                  <Button variant="outline" className="justify-start h-11 text-left" asChild>
+                    <Link to="/admin/salary-moderation"><DollarSign className="mr-2.5 h-4 w-4 text-green-600 shrink-0" /> Salary Insights</Link>
                   </Button>
                 </CardContent>
               </Card>
 
               <Card>
                 <CardHeader>
-                  <CardTitle>User Lookup & Impersonation</CardTitle>
+                  <CardTitle>User Lookup &amp; Impersonation</CardTitle>
                   <CardDescription>Enter a User ID to view their dashboard securely.</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
@@ -369,8 +391,8 @@ const AdminPanel = () => {
                       className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     />
                     <Button onClick={() => {
-                      const id = (document.getElementById('impersonate-user-id') as HTMLInputElement).value;
-                      if(id) window.location.href = `/admin/users/${id}/dashboard`;
+                      const id = (document.getElementById('impersonate-user-id') as HTMLInputElement)?.value?.trim();
+                      if (id) navigate(`/admin/users/${encodeURIComponent(id)}/dashboard`);
                     }}>
                       View Dashboard
                     </Button>

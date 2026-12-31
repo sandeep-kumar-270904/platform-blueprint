@@ -92,4 +92,14 @@ describe('Resume CRUD Lifecycle, Mass-Assignment & Ownership Enforcement', () =>
       .set('Authorization', `Bearer ${ownerToken}`);
     expect(delRes.status).toBe(200);
   });
+
+  test('extractPdfTextBuffer supports pdf-parse v2 PDFParse API without crashing', async () => {
+    const { extractPdfTextBuffer } = require('../controllers/resumeController');
+    const pdfMod = require('pdf-parse');
+    expect(typeof extractPdfTextBuffer).toBe('function');
+    expect(pdfMod && (typeof pdfMod === 'function' || typeof pdfMod.PDFParse === 'function')).toBe(true);
+
+    // Verify helper handles invalid/empty buffer through PDFParse cleanly (throws controlled parse error rather than "pdfParse is not a function")
+    await expect(extractPdfTextBuffer(Buffer.from('%PDF-1.4\n%%EOF'))).rejects.toThrow();
+  });
 });

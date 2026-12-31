@@ -31,15 +31,25 @@ export default function AccountSettings() {
   const [isOptingIn, setIsOptingIn] = useState(false);
 
   useEffect(() => {
+    const buildHeaders = (withJson = false): Record<string, string> => {
+      const token = localStorage.getItem('token') || localStorage.getItem('accessToken');
+      return {
+        ...(withJson ? { 'Content-Type': 'application/json' } : {}),
+        ...(token && token !== 'null' && token !== 'undefined' ? { Authorization: `Bearer ${token}` } : {}),
+      };
+    };
+
     const fetchReferralData = async () => {
       try {
-        const token = localStorage.getItem('token') || localStorage.getItem('accessToken');
+        const headers = buildHeaders(false);
         const [compRes, profRes] = await Promise.all([
           fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/interview-prep/companies`, {
-            headers: { 'Authorization': `Bearer ${token}` }
+            headers,
+            credentials: 'include',
           }),
           fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/placement-referrals/my-profile`, {
-            headers: { 'Authorization': `Bearer ${token}` }
+            headers,
+            credentials: 'include',
           })
         ]);
         
@@ -68,9 +78,14 @@ export default function AccountSettings() {
     setIsOptingIn(true);
     try {
       const token = localStorage.getItem('token') || localStorage.getItem('accessToken');
+      const authHeaders: Record<string, string> = {
+        'Content-Type': 'application/json',
+        ...(token && token !== 'null' && token !== 'undefined' ? { Authorization: `Bearer ${token}` } : {}),
+      };
       const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/placement-referrals/opt-in`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        headers: authHeaders,
+        credentials: 'include',
         body: JSON.stringify({
           company: selectedCompany,
           role,
@@ -113,7 +128,11 @@ export default function AccountSettings() {
       
       const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/placement-referrals/opt-in`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token && token !== 'null' && token !== 'undefined' ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        credentials: 'include',
         body: JSON.stringify({
           company: profile.company._id || profile.company,
           is_active: !currentStatus
@@ -131,8 +150,10 @@ export default function AccountSettings() {
   const handleExportData = async () => {
     setExportLoading(true);
     try {
+      const token = localStorage.getItem('token') || localStorage.getItem('accessToken');
       const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/users/me/export`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+        headers: token && token !== 'null' && token !== 'undefined' ? { Authorization: `Bearer ${token}` } : {},
+        credentials: 'include',
       });
       if (!res.ok) throw new Error("Export failed");
       
@@ -161,7 +182,11 @@ export default function AccountSettings() {
       const token = localStorage.getItem('token') || localStorage.getItem('accessToken');
       const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/settings/delete-account`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token && token !== 'null' && token !== 'undefined' ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        credentials: 'include',
         body: JSON.stringify({ email: deleteEmail })
       });
       if (!res.ok) throw new Error("Deletion failed");

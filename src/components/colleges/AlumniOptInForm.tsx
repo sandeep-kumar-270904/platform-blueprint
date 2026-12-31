@@ -51,28 +51,31 @@ export const AlumniOptInForm = () => {
         const token = localStorage.getItem("token") || localStorage.getItem("accessToken");
         const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
         const res = await fetch(`${API_URL}/api/alumni/me`, {
-          headers: { Authorization: `Bearer ${token}` }
+          headers: token && token !== 'null' && token !== 'undefined' ? { Authorization: `Bearer ${token}` } : {},
+          credentials: 'include'
         });
         if (res.ok) {
           const data = await res.json();
-          setExistingProfile(data);
-          setFormData({
-            collegeId: data.collegeId?._id || data.collegeId || "",
-            branch: data.branch || "",
-            graduationYear: data.graduationYear || "",
-            currentRole: data.currentRole || "",
-            currentCompany: data.currentCompany || "",
-            visibility: data.visibility || "students-only",
-            willingness: {
-              openToQa: data.willingness?.openToQa || false,
-              openToMentoring: data.willingness?.openToMentoring || false,
-              openToSalarySharing: data.willingness?.openToSalarySharing || false,
-              openToResumeReview: data.willingness?.openToResumeReview || false,
-              openToMockInterviews: data.willingness?.openToMockInterviews || false,
-              openToReferrals: data.willingness?.openToReferrals || false,
-            },
-            availabilityNote: data.availabilityNote || ""
-          });
+          if (data && data._id) {
+            setExistingProfile(data);
+            setFormData({
+              collegeId: data.collegeId?._id || data.collegeId || "",
+              branch: data.branch || "",
+              graduationYear: data.graduationYear || "",
+              currentRole: data.currentRole || "",
+              currentCompany: data.currentCompany || "",
+              visibility: data.visibility || "students-only",
+              willingness: {
+                openToQa: data.willingness?.openToQa || false,
+                openToMentoring: data.willingness?.openToMentoring || false,
+                openToSalarySharing: data.willingness?.openToSalarySharing || false,
+                openToResumeReview: data.willingness?.openToResumeReview || false,
+                openToMockInterviews: data.willingness?.openToMockInterviews || false,
+                openToReferrals: data.willingness?.openToReferrals || false,
+              },
+              availabilityNote: data.availabilityNote || ""
+            });
+          }
         }
       } catch (err) {
         console.error("Error fetching alumni profile", err);
@@ -96,9 +99,10 @@ export const AlumniOptInForm = () => {
       const res = await fetch(`${API_URL}/api/alumni/register`, {
         method: "POST",
         headers: {
-          "Authorization": `Bearer ${token}`,
+          ...(token && token !== 'null' && token !== 'undefined' ? { Authorization: `Bearer ${token}` } : {}),
           "Content-Type": "application/json"
         },
+        credentials: 'include',
         body: JSON.stringify(formData)
       });
       

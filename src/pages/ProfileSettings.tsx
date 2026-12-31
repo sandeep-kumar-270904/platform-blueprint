@@ -210,7 +210,7 @@ export default function ProfileSettings() {
             <div className="flex items-center gap-6">
               <Avatar className="h-24 w-24 border">
                 <AvatarImage src={formData.avatar_url || ""} />
-                <AvatarFallback className="text-2xl bg-[var(--ink)] text-white">
+                <AvatarFallback className="text-2xl bg-primary text-primary-foreground font-semibold">
                   {(formData.full_name || formData.username || "?").charAt(0).toUpperCase()}
                 </AvatarFallback>
               </Avatar>

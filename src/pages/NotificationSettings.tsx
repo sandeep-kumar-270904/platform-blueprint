@@ -131,9 +131,10 @@ export default function NotificationSettings() {
     const fetchSettings = async () => {
       try {
         const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-        const token = localStorage.getItem('token');
+        const token = localStorage.getItem('token') || localStorage.getItem('accessToken');
         const res = await fetch(`${API_URL}/api/settings/notifications`, {
-          headers: { 'Authorization': `Bearer ${token}` }
+          headers: token && token !== 'null' && token !== 'undefined' ? { 'Authorization': `Bearer ${token}` } : {},
+          credentials: 'include'
         });
         if (res.ok) {
           const data = await res.json();
@@ -275,10 +276,14 @@ export default function NotificationSettings() {
           applicationServerKey: convertedVapidKey
         });
       }
-      const token = localStorage.getItem('token');
+      const token = localStorage.getItem('token') || localStorage.getItem('accessToken');
       const subRes = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/push/subscribe`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+        headers: {
+          ...(token && token !== 'null' && token !== 'undefined' ? { Authorization: `Bearer ${token}` } : {}),
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include',
         body: JSON.stringify(subscription)
       });
       if (!subRes.ok) {
@@ -431,13 +436,14 @@ export default function NotificationSettings() {
     setIsLoading(true);
     try {
       const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-      const token = localStorage.getItem('token');
+      const token = localStorage.getItem('token') || localStorage.getItem('accessToken');
       const res = await fetch(`${API_URL}/api/settings/notifications`, {
         method: 'PUT',
-        headers: { 
-          'Authorization': `Bearer ${token}`,
+        headers: {
+          ...(token && token !== 'null' && token !== 'undefined' ? { 'Authorization': `Bearer ${token}` } : {}),
           'Content-Type': 'application/json'
         },
+        credentials: 'include',
         body: JSON.stringify({
           preferences: {
             ...preferences,
