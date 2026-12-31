@@ -145,7 +145,7 @@ export interface GovernanceActivityResponse {
 export interface HealthCheckItem {
   id: string;
   name: string;
-  status: "healthy" | "degraded" | "not_configured" | "unavailable" | "disconnected";
+  status: "healthy" | "degraded" | "not_configured" | "unavailable" | "disconnected" | "unknown";
   mode: "verified_live" | "last_known" | "not_configured" | "unavailable";
   detail: string;
 }
@@ -153,6 +153,16 @@ export interface HealthCheckItem {
 export interface GovernanceHealthResponse {
   checkedAt: string;
   overallStatus: "healthy" | "degraded";
+  errorRates?: {
+    notificationErrorRatePct24h: number;
+    aiErrorRatePct24h: number;
+    adminActionErrors24h: number;
+  };
+  externalMonitoring?: {
+    configured: boolean;
+    status: string;
+    requirements: string;
+  };
   checks: HealthCheckItem[];
 }
 
@@ -622,14 +632,30 @@ export async function fetchAdminOpportunityHistory(jobId: string) {
   return res.data;
 }
 
-export async function fetchAiGovernanceOverview() {
-  const res = await api.get<any>("/admin/governance/ai/overview");
+export async function fetchAiGovernanceOverview(days = 7) {
+  const res = await api.get<any>("/admin/governance/ai/overview", { params: { days } });
+  return res.data;
+}
+
+export async function updateAiGovernancePolicy(payload: {
+  provider?: "gemini" | "openai_compatible";
+  model?: string;
+  isEnabled?: boolean;
+  dailyLimitPerUser?: number;
+  allowUserProvidedKeys?: boolean;
+}) {
+  const res = await api.patch<{ saved: boolean; platformConfig: any }>("/admin/governance/ai/config", payload);
   return res.data;
 }
 
 export async function fetchGovernanceAuditLogs(params: {
   category?: string;
   outcome?: string;
+  actor?: string;
+  action?: string;
+  targetType?: string;
+  dateFrom?: string;
+  dateTo?: string;
   q?: string;
   page?: number;
   limit?: number;
@@ -638,5 +664,10 @@ export async function fetchGovernanceAuditLogs(params: {
     "/admin/governance/audit-logs",
     { params }
   );
+  return res.data;
+}
+
+export async function fetchGovernanceAuditLogDetail(logId: string) {
+  const res = await api.get<{ log: any }>(`/admin/governance/audit-logs/${logId}`);
   return res.data;
 }

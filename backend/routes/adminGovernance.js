@@ -937,19 +937,36 @@ router.get('/health', requireAnyPermission('view_platform_health', 'view_admin_d
     const aiConfigured = Boolean((platformAiCfg && platformAiCfg.encryptedApiKey) || envAiConfigured);
 
     const last24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const [notifs24h, notifFailures24h, aiFailures24h] = await Promise.all([
+    const [
+      notifs24h,
+      notifFailures24h,
+      pendingEmailQueue,
+      aiTotal24h,
+      aiFailures24h,
+      scheduledPendingCount,
+      failedAnnouncementsCount,
+      auditErrors24h,
+    ] = await Promise.all([
       Notification.countDocuments({ createdAt: { $gte: last24h } }),
       Notification.countDocuments({ createdAt: { $gte: last24h }, emailFailureReason: { $exists: true, $ne: null } }),
+      Notification.countDocuments({ deliveryChannels: 'email', emailStatus: 'pending' }),
+      AIUsageRecord.countDocuments({ createdAt: { $gte: last24h } }),
       AIUsageRecord.countDocuments({ createdAt: { $gte: last24h }, status: { $ne: 'success' } }),
+      PlatformAnnouncement.countDocuments({ status: 'scheduled' }),
+      PlatformAnnouncement.countDocuments({ status: { $in: ['failed', 'partial_failure'] } }),
+      GovernanceAuditLog.countDocuments({ createdAt: { $gte: last24h }, outcome: 'error' }),
     ]);
+
+    const emailErrorRatePct = notifs24h > 0 ? Number(((notifFailures24h / notifs24h) * 100).toFixed(1)) : 0;
+    const aiErrorRatePct = aiTotal24h > 0 ? Number(((aiFailures24h / aiTotal24h) * 100).toFixed(1)) : 0;
 
     const checks = [
       {
         id: 'api',
         name: 'Express API Server',
-        status: 'healthy',
+        status: auditErrors24h > 25 ? 'degraded' : 'healthy',
         mode: 'verified_live',
-        detail: `Uptime ${Math.floor(process.uptime())}s (${process.env.NODE_ENV || 'development'})`,
+        detail: `Uptime ${Math.floor(process.uptime())}s (${process.env.NODE_ENV || 'development'}), ${auditErrors24h} admin action errors (24h)`,
       },
       {
         id: 'database',
@@ -968,9 +985,9 @@ router.get('/health', requireAnyPermission('view_platform_health', 'view_admin_d
       {
         id: 'notifications',
         name: 'Notification Delivery Pipeline',
-        status: notifFailures24h > 25 ? 'degraded' : 'healthy',
+        status: notifFailures24h > 25 || emailErrorRatePct > 20 ? 'degraded' : 'healthy',
         mode: 'verified_live',
-        detail: `${notifs24h} dispatched (24h), ${notifFailures24h} email errors`,
+        detail: `${notifs24h} dispatched (24h), ${notifFailures24h} email errors (${emailErrorRatePct}%), ${pendingEmailQueue} queued`,
       },
       {
         id: 'email_smtp',
@@ -984,12 +1001,12 @@ router.get('/health', requireAnyPermission('view_platform_health', 'view_admin_d
         name: 'AI Assistant Provider',
         status: !aiConfigured
           ? 'not_configured'
-          : platformAiCfg?.validationStatus === 'invalid'
+          : platformAiCfg?.validationStatus === 'invalid' || aiErrorRatePct > 50
           ? 'degraded'
           : 'healthy',
         mode: aiConfigured ? (platformAiCfg?.validationStatus === 'valid' ? 'verified_live' : 'last_known') : 'not_configured',
         detail: aiConfigured
-          ? `${platformAiCfg?.provider || 'gemini'} (${platformAiCfg?.model || 'gemini-2.5-flash'}), ${aiFailures24h} errors (24h)`
+          ? `${platformAiCfg?.provider || 'gemini'} (${platformAiCfg?.model || 'gemini-2.5-flash'}), ${aiFailures24h}/${aiTotal24h} errors (${aiErrorRatePct}%)`
           : 'No platform or environment AI key configured',
       },
       {
@@ -1002,17 +1019,35 @@ router.get('/health', requireAnyPermission('view_platform_health', 'view_admin_d
       {
         id: 'workers',
         name: 'Scheduled Background Workers',
-        status: process.env.DISABLE_CRONS === 'true' ? 'not_configured' : 'healthy',
-        mode: 'last_known',
-        detail: process.env.DISABLE_CRONS === 'true' ? 'Disabled by DISABLE_CRONS=true' : 'Classroom, email retry & review fraud cron jobs registered',
+        status:
+          process.env.DISABLE_CRONS === 'true'
+            ? 'not_configured'
+            : failedAnnouncementsCount > 0
+            ? 'degraded'
+            : 'healthy',
+        mode: 'verified_live',
+        detail:
+          process.env.DISABLE_CRONS === 'true'
+            ? 'Disabled by DISABLE_CRONS=true'
+            : `Workers active · ${scheduledPendingCount} scheduled, ${failedAnnouncementsCount} failed announcements`,
       },
     ];
 
     res.json({
       checkedAt: new Date().toISOString(),
-      overallStatus: checks.some((c) => c.status === 'degraded' || c.status === 'disconnected')
+      overallStatus: checks.some((c) => c.status === 'degraded' || c.status === 'disconnected' || c.status === 'unavailable')
         ? 'degraded'
         : 'healthy',
+      errorRates: {
+        notificationErrorRatePct24h: emailErrorRatePct,
+        aiErrorRatePct24h: aiErrorRatePct,
+        adminActionErrors24h: auditErrors24h,
+      },
+      externalMonitoring: {
+        configured: Boolean(process.env.SENTRY_DSN || process.env.PROMETHEUS_ENDPOINT),
+        status: process.env.SENTRY_DSN || process.env.PROMETHEUS_ENDPOINT ? 'healthy' : 'not_configured',
+        requirements: 'Set SENTRY_DSN or external uptime/Prometheus exporter to stream multi-region latency and APM traces.',
+      },
       checks,
     });
   } catch (err) {
@@ -1036,11 +1071,18 @@ router.get('/search', requirePermission('global_admin_search'), async (req, res)
     const allow = (p) => isSuper || perms.has(p);
 
     const tasks = {};
+    const deptRegex =
+      req.governance.role === 'department_admin' && req.governance.user?.department
+        ? new RegExp(`^${String(req.governance.user.department).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')
+        : null;
+
     if (allow('view_users')) {
-      tasks.users = User.find({
+      const userFilter = {
         deletedAt: null,
         $or: [{ full_name: rx }, { username: rx }, { email: rx }, { registrationNumber: rx }, { department: rx }],
-      })
+      };
+      if (deptRegex) userFilter.department = deptRegex;
+      tasks.users = User.find(userFilter)
         .limit(6)
         .select('full_name username email department governanceRole role banned institutionVerified')
         .lean();
@@ -1052,9 +1094,11 @@ router.get('/search', requirePermission('global_admin_search'), async (req, res)
         .lean();
     }
     if (allow('manage_events')) {
-      tasks.events = Event.find({ $or: [{ title: rx }, { eventType: rx }, { venue: rx }] })
+      const eventFilter = { $or: [{ title: rx }, { eventType: rx }, { venue: rx }] };
+      if (deptRegex) eventFilter.department = deptRegex;
+      tasks.events = Event.find(eventFilter)
         .limit(6)
-        .select('title eventType status startDate venue')
+        .select('title eventType status startDate venue department')
         .lean();
     }
     if (allow('publish_opportunities') || allow('manage_placement_drives')) {
@@ -1064,9 +1108,15 @@ router.get('/search', requirePermission('global_admin_search'), async (req, res)
         .lean();
     }
     if (allow('approve_resources') || allow('moderate_content')) {
-      tasks.notes = Note.find({ $or: [{ title: rx }, { subject: rx }, { branch: rx }] })
+      const noteFilter = { $or: [{ title: rx }, { subject: rx }, { branch: rx }] };
+      if (deptRegex) noteFilter.branch = deptRegex;
+      tasks.notes = Note.find(noteFilter)
         .limit(6)
-        .select('title subject moderationStatus created_at')
+        .select('title subject branch moderationStatus created_at')
+        .lean();
+      tasks.resources = LearningResource.find({ $or: [{ title: rx }, { technology: rx }, { topic: rx }] })
+        .limit(6)
+        .select('title technology topic status createdAt')
         .lean();
     }
     if (allow('moderate_reports')) {
@@ -1076,9 +1126,9 @@ router.get('/search', requirePermission('global_admin_search'), async (req, res)
         .lean();
     }
     if (allow('send_announcements')) {
-      tasks.announcements = PlatformAnnouncement.find({ $or: [{ title: rx }, { message: rx }] })
+      tasks.announcements = PlatformAnnouncement.find({ $or: [{ title: rx }, { message: rx }, { category: rx }] })
         .limit(6)
-        .select('title priority status sentAt createdAt')
+        .select('title category priority status sentAt createdAt')
         .lean();
     }
 
@@ -3220,43 +3270,156 @@ router.patch('/announcements/:id/cancel', requirePermission('send_announcements'
 
 router.get('/ai/overview', requirePermission('view_ai_admin'), async (req, res) => {
   try {
+    const daysParam = req.query.days ? Number(req.query.days) : 7;
     const [platformCfg, telemetry] = await Promise.all([
       AIProviderConfig.findOne({ scope: 'platform', userId: null })
         .select('provider model endpointUrl maskedKey isEnabled dailyLimitPerUser allowUserProvidedKeys validationStatus lastValidatedAt encryptedApiKey updatedAt')
         .lean(),
-      getAdminUsageOverview(),
+      getAdminUsageOverview(daysParam),
     ]);
+
+    const resolvedConfig = platformCfg
+      ? {
+          provider: platformCfg.provider,
+          model: platformCfg.model,
+          endpointUrl: platformCfg.endpointUrl,
+          maskedKey: platformCfg.maskedKey,
+          hasKey: Boolean(platformCfg.encryptedApiKey),
+          isEnabled: platformCfg.isEnabled,
+          dailyLimitPerUser: platformCfg.dailyLimitPerUser,
+          allowUserProvidedKeys: platformCfg.allowUserProvidedKeys,
+          validationStatus: platformCfg.validationStatus,
+          lastValidatedAt: platformCfg.lastValidatedAt,
+          updatedAt: platformCfg.updatedAt,
+          source: 'database_vault',
+        }
+      : {
+          provider: 'gemini',
+          model: 'gemini-2.5-flash',
+          hasKey: Boolean(process.env.GEMINI_API_KEY),
+          maskedKey: process.env.GEMINI_API_KEY ? 'ENV (Server Key)' : '',
+          isEnabled: Boolean(process.env.GEMINI_API_KEY),
+          dailyLimitPerUser: 40,
+          allowUserProvidedKeys: true,
+          validationStatus: process.env.GEMINI_API_KEY ? 'last_known' : 'unvalidated',
+          source: process.env.GEMINI_API_KEY ? 'environment' : 'not_configured',
+        };
 
     res.json({
       canManageConfig: hasPermission(req.governance.user, 'manage_ai_config'),
-      platformConfig: platformCfg
-        ? {
-            provider: platformCfg.provider,
-            model: platformCfg.model,
-            endpointUrl: platformCfg.endpointUrl,
-            maskedKey: platformCfg.maskedKey,
-            hasKey: Boolean(platformCfg.encryptedApiKey),
-            isEnabled: platformCfg.isEnabled,
-            dailyLimitPerUser: platformCfg.dailyLimitPerUser,
-            allowUserProvidedKeys: platformCfg.allowUserProvidedKeys,
-            validationStatus: platformCfg.validationStatus,
-            lastValidatedAt: platformCfg.lastValidatedAt,
-            updatedAt: platformCfg.updatedAt,
-          }
-        : {
-            provider: 'gemini',
-            model: 'gemini-2.5-flash',
-            hasKey: Boolean(process.env.GEMINI_API_KEY),
-            maskedKey: process.env.GEMINI_API_KEY ? 'ENV (Server Key)' : '',
-            isEnabled: Boolean(process.env.GEMINI_API_KEY),
-            validationStatus: process.env.GEMINI_API_KEY ? 'last_known' : 'unvalidated',
-          },
+      platformConfig: resolvedConfig,
+      providersSummary: [
+        {
+          id: 'gemini',
+          name: 'Google Gemini',
+          active: resolvedConfig.provider === 'gemini',
+          configured: resolvedConfig.provider === 'gemini' ? resolvedConfig.hasKey : Boolean(process.env.GEMINI_API_KEY),
+          model: resolvedConfig.provider === 'gemini' ? resolvedConfig.model : 'gemini-2.5-flash',
+          status:
+            resolvedConfig.provider === 'gemini'
+              ? !resolvedConfig.hasKey
+                ? 'not_configured'
+                : resolvedConfig.validationStatus === 'invalid'
+                  ? 'degraded'
+                  : 'healthy'
+              : process.env.GEMINI_API_KEY
+                ? 'healthy'
+                : 'not_configured',
+        },
+        {
+          id: 'openai_compatible',
+          name: 'OpenAI-Compatible Gateway',
+          active: resolvedConfig.provider === 'openai_compatible',
+          configured: resolvedConfig.provider === 'openai_compatible' ? resolvedConfig.hasKey : false,
+          model: resolvedConfig.provider === 'openai_compatible' ? resolvedConfig.model : 'gpt-4o-mini',
+          status:
+            resolvedConfig.provider === 'openai_compatible'
+              ? !resolvedConfig.hasKey
+                ? 'not_configured'
+                : resolvedConfig.validationStatus === 'invalid'
+                  ? 'degraded'
+                  : 'healthy'
+              : 'not_configured',
+        },
+      ],
       telemetry,
       costNote:
+        telemetry?.tokenSummary?.billingNote ||
         'Estimated token telemetry comes from persisted AIUsageRecord entries; provider billing totals require external billing API export.',
     });
   } catch (err) {
     res.status(500).json({ message: 'Failed to load AI administration overview', error: err.message });
+  }
+});
+
+router.patch('/ai/config', requirePermission('manage_ai_config'), async (req, res) => {
+  try {
+    const b = req.body || {};
+    let doc = await AIProviderConfig.findOne({ scope: 'platform', userId: null });
+    if (!doc) {
+      doc = new AIProviderConfig({ scope: 'platform', userId: null });
+    }
+    const previous = {
+      provider: doc.provider,
+      model: doc.model,
+      isEnabled: doc.isEnabled,
+      dailyLimitPerUser: doc.dailyLimitPerUser,
+      allowUserProvidedKeys: doc.allowUserProvidedKeys,
+    };
+
+    if (['gemini', 'openai_compatible'].includes(b.provider)) doc.provider = b.provider;
+    if (typeof b.model === 'string' && b.model.trim()) doc.model = b.model.trim().slice(0, 80);
+    if (typeof b.isEnabled === 'boolean') doc.isEnabled = b.isEnabled;
+    if (typeof b.allowUserProvidedKeys === 'boolean') doc.allowUserProvidedKeys = b.allowUserProvidedKeys;
+    if (b.dailyLimitPerUser !== undefined) {
+      const cap = Number(b.dailyLimitPerUser);
+      if (!Number.isFinite(cap) || cap < 1 || cap > 500) {
+        return res.status(400).json({ message: 'dailyLimitPerUser must be between 1 and 500.' });
+      }
+      doc.dailyLimitPerUser = Math.round(cap);
+    }
+
+    doc.updatedBy = req.governance.userId;
+    await doc.save();
+
+    await recordAuditLog({
+      actorId: req.governance.userId,
+      actorEmail: req.governance.user.email,
+      actorRole: req.governance.role,
+      action: 'ai_governance_policy_updated',
+      category: 'ai',
+      targetType: 'ai_provider_config',
+      targetId: String(doc._id),
+      targetLabel: `${doc.provider}:${doc.model}`,
+      metadata: {
+        previous,
+        next: {
+          provider: doc.provider,
+          model: doc.model,
+          isEnabled: doc.isEnabled,
+          dailyLimitPerUser: doc.dailyLimitPerUser,
+          allowUserProvidedKeys: doc.allowUserProvidedKeys,
+        },
+      },
+      req,
+    });
+
+    res.json({
+      saved: true,
+      platformConfig: {
+        provider: doc.provider,
+        model: doc.model,
+        maskedKey: doc.maskedKey,
+        hasKey: Boolean(doc.encryptedApiKey),
+        isEnabled: doc.isEnabled,
+        dailyLimitPerUser: doc.dailyLimitPerUser,
+        allowUserProvidedKeys: doc.allowUserProvidedKeys,
+        validationStatus: doc.validationStatus,
+        lastValidatedAt: doc.lastValidatedAt,
+      },
+    });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to update AI governance policy', error: err.message });
   }
 });
 
@@ -3268,6 +3431,11 @@ router.get('/audit-logs', requirePermission('view_audit_logs'), async (req, res)
   try {
     const category = String(req.query.category || 'all');
     const outcome = String(req.query.outcome || 'all');
+    const actor = String(req.query.actor || '').trim().slice(0, 80);
+    const action = String(req.query.action || '').trim().slice(0, 80);
+    const targetType = String(req.query.targetType || 'all');
+    const dateFrom = req.query.dateFrom ? new Date(String(req.query.dateFrom)) : null;
+    const dateTo = req.query.dateTo ? new Date(String(req.query.dateTo)) : null;
     const q = String(req.query.q || '').trim().slice(0, 80);
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
     const limit = Math.min(50, Math.max(10, parseInt(req.query.limit, 10) || 25));
@@ -3275,9 +3443,32 @@ router.get('/audit-logs', requirePermission('view_audit_logs'), async (req, res)
     const filter = {};
     if (category !== 'all') filter.category = category;
     if (outcome !== 'all') filter.outcome = outcome;
+    if (targetType !== 'all') filter.targetType = targetType;
+    if (actor) {
+      if (mongoose.Types.ObjectId.isValid(actor)) {
+        filter.actorId = actor;
+      } else {
+        const actorRx = buildSafeRegex(actor, 'i');
+        filter.$and = filter.$and || [];
+        filter.$and.push({ $or: [{ actorEmail: actorRx }, { actorRole: actorRx }] });
+      }
+    }
+    if (action) {
+      filter.action = buildSafeRegex(action, 'i');
+    }
+    if ((dateFrom && !Number.isNaN(dateFrom.getTime())) || (dateTo && !Number.isNaN(dateTo.getTime()))) {
+      filter.createdAt = {};
+      if (dateFrom && !Number.isNaN(dateFrom.getTime())) filter.createdAt.$gte = dateFrom;
+      if (dateTo && !Number.isNaN(dateTo.getTime())) {
+        const end = new Date(dateTo);
+        end.setUTCHours(23, 59, 59, 999);
+        filter.createdAt.$lte = end;
+      }
+    }
     if (q) {
       const rx = buildSafeRegex(q, 'i');
-      filter.$or = [{ action: rx }, { targetLabel: rx }, { actorEmail: rx }, { actorRole: rx }];
+      filter.$and = filter.$and || [];
+      filter.$and.push({ $or: [{ action: rx }, { targetLabel: rx }, { targetId: rx }, { actorEmail: rx }, { actorRole: rx }] });
     }
 
     const [logs, total] = await Promise.all([
@@ -3293,6 +3484,21 @@ router.get('/audit-logs', requirePermission('view_audit_logs'), async (req, res)
     res.json({ logs, total, page, pages: Math.max(1, Math.ceil(total / limit)) });
   } catch (err) {
     res.status(500).json({ message: 'Failed to load governance audit logs', error: err.message });
+  }
+});
+
+router.get('/audit-logs/:id', requirePermission('view_audit_logs'), async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid audit log ID' });
+    }
+    const log = await GovernanceAuditLog.findById(req.params.id)
+      .populate('actorId', 'full_name username email governanceRole')
+      .lean();
+    if (!log) return res.status(404).json({ message: 'Audit record not found' });
+    res.json({ log });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to load audit log detail', error: err.message });
   }
 });
 

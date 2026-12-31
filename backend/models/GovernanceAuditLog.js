@@ -81,13 +81,22 @@ governanceAuditLogSchema.index({ createdAt: -1 });
 governanceAuditLogSchema.index({ category: 1, createdAt: -1 });
 governanceAuditLogSchema.index({ actorId: 1, createdAt: -1 });
 
-// Protect audit records from client/API mutation via findOneAndUpdate / updateOne helpers
-governanceAuditLogSchema.pre('findOneAndUpdate', function () {
-  throw new Error('GovernanceAuditLog records are immutable');
-});
-governanceAuditLogSchema.pre('updateOne', function () {
-  throw new Error('GovernanceAuditLog records are immutable');
-});
+// Protect audit records from client/API/model mutation or deletion
+const IMMUTABLE_OPS = [
+  'findOneAndUpdate',
+  'updateOne',
+  'updateMany',
+  'replaceOne',
+  'findOneAndReplace',
+  'findOneAndDelete',
+  'deleteOne',
+  'deleteMany',
+];
+for (const op of IMMUTABLE_OPS) {
+  governanceAuditLogSchema.pre(op, function () {
+    throw new Error('GovernanceAuditLog records are immutable');
+  });
+}
 
 const GovernanceAuditLog = mongoose.model('GovernanceAuditLog', governanceAuditLogSchema);
 

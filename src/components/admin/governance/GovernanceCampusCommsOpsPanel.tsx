@@ -10,8 +10,16 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   Briefcase,
   Building2,
+  Eye,
   FileSearch,
   Lock,
   Megaphone,
@@ -25,6 +33,7 @@ import {
   cancelAnnouncement,
   fetchAiGovernanceOverview,
   fetchAnnouncements,
+  fetchGovernanceAuditLogDetail,
   fetchGovernanceAuditLogs,
   fetchInstitutionalConfig,
   fetchOperationalHealth,
@@ -36,6 +45,7 @@ import {
   publishAnnouncement,
   retryAnnouncement,
   sendSavedAnnouncement,
+  updateAiGovernancePolicy,
   updateInstitutionalConfig,
 } from "@/hooks/useAdminGovernance";
 import { toast } from "sonner";
@@ -786,8 +796,16 @@ export const GovernanceOperationsPanel: React.FC<{
 }> = ({ hasPermission }) => {
   const [health, setHealth] = useState<GovernanceHealthResponse | null>(null);
   const [aiOverview, setAiOverview] = useState<any>(null);
+  const [aiDays, setAiDays] = useState<7 | 30 | 90>(7);
   const [placement, setPlacement] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+
+  const [aiEnabled, setAiEnabled] = useState(true);
+  const [aiDailyLimit, setAiDailyLimit] = useState("40");
+  const [aiAllowUserKeys, setAiAllowUserKeys] = useState(true);
+  const [aiProvider, setAiProvider] = useState<"gemini" | "openai_compatible">("gemini");
+  const [aiModel, setAiModel] = useState("gemini-2.5-flash");
+  const [savingAiPolicy, setSavingAiPolicy] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -795,29 +813,61 @@ export const GovernanceOperationsPanel: React.FC<{
       fetchOperationalHealth().then(setHealth).catch(() => {}),
     ];
     if (hasPermission("view_ai_admin")) {
-      jobs.push(fetchAiGovernanceOverview().then(setAiOverview).catch(() => {}));
+      jobs.push(
+        fetchAiGovernanceOverview(aiDays)
+          .then((data) => {
+            setAiOverview(data);
+            if (data?.platformConfig) {
+              setAiEnabled(Boolean(data.platformConfig.isEnabled));
+              setAiDailyLimit(String(data.platformConfig.dailyLimitPerUser ?? 40));
+              setAiAllowUserKeys(data.platformConfig.allowUserProvidedKeys !== false);
+              setAiProvider(data.platformConfig.provider === "openai_compatible" ? "openai_compatible" : "gemini");
+              setAiModel(data.platformConfig.model || "gemini-2.5-flash");
+            }
+          })
+          .catch(() => {})
+      );
     }
     if (hasPermission("manage_placement_drives") || hasPermission("view_placement_applications")) {
       jobs.push(fetchPlacementSummary().then(setPlacement).catch(() => {}));
     }
     await Promise.all(jobs);
     setLoading(false);
-  }, [hasPermission]);
+  }, [hasPermission, aiDays]);
 
   useEffect(() => {
     load();
   }, [load]);
 
+  const handleSaveAiPolicy = async () => {
+    setSavingAiPolicy(true);
+    try {
+      await updateAiGovernancePolicy({
+        provider: aiProvider,
+        model: aiModel.trim() || "gemini-2.5-flash",
+        isEnabled: aiEnabled,
+        dailyLimitPerUser: Math.min(500, Math.max(1, Number(aiDailyLimit) || 40)),
+        allowUserProvidedKeys: aiAllowUserKeys,
+      });
+      toast.success("AI governance policy updated and audited.");
+      await load();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Failed to update AI policy");
+    } finally {
+      setSavingAiPolicy(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-semibold tracking-tight flex items-center gap-2">
             <Server className="h-5 w-5 text-primary" />
             Platform Health, AI Oversight &amp; Placement Governance
           </h2>
           <p className="text-sm text-muted-foreground">
-            Live infrastructure diagnostics clearly distinguished from unconfigured integrations.
+            Live infrastructure diagnostics clearly distinguished from unconfigured integrations and estimated usage.
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={load}>
@@ -839,7 +889,7 @@ export const GovernanceOperationsPanel: React.FC<{
                     variant={
                       chk.status === "healthy"
                         ? "secondary"
-                        : chk.status === "not_configured"
+                        : chk.status === "not_configured" || chk.status === "unknown"
                         ? "outline"
                         : "destructive"
                     }
@@ -859,10 +909,34 @@ export const GovernanceOperationsPanel: React.FC<{
         )}
       </div>
 
+      {health && (
+        <Card className="border-dashed">
+          <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+            <div className="space-y-1">
+              <div className="font-medium">
+                24h Error Rates: Notifications {health.errorRates?.notificationErrorRatePct24h ?? 0}% · AI{" "}
+                {health.errorRates?.aiErrorRatePct24h ?? 0}% · Admin Action Errors{" "}
+                {health.errorRates?.adminActionErrors24h ?? 0}
+              </div>
+              <div className="text-muted-foreground">
+                External APM / Uptime Monitoring:{" "}
+                <span className="font-medium">
+                  {health.externalMonitoring?.configured ? "Configured" : "Not configured"}
+                </span>{" "}
+                — {health.externalMonitoring?.requirements}
+              </div>
+            </div>
+            <Badge variant="outline" className="shrink-0">
+              Checked {new Date(health.checkedAt).toLocaleTimeString()}
+            </Badge>
+          </CardContent>
+        </Card>
+      )}
+
       {/* AI Oversight */}
       {hasPermission("view_ai_admin") && aiOverview && (
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between">
+          <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <CardTitle className="text-base flex items-center gap-2">
                 <Sparkles className="h-4 w-4 text-primary" />
@@ -870,38 +944,167 @@ export const GovernanceOperationsPanel: React.FC<{
               </CardTitle>
               <CardDescription>{aiOverview.costNote}</CardDescription>
             </div>
-            {aiOverview.canManageConfig && (
-              <Button size="sm" variant="outline" asChild>
-                <Link to="/ai?tab=settings">Manage Key Vault</Link>
-              </Button>
-            )}
+            <div className="flex items-center gap-2 flex-wrap">
+              {([7, 30, 90] as const).map((d) => (
+                <Button
+                  key={d}
+                  size="sm"
+                  variant={aiDays === d ? "default" : "outline"}
+                  onClick={() => setAiDays(d)}
+                >
+                  {d}d
+                </Button>
+              ))}
+              {aiOverview.canManageConfig && (
+                <Button size="sm" variant="outline" asChild>
+                  <Link to="/ai?tab=settings">Manage Key Vault</Link>
+                </Button>
+              )}
+            </div>
           </CardHeader>
-          <CardContent className="grid grid-cols-1 sm:grid-cols-4 gap-4 text-sm">
-            <div className="rounded-lg border p-3">
-              <div className="text-xs text-muted-foreground">Provider &amp; Model</div>
-              <div className="font-semibold mt-1">
-                {aiOverview.platformConfig?.provider} / {aiOverview.platformConfig?.model}
+          <CardContent className="space-y-5">
+            {/* Providers status */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {(aiOverview.providersSummary || []).map((prov: any) => (
+                <div key={prov.id} className="rounded-lg border p-3 flex items-center justify-between gap-3 text-sm">
+                  <div>
+                    <div className="font-semibold flex items-center gap-2">
+                      {prov.name}
+                      {prov.active && <Badge variant="secondary" className="text-[10px]">Active</Badge>}
+                    </div>
+                    <div className="text-xs text-muted-foreground mt-0.5">
+                      Model: {prov.model} · Key:{" "}
+                      {prov.active
+                        ? aiOverview.platformConfig?.maskedKey || (prov.configured ? "Configured" : "Not configured")
+                        : prov.configured
+                          ? "Configured"
+                          : "Not configured"}
+                    </div>
+                  </div>
+                  <Badge variant={prov.status === "healthy" ? "secondary" : prov.status === "not_configured" ? "outline" : "destructive"}>
+                    {String(prov.status || "unknown").replace("_", " ")}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+
+            {/* KPI row */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
+              <div className="rounded-lg border p-3">
+                <div className="text-xs text-muted-foreground">Requests ({aiDays}d / All-time)</div>
+                <div className="font-semibold text-lg mt-1">
+                  {aiOverview.telemetry?.totalRequests ?? 0}
+                  <span className="text-xs font-normal text-muted-foreground ml-1.5">
+                    ({aiOverview.telemetry?.totalRequestsAllTime ?? 0} total)
+                  </span>
+                </div>
               </div>
-              <div className="text-xs text-muted-foreground mt-0.5">
-                Key: {aiOverview.platformConfig?.maskedKey || "Not configured"}
+              <div className="rounded-lg border p-3">
+                <div className="text-xs text-muted-foreground">Failed / Rate-Limited ({aiDays}d)</div>
+                <div className="font-semibold text-lg mt-1">
+                  {aiOverview.telemetry?.failedRequests ?? 0} / {aiOverview.telemetry?.rateLimitedRequests ?? 0}
+                </div>
+              </div>
+              <div className="rounded-lg border p-3">
+                <div className="text-xs text-muted-foreground">Provider-Reported Tokens</div>
+                <div className="font-semibold text-lg mt-1">
+                  {(aiOverview.telemetry?.tokenSummary?.providerReportedTokens ?? 0).toLocaleString()}
+                </div>
+                <div className="text-[11px] text-muted-foreground">Actual from API metadata</div>
+              </div>
+              <div className="rounded-lg border p-3">
+                <div className="text-xs text-muted-foreground">Estimated Tokens / Daily Cap</div>
+                <div className="font-semibold text-lg mt-1">
+                  {(aiOverview.telemetry?.tokenSummary?.estimatedTokens ?? 0).toLocaleString()}
+                  <span className="text-xs font-normal text-muted-foreground ml-1.5">
+                    (Cap: {aiOverview.platformConfig?.dailyLimitPerUser ?? "—"}/user)
+                  </span>
+                </div>
+                <div className="text-[11px] text-muted-foreground">Estimated · Costs via provider console</div>
               </div>
             </div>
-            <div className="rounded-lg border p-3">
-              <div className="text-xs text-muted-foreground">Total Requests (7d / All)</div>
-              <div className="font-semibold text-lg mt-1">
-                {aiOverview.telemetry?.totalRequests ?? 0}
+
+            {/* Authorized Policy Config Controls */}
+            {aiOverview.canManageConfig && (
+              <div className="rounded-lg border p-4 space-y-3 bg-muted/20">
+                <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Platform AI Policy Controls (Secrets Masked &amp; Encrypted)
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+                  <div className="space-y-1">
+                    <Label className="text-xs">Default Provider</Label>
+                    <Select value={aiProvider} onValueChange={(v) => setAiProvider(v as any)}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="gemini">Google Gemini</SelectItem>
+                        <SelectItem value="openai_compatible">OpenAI-Compatible</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">Default Model</Label>
+                    <Input value={aiModel} onChange={(e) => setAiModel(e.target.value)} />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">Daily Limit / User</Label>
+                    <Input type="number" min={1} max={500} value={aiDailyLimit} onChange={(e) => setAiDailyLimit(e.target.value)} />
+                  </div>
+                  <Button type="button" size="sm" disabled={savingAiPolicy} onClick={handleSaveAiPolicy}>
+                    {savingAiPolicy ? "Saving..." : "Save AI Policy"}
+                  </Button>
+                </div>
+                <div className="flex flex-wrap gap-6 pt-1 text-xs">
+                  <label className="flex items-center gap-2">
+                    <Switch checked={aiEnabled} onCheckedChange={setAiEnabled} />
+                    <span>Platform AI Features Enabled</span>
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <Switch checked={aiAllowUserKeys} onCheckedChange={setAiAllowUserKeys} />
+                    <span>Allow Student BYO API Keys</span>
+                  </label>
+                </div>
               </div>
-            </div>
-            <div className="rounded-lg border p-3">
-              <div className="text-xs text-muted-foreground">Failed / Rate-Limited</div>
-              <div className="font-semibold text-lg mt-1">
-                {aiOverview.telemetry?.failedRequests ?? 0} / {aiOverview.telemetry?.rateLimitedRequests ?? 0}
+            )}
+
+            {/* Breakdown by Feature & Top Users */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+              <div className="rounded-lg border p-3 space-y-2">
+                <div className="font-semibold">Usage by Feature ({aiDays}d)</div>
+                {(aiOverview.telemetry?.byFeature || []).length === 0 ? (
+                  <p className="text-muted-foreground">No AI feature usage recorded in this window.</p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {(aiOverview.telemetry.byFeature || []).slice(0, 8).map((f: any) => (
+                      <div key={f._id} className="flex items-center justify-between border-b last:border-0 pb-1">
+                        <span className="font-medium capitalize">{String(f._id).replace(/_/g, " ")}</span>
+                        <span className="text-muted-foreground">
+                          {f.calls} reqs ({f.failed || 0} err) · {f.reportedTokens || 0} actual / {f.estimatedTokens || 0} est tok
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
-            </div>
-            <div className="rounded-lg border p-3">
-              <div className="text-xs text-muted-foreground">Active Daily Cap / User</div>
-              <div className="font-semibold text-lg mt-1">
-                {aiOverview.platformConfig?.dailyLimitPerUser ?? "—"}
+
+              <div className="rounded-lg border p-3 space-y-2">
+                <div className="font-semibold">Top Users by AI Requests ({aiDays}d)</div>
+                {(aiOverview.telemetry?.topUsers || []).length === 0 ? (
+                  <p className="text-muted-foreground">No user AI requests recorded in this window.</p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {(aiOverview.telemetry.topUsers || []).slice(0, 8).map((u: any, idx: number) => (
+                      <div key={u._id || idx} className="flex items-center justify-between border-b last:border-0 pb-1">
+                        <span className="font-medium">
+                          {u.userName || "Student"}
+                          {u.department ? ` (${u.department})` : ""}
+                        </span>
+                        <span className="text-muted-foreground">
+                          {u.calls} reqs · {u.reportedTokens || 0} actual / {u.estimatedTokens || 0} est tok
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           </CardContent>
@@ -965,13 +1168,30 @@ export const GovernanceAuditLogsPanel: React.FC = () => {
   const [pages, setPages] = useState(1);
   const [category, setCategory] = useState("all");
   const [outcome, setOutcome] = useState("all");
+  const [targetType, setTargetType] = useState("all");
+  const [actorFilter, setActorFilter] = useState("");
+  const [actionFilter, setActionFilter] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [q, setQ] = useState("");
   const [loading, setLoading] = useState(true);
+  const [inspectLog, setInspectLog] = useState<any>(null);
 
   const load = useCallback(async (targetPage = 1) => {
     setLoading(true);
     try {
-      const res = await fetchGovernanceAuditLogs({ category, outcome, q, page: targetPage, limit: 20 });
+      const res = await fetchGovernanceAuditLogs({
+        category,
+        outcome,
+        targetType,
+        actor: actorFilter.trim() || undefined,
+        action: actionFilter.trim() || undefined,
+        dateFrom: dateFrom || undefined,
+        dateTo: dateTo || undefined,
+        q: q.trim() || undefined,
+        page: targetPage,
+        limit: 20,
+      });
       setLogs(res.logs || []);
       setTotal(res.total || 0);
       setPage(res.page || 1);
@@ -981,11 +1201,20 @@ export const GovernanceAuditLogsPanel: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [category, outcome, q]);
+  }, [category, outcome, targetType, actorFilter, actionFilter, dateFrom, dateTo, q]);
 
   useEffect(() => {
     load(1);
   }, [load]);
+
+  const openDetail = async (log: any) => {
+    try {
+      const res = await fetchGovernanceAuditLogDetail(log._id);
+      setInspectLog(res.log || log);
+    } catch {
+      setInspectLog(log);
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -996,7 +1225,7 @@ export const GovernanceAuditLogsPanel: React.FC = () => {
             Immutable Audit Logs ({total})
           </h2>
           <p className="text-sm text-muted-foreground">
-            Searchable record of user verifications, suspensions, RBAC changes, content moderation, announcements, and denied access attempts.
+            Append-only record of user verifications, suspensions, RBAC changes, moderation, placement, events, announcements, and AI configuration.
           </p>
         </div>
         <Button size="sm" variant="outline" onClick={() => load(1)}>
@@ -1005,36 +1234,69 @@ export const GovernanceAuditLogsPanel: React.FC = () => {
       </div>
 
       <Card>
-        <CardContent className="pt-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <Input
-            placeholder="Search action, target, actor email..."
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && load(1)}
-          />
-          <Select value={category} onValueChange={setCategory}>
-            <SelectTrigger><SelectValue placeholder="Category" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Categories</SelectItem>
-              <SelectItem value="user">User Governance</SelectItem>
-              <SelectItem value="rbac">RBAC &amp; Roles</SelectItem>
-              <SelectItem value="content">Content Moderation</SelectItem>
-              <SelectItem value="report">Reports</SelectItem>
-              <SelectItem value="institution">Institution</SelectItem>
-              <SelectItem value="announcement">Announcements</SelectItem>
-              <SelectItem value="ai">AI Config</SelectItem>
-              <SelectItem value="community">Communities</SelectItem>
-            </SelectContent>
-          </Select>
-          <Select value={outcome} onValueChange={setOutcome}>
-            <SelectTrigger><SelectValue placeholder="Outcome" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Outcomes</SelectItem>
-              <SelectItem value="success">Success</SelectItem>
-              <SelectItem value="denied">Denied</SelectItem>
-              <SelectItem value="error">Error</SelectItem>
-            </SelectContent>
-          </Select>
+        <CardContent className="pt-4 space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <Input
+              placeholder="Search keywords..."
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && load(1)}
+            />
+            <Input
+              placeholder="Filter actor email or role..."
+              value={actorFilter}
+              onChange={(e) => setActorFilter(e.target.value)}
+            />
+            <Input
+              placeholder="Filter action (e.g. role_assigned)..."
+              value={actionFilter}
+              onChange={(e) => setActionFilter(e.target.value)}
+            />
+            <Select value={targetType} onValueChange={setTargetType}>
+              <SelectTrigger><SelectValue placeholder="Target Entity" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Target Entities</SelectItem>
+                <SelectItem value="user">User</SelectItem>
+                <SelectItem value="opportunity">Opportunity</SelectItem>
+                <SelectItem value="placement_drive">Placement Drive</SelectItem>
+                <SelectItem value="event">Event</SelectItem>
+                <SelectItem value="platform_announcement">Announcement</SelectItem>
+                <SelectItem value="governance_report">Report</SelectItem>
+                <SelectItem value="ai_provider_config">AI Config</SelectItem>
+                <SelectItem value="institutional_config">Institution Config</SelectItem>
+                <SelectItem value="community">Community</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <Select value={category} onValueChange={setCategory}>
+              <SelectTrigger><SelectValue placeholder="Category" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Categories</SelectItem>
+                <SelectItem value="user">User Governance</SelectItem>
+                <SelectItem value="rbac">RBAC &amp; Roles</SelectItem>
+                <SelectItem value="content">Content Moderation</SelectItem>
+                <SelectItem value="report">Reports</SelectItem>
+                <SelectItem value="institution">Institution</SelectItem>
+                <SelectItem value="placement">Placement</SelectItem>
+                <SelectItem value="event">Events</SelectItem>
+                <SelectItem value="announcement">Announcements</SelectItem>
+                <SelectItem value="ai">AI Config</SelectItem>
+                <SelectItem value="community">Communities</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={outcome} onValueChange={setOutcome}>
+              <SelectTrigger><SelectValue placeholder="Outcome" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Outcomes</SelectItem>
+                <SelectItem value="success">Success</SelectItem>
+                <SelectItem value="denied">Denied</SelectItem>
+                <SelectItem value="error">Error</SelectItem>
+              </SelectContent>
+            </Select>
+            <Input type="date" aria-label="Audit start date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+            <Input type="date" aria-label="Audit end date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+          </div>
         </CardContent>
       </Card>
 
@@ -1048,13 +1310,14 @@ export const GovernanceAuditLogsPanel: React.FC = () => {
                 <th className="p-3 text-left font-medium">Category &amp; Action</th>
                 <th className="p-3 text-left font-medium">Target</th>
                 <th className="p-3 text-left font-medium">Outcome</th>
+                <th className="p-3 text-right font-medium">Inspect</th>
               </tr>
             </thead>
             <tbody className="divide-y">
               {loading ? (
-                <tr><td colSpan={5} className="p-6 text-center text-muted-foreground">Loading audit records...</td></tr>
+                <tr><td colSpan={6} className="p-6 text-center text-muted-foreground">Loading audit records...</td></tr>
               ) : logs.length === 0 ? (
-                <tr><td colSpan={5} className="p-6 text-center text-muted-foreground">No matching audit entries found.</td></tr>
+                <tr><td colSpan={6} className="p-6 text-center text-muted-foreground">No matching audit entries found.</td></tr>
               ) : (
                 logs.map((l) => (
                   <tr key={l._id}>
@@ -1077,6 +1340,11 @@ export const GovernanceAuditLogsPanel: React.FC = () => {
                         {l.outcome}
                       </Badge>
                     </td>
+                    <td className="p-3 text-right">
+                      <Button size="sm" variant="ghost" onClick={() => openDetail(l)}>
+                        <Eye className="h-3.5 w-3.5 mr-1" /> View
+                      </Button>
+                    </td>
                   </tr>
                 ))
               )}
@@ -1092,6 +1360,49 @@ export const GovernanceAuditLogsPanel: React.FC = () => {
           <Button size="sm" variant="outline" disabled={page >= pages} onClick={() => load(page + 1)}>Next</Button>
         </div>
       </div>
+
+      <Dialog open={Boolean(inspectLog)} onOpenChange={(o) => !o && setInspectLog(null)}>
+        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Audit Record Detail (Read-Only)</DialogTitle>
+            <DialogDescription>
+              Historical audit records are strictly immutable and sanitized against secret exposure.
+            </DialogDescription>
+          </DialogHeader>
+          {inspectLog && (
+            <div className="space-y-2.5 text-xs">
+              <div className="grid grid-cols-2 gap-2">
+                <div className="rounded border p-2">
+                  <div className="text-muted-foreground">Action</div>
+                  <div className="font-semibold">{inspectLog.action}</div>
+                </div>
+                <div className="rounded border p-2">
+                  <div className="text-muted-foreground">Outcome</div>
+                  <div className="font-semibold capitalize">{inspectLog.outcome}</div>
+                </div>
+                <div className="rounded border p-2">
+                  <div className="text-muted-foreground">Actor</div>
+                  <div className="font-medium">{inspectLog.actorEmail || inspectLog.actorId?.email || "Admin"} ({inspectLog.actorRole})</div>
+                </div>
+                <div className="rounded border p-2">
+                  <div className="text-muted-foreground">Timestamp</div>
+                  <div className="font-medium">{new Date(inspectLog.createdAt).toISOString()}</div>
+                </div>
+              </div>
+              <div className="rounded border p-2">
+                <div className="text-muted-foreground">Target Entity</div>
+                <div className="font-medium">{inspectLog.targetType}: {inspectLog.targetLabel || "—"} ({inspectLog.targetId})</div>
+              </div>
+              <div className="rounded border p-2">
+                <div className="text-muted-foreground mb-1">Sanitized Metadata</div>
+                <pre className="whitespace-pre-wrap break-all font-mono text-[11px] bg-muted/40 p-2 rounded">
+                  {JSON.stringify(inspectLog.metadata || {}, null, 2)}
+                </pre>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

@@ -19,6 +19,7 @@ vi.mock("@/hooks/useAdminGovernance", async () => {
     fetchGovernanceAnalytics: (...args: any[]) => mockFetchAnalytics(...args),
     fetchGovernanceActivity: (...args: any[]) => mockFetchActivity(...args),
     searchGovernance: (...args: any[]) => mockSearchGovernance(...args),
+    fetchOperationalHealth: vi.fn().mockResolvedValue({ checkedAt: new Date().toISOString(), overallStatus: "healthy", checks: [] }),
   };
 });
 

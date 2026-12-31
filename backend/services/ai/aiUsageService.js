@@ -153,17 +153,54 @@ async function getUserUsageSummary(userId, dailyLimit = 40) {
   };
 }
 
-async function getAdminUsageOverview() {
-  const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-  const [totalCalls7d, failedCalls7d, byFeature, topUsers] = await Promise.all([
-    AIUsageRecord.countDocuments({ createdAt: { $gte: sevenDaysAgo }, status: 'success' }),
-    AIUsageRecord.countDocuments({ createdAt: { $gte: sevenDaysAgo }, status: { $in: ['failed', 'unavailable', 'rate_limited'] } }),
+async function getAdminUsageOverview(days = 7) {
+  const windowDays = Math.min(90, Math.max(1, Number(days) || 7));
+  const since = new Date(Date.now() - windowDays * 24 * 60 * 60 * 1000);
+
+  const [
+    totalRequests,
+    totalRequestsAllTime,
+    successRequests,
+    failedRequests,
+    unavailableRequests,
+    rateLimitedRequests,
+    byFeature,
+    byModel,
+    dailyTrend,
+    topUsers,
+    tokenTotalsAgg,
+  ] = await Promise.all([
+    AIUsageRecord.countDocuments({ createdAt: { $gte: since } }),
+    AIUsageRecord.countDocuments({}),
+    AIUsageRecord.countDocuments({ createdAt: { $gte: since }, status: 'success' }),
+    AIUsageRecord.countDocuments({ createdAt: { $gte: since }, status: 'failed' }),
+    AIUsageRecord.countDocuments({ createdAt: { $gte: since }, status: 'unavailable' }),
+    AIUsageRecord.countDocuments({ createdAt: { $gte: since }, status: 'rate_limited' }),
     AIUsageRecord.aggregate([
-      { $match: { createdAt: { $gte: sevenDaysAgo } } },
+      { $match: { createdAt: { $gte: since } } },
       {
         $group: {
           _id: '$feature',
           calls: { $sum: 1 },
+          failed: { $sum: { $cond: [{ $ne: ['$status', 'success'] }, 1, 0] } },
+          reportedTokens: {
+            $sum: { $cond: [{ $eq: ['$tokenSource', 'provider_reported'] }, '$totalTokens', 0] },
+          },
+          estimatedTokens: {
+            $sum: { $cond: [{ $eq: ['$tokenSource', 'estimated'] }, '$totalTokens', 0] },
+          },
+          avgLatencyMs: { $avg: '$latencyMs' },
+        },
+      },
+      { $sort: { calls: -1 } },
+    ]),
+    AIUsageRecord.aggregate([
+      { $match: { createdAt: { $gte: since } } },
+      {
+        $group: {
+          _id: { provider: '$provider', model: '$model' },
+          calls: { $sum: 1 },
+          failed: { $sum: { $cond: [{ $ne: ['$status', 'success'] }, 1, 0] } },
           reportedTokens: {
             $sum: { $cond: [{ $eq: ['$tokenSource', 'provider_reported'] }, '$totalTokens', 0] },
           },
@@ -172,11 +209,49 @@ async function getAdminUsageOverview() {
           },
         },
       },
+      {
+        $project: {
+          _id: 0,
+          provider: '$_id.provider',
+          model: '$_id.model',
+          calls: 1,
+          failed: 1,
+          reportedTokens: 1,
+          estimatedTokens: 1,
+        },
+      },
       { $sort: { calls: -1 } },
     ]),
     AIUsageRecord.aggregate([
-      { $match: { createdAt: { $gte: sevenDaysAgo }, status: 'success' } },
-      { $group: { _id: '$userId', calls: { $sum: 1 }, tokens: { $sum: '$totalTokens' } } },
+      { $match: { createdAt: { $gte: since } } },
+      {
+        $group: {
+          _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } },
+          total: { $sum: 1 },
+          success: { $sum: { $cond: [{ $eq: ['$status', 'success'] }, 1, 0] } },
+          failed: { $sum: { $cond: [{ $in: ['$status', ['failed', 'unavailable']] }, 1, 0] } },
+          rateLimited: { $sum: { $cond: [{ $eq: ['$status', 'rate_limited'] }, 1, 0] } },
+        },
+      },
+      { $project: { _id: 0, date: '$_id', total: 1, success: 1, failed: 1, rateLimited: 1 } },
+      { $sort: { date: 1 } },
+    ]),
+    AIUsageRecord.aggregate([
+      { $match: { createdAt: { $gte: since } } },
+      {
+        $group: {
+          _id: '$userId',
+          calls: { $sum: 1 },
+          failed: { $sum: { $cond: [{ $ne: ['$status', 'success'] }, 1, 0] } },
+          reportedTokens: {
+            $sum: { $cond: [{ $eq: ['$tokenSource', 'provider_reported'] }, '$totalTokens', 0] },
+          },
+          estimatedTokens: {
+            $sum: { $cond: [{ $eq: ['$tokenSource', 'estimated'] }, '$totalTokens', 0] },
+          },
+          tokens: { $sum: '$totalTokens' },
+        },
+      },
       { $sort: { calls: -1 } },
       { $limit: 10 },
       {
@@ -190,19 +265,65 @@ async function getAdminUsageOverview() {
       {
         $project: {
           calls: 1,
+          failed: 1,
+          reportedTokens: 1,
+          estimatedTokens: 1,
           tokens: 1,
           userName: { $ifNull: [{ $arrayElemAt: ['$user.full_name', 0] }, { $arrayElemAt: ['$user.username', 0] }] },
+          department: { $ifNull: [{ $arrayElemAt: ['$user.department', 0] }, ''] },
+        },
+      },
+    ]),
+    AIUsageRecord.aggregate([
+      { $match: { createdAt: { $gte: since } } },
+      {
+        $group: {
+          _id: null,
+          providerReportedTokens: {
+            $sum: { $cond: [{ $eq: ['$tokenSource', 'provider_reported'] }, '$totalTokens', 0] },
+          },
+          estimatedTokens: {
+            $sum: { $cond: [{ $eq: ['$tokenSource', 'estimated'] }, '$totalTokens', 0] },
+          },
+          totalTokens: { $sum: '$totalTokens' },
         },
       },
     ]),
   ]);
 
+  const tokenAgg = tokenTotalsAgg[0] || {
+    providerReportedTokens: 0,
+    estimatedTokens: 0,
+    totalTokens: 0,
+  };
+
   return {
-    windowDays: 7,
-    totalCalls7d,
-    failedCalls7d,
-    byFeature,
+    windowDays,
+    totalRequests,
+    totalRequestsAllTime,
+    successRequests,
+    failedRequests: failedRequests + unavailableRequests,
+    unavailableRequests,
+    rateLimitedRequests,
+    totalCalls7d: successRequests,
+    failedCalls7d: failedRequests + unavailableRequests + rateLimitedRequests,
+    dailyTrend,
+    byFeature: byFeature.map((f) => ({
+      ...f,
+      avgLatencyMs: f.avgLatencyMs ? Math.round(f.avgLatencyMs) : 0,
+    })),
+    byModel,
     topUsers,
+    featureLimits: FEATURE_DAILY_LIMITS,
+    tokenSummary: {
+      providerReportedTokens: tokenAgg.providerReportedTokens || 0,
+      estimatedTokens: tokenAgg.estimatedTokens || 0,
+      totalTokens: tokenAgg.totalTokens || 0,
+      costAvailability: 'external_billing_required',
+      providerReportedCostUsd: null,
+      billingNote:
+        'Token metrics distinguish provider_reported counts from character-estimated counts. Actual monetary costs require provider billing console export.',
+    },
   };
 }
 

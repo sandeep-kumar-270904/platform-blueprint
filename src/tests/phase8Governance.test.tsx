@@ -79,6 +79,7 @@ vi.mock("@/hooks/useAdminGovernance", () => ({
     scope: "self_actions_only",
   }),
   searchGovernance: vi.fn().mockResolvedValue({ query: "", results: {} }),
+  fetchOperationalHealth: vi.fn().mockResolvedValue({ checkedAt: new Date().toISOString(), overallStatus: "healthy", checks: [] }),
   submitContentReport: vi.fn().mockResolvedValue({ _id: "rep_1", status: "submitted" }),
 }));
 

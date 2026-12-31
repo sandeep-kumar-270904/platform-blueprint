@@ -46,8 +46,10 @@ import {
   fetchGovernanceActivity,
   fetchGovernanceAnalytics,
   fetchGovernanceOverview,
+  fetchOperationalHealth,
   GovernanceActivityResponse,
   GovernanceAnalyticsData,
+  GovernanceHealthResponse,
   GovernanceOverviewData,
   searchGovernance,
 } from "@/hooks/useAdminGovernance";
@@ -140,6 +142,7 @@ export const GovernanceOverviewPanel: React.FC<GovernanceOverviewPanelProps> = (
   const [activityPage, setActivityPage] = useState(1);
   const [activityCategory, setActivityCategory] = useState("all");
   const [activityLoading, setActivityLoading] = useState(false);
+  const [healthSnapshot, setHealthSnapshot] = useState<GovernanceHealthResponse | null>(null);
 
   const loadDashboard = useCallback(async (selectedRange: "7d" | "30d" | "90d" | "all", forceRefresh = false) => {
     setLoading(true);
@@ -153,6 +156,18 @@ export const GovernanceOverviewPanel: React.FC<GovernanceOverviewPanelProps> = (
         toast.error("Failed to load live governance overview.");
       })
       .finally(() => setLoading(false));
+
+    const healthPromise = (async () => {
+      if (!hasPermission("view_platform_health")) return;
+      try {
+        if (typeof fetchOperationalHealth === "function") {
+          const h = await fetchOperationalHealth();
+          setHealthSnapshot(h);
+        }
+      } catch {
+        // Optional operational alert banner should never block dashboard overview
+      }
+    })();
 
     const canRequestAnalytics =
       hasPermission("view_analytics") || hasPermission("view_admin_dashboard") || hasPermission("analytics.view");
@@ -171,7 +186,7 @@ export const GovernanceOverviewPanel: React.FC<GovernanceOverviewPanelProps> = (
           setAnalyticsLoading(false);
         });
 
-    await Promise.all([overviewPromise, analyticsPromise]);
+    await Promise.all([overviewPromise, analyticsPromise, healthPromise]);
   }, [hasPermission]);
 
   const loadActivityPage = useCallback(
@@ -296,6 +311,42 @@ export const GovernanceOverviewPanel: React.FC<GovernanceOverviewPanelProps> = (
           </Button>
         </div>
       </div>
+
+      {/* Critical Operational Alerts (Live Health & Backlog Derived) */}
+      {(healthSnapshot?.checks?.some((c) => c.status === "degraded" || c.status === "unavailable" || c.status === "disconnected") ||
+        (overview?.moderation?.totalPendingReports ?? 0) > 10) && (
+        <Card className="border-destructive/50 bg-destructive/5">
+          <CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5 text-sm">
+              <AlertTriangle className="h-4 w-4 text-destructive shrink-0 mt-0.5" />
+              <div>
+                <div className="font-semibold text-destructive">Operational Attention Required</div>
+                <p className="text-xs text-muted-foreground">
+                  {healthSnapshot?.checks
+                    ?.filter((c) => c.status === "degraded" || c.status === "unavailable" || c.status === "disconnected")
+                    .map((c) => `${c.name} (${c.status})`)
+                    .join(", ")}
+                  {(overview?.moderation?.totalPendingReports ?? 0) > 10
+                    ? ` · ${overview?.moderation?.totalPendingReports} pending safety reports`
+                    : ""}
+                </p>
+              </div>
+            </div>
+            <div className="flex gap-2 shrink-0">
+              {hasPermission("view_platform_health") && (
+                <Button size="sm" variant="outline" onClick={() => onNavigateSection("health")}>
+                  Inspect Health
+                </Button>
+              )}
+              {hasPermission("moderate_reports") && (overview?.moderation?.totalPendingReports ?? 0) > 0 && (
+                <Button size="sm" variant="outline" onClick={() => onNavigateSection("reports")}>
+                  Open Reports
+                </Button>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Global Administrative Search */}
       {hasPermission("global_admin_search") && (

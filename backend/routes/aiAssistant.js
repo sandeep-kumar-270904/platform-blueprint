@@ -352,8 +352,8 @@ router.post('/config/validate', authMiddleware, async (req, res) => {
   try {
     const body = req.body || {};
     const scope = body.scope === 'platform' ? 'platform' : 'user';
-    if (scope === 'platform' && req.user.role !== 'admin' && req.user.adminRole !== 'super') {
-      return res.status(403).json({ message: 'Admin privileges required.' });
+    if (scope === 'platform' && !hasPermission(req.user, 'manage_ai_config')) {
+      return res.status(403).json({ message: 'Permission manage_ai_config required to validate platform AI credentials.' });
     }
 
     let apiKeyToCheck = typeof body.apiKey === 'string' && body.apiKey.trim() ? body.apiKey.trim() : '';
@@ -381,6 +381,21 @@ router.post('/config/validate', authMiddleware, async (req, res) => {
         validationStatus: result.valid ? 'valid' : 'invalid',
       },
     }).catch(() => {});
+
+    if (scope === 'platform') {
+      await recordAuditLog({
+        actorId: req.user.id,
+        actorRole: req.user.governanceRole || req.user.role,
+        action: 'ai_platform_key_validated',
+        category: 'ai',
+        targetType: 'ai_provider_config',
+        targetId: 'platform',
+        targetLabel: `${provider}:${model}`,
+        metadata: { valid: Boolean(result.valid) },
+        outcome: result.valid ? 'success' : 'error',
+        req,
+      });
+    }
 
     res.json(result);
   } catch (err) {
