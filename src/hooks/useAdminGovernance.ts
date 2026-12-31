@@ -181,6 +181,11 @@ export async function assignGovernanceRole(
   return res.data;
 }
 
+export async function revokeAdminAccess(userId: string, reason = "") {
+  const res = await api.post(`/admin/governance/users/${userId}/revoke-access`, { reason });
+  return res.data;
+}
+
 export async function fetchContentModerationQueue(params: { type?: string; status?: string; q?: string }) {
   const res = await api.get<{ items: any[] }>("/admin/governance/content", { params });
   return res.data;
@@ -251,8 +256,34 @@ export async function fetchPlacementSummary() {
   return res.data;
 }
 
+export async function fetchGovernanceCommunities(q = "") {
+  const res = await api.get<{ communities: any[] }>("/admin/governance/communities", { params: q ? { q } : {} });
+  return res.data;
+}
+
+export async function governCommunity(
+  communityId: string,
+  action: "verify" | "unverify" | "archive" | "restore",
+  reason = ""
+) {
+  const res = await api.post(`/admin/governance/communities/${communityId}/governance`, { action, reason });
+  return res.data;
+}
+
 export async function fetchAnnouncements() {
   const res = await api.get<{ announcements: any[] }>("/admin/governance/announcements");
+  return res.data;
+}
+
+export async function sendSavedAnnouncement(announcementId: string) {
+  const res = await api.post<{ announcement: any }>(`/admin/governance/announcements/${announcementId}/send`, {
+    confirmed: true,
+  });
+  return res.data;
+}
+
+export async function cancelAnnouncement(announcementId: string) {
+  const res = await api.patch<{ announcement: any }>(`/admin/governance/announcements/${announcementId}/cancel`);
   return res.data;
 }
 

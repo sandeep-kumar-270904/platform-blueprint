@@ -595,12 +595,8 @@ router.post('/recruiter-verifications/:id/reject', authMiddleware, isAdmin, asyn
 });
 
 // GET /api/admin/flagged-reviews - Fetch flagged reviews
-router.get('/flagged-reviews', authMiddleware, async (req, res) => {
+router.get('/flagged-reviews', authMiddleware, isAdmin, async (req, res) => {
   try {
-    // We already have a middleware check at /check or similar, but let's assume authMiddleware passes.
-    // In production we should verify admin here.
-    const user = await User.findById(req.user.id);
-    if (!user || user.role !== 'admin') return res.status(403).json({ message: 'Admin only' });
 
     const reviews = await Review.find({
       $or: [
@@ -619,10 +615,8 @@ router.get('/flagged-reviews', authMiddleware, async (req, res) => {
 });
 
 // PUT /api/admin/reviews/:id/moderate - Moderate review
-router.put('/reviews/:id/moderate', authMiddleware, async (req, res) => {
+router.put('/reviews/:id/moderate', authMiddleware, isAdmin, async (req, res) => {
   try {
-    const user = await User.findById(req.user.id);
-    if (!user || user.role !== 'admin') return res.status(403).json({ message: 'Admin only' });
 
     const { action } = req.body; // 'approve', 'hide', 'delete'
     const review = await Review.findById(req.params.id);
@@ -660,10 +654,8 @@ router.put('/reviews/:id/moderate', authMiddleware, async (req, res) => {
 });
 
 // GET /api/admin/events/pending
-router.get('/events/pending', authMiddleware, async (req, res) => {
+router.get('/events/pending', authMiddleware, isAdmin, async (req, res) => {
   try {
-    const user = await User.findById(req.user.id);
-    if (!user || user.role !== 'admin') return res.status(403).json({ message: 'Admin only' });
     
     const pendingEvents = await Event.find({ status: 'pending_approval' })
       .populate('hostedBy', 'username full_name')
@@ -676,10 +668,8 @@ router.get('/events/pending', authMiddleware, async (req, res) => {
 });
 
 // PUT /api/admin/events/:id/approve
-router.put('/events/:id/approve', authMiddleware, async (req, res) => {
+router.put('/events/:id/approve', authMiddleware, isAdmin, async (req, res) => {
   try {
-    const user = await User.findById(req.user.id);
-    if (!user || user.role !== 'admin') return res.status(403).json({ message: 'Admin only' });
     
     const event = await Event.findById(req.params.id);
     if (!event) return res.status(404).json({ message: 'Event not found' });
@@ -702,10 +692,8 @@ router.put('/events/:id/approve', authMiddleware, async (req, res) => {
 });
 
 // PUT /api/admin/events/:id/reject
-router.put('/events/:id/reject', authMiddleware, async (req, res) => {
+router.put('/events/:id/reject', authMiddleware, isAdmin, async (req, res) => {
   try {
-    const user = await User.findById(req.user.id);
-    if (!user || user.role !== 'admin') return res.status(403).json({ message: 'Admin only' });
     
     const event = await Event.findById(req.params.id);
     if (!event) return res.status(404).json({ message: 'Event not found' });
@@ -733,10 +721,8 @@ router.put('/events/:id/reject', authMiddleware, async (req, res) => {
 });
 
 // GET /api/admin/mentors/pending
-router.get('/mentors/pending', authMiddleware, async (req, res) => {
+router.get('/mentors/pending', authMiddleware, isAdmin, async (req, res) => {
   try {
-    const user = await User.findById(req.user.id);
-    if (!user || user.role !== 'admin') return res.status(403).json({ message: 'Admin only' });
     
     const pendingMentors = await MentorProfile.find({ verificationStatus: 'pending' })
       .populate('user_id', 'username full_name avatar_url')
@@ -749,10 +735,8 @@ router.get('/mentors/pending', authMiddleware, async (req, res) => {
 });
 
 // PUT /api/admin/mentors/:id/approve
-router.put('/mentors/:id/approve', authMiddleware, async (req, res) => {
+router.put('/mentors/:id/approve', authMiddleware, isAdmin, async (req, res) => {
   try {
-    const user = await User.findById(req.user.id);
-    if (!user || user.role !== 'admin') return res.status(403).json({ message: 'Admin only' });
     
     const mentor = await MentorProfile.findById(req.params.id);
     if (!mentor) return res.status(404).json({ message: 'Mentor profile not found' });
@@ -779,10 +763,8 @@ router.put('/mentors/:id/approve', authMiddleware, async (req, res) => {
 });
 
 // PUT /api/admin/mentors/:id/reject
-router.put('/mentors/:id/reject', authMiddleware, async (req, res) => {
+router.put('/mentors/:id/reject', authMiddleware, isAdmin, async (req, res) => {
   try {
-    const user = await User.findById(req.user.id);
-    if (!user || user.role !== 'admin') return res.status(403).json({ message: 'Admin only' });
     
     const mentor = await MentorProfile.findById(req.params.id);
     if (!mentor) return res.status(404).json({ message: 'Mentor profile not found' });

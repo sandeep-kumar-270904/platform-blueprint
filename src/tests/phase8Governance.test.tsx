@@ -270,4 +270,62 @@ describe("Phase 8 Governance Frontend Security & Integration", () => {
     expect(screen.queryByText("Super Admin Roles Page")).toBeNull();
     expect(screen.getByText(/Access Restricted/i)).toBeTruthy();
   });
+
+  it("blocks content_moderator from opportunities.manage routes and allows placement_admin", () => {
+    const modPerms = new Set(["content.review", "reports.manage"]);
+    mockUser = { id: "m3", email: "mod3@studenthub.test", role: "admin", governanceRole: "content_moderator" };
+    mockAdminState = {
+      isAdmin: true,
+      governanceRole: "content_moderator",
+      governanceLabel: "Content Moderator",
+      roleRank: 50,
+      permissions: Array.from(modPerms),
+      hasPermission: (p: string) => modPerms.has(p),
+      loading: false,
+    };
+
+    const { unmount } = renderWithProviders(
+      <Routes>
+        <Route
+          path="/"
+          element={
+            <ProtectedRoute allowedRoles={["admin"]} requiredPermissions={["opportunities.manage"]}>
+              <div>Career Opportunities Admin Workspace</div>
+            </ProtectedRoute>
+          }
+        />
+      </Routes>
+    );
+
+    expect(screen.queryByText("Career Opportunities Admin Workspace")).toBeNull();
+    expect(screen.getByText(/Access Restricted/i)).toBeTruthy();
+    unmount();
+
+    const placePerms = new Set(["opportunities.manage", "placement.drives.manage"]);
+    mockUser = { id: "p1", email: "place@studenthub.test", role: "admin", governanceRole: "placement_admin" };
+    mockAdminState = {
+      isAdmin: true,
+      governanceRole: "placement_admin",
+      governanceLabel: "Placement Admin",
+      roleRank: 70,
+      permissions: Array.from(placePerms),
+      hasPermission: (p: string) => placePerms.has(p),
+      loading: false,
+    };
+
+    renderWithProviders(
+      <Routes>
+        <Route
+          path="/"
+          element={
+            <ProtectedRoute allowedRoles={["admin"]} requiredPermissions={["opportunities.manage"]}>
+              <div>Career Opportunities Admin Workspace</div>
+            </ProtectedRoute>
+          }
+        />
+      </Routes>
+    );
+
+    expect(screen.getByText("Career Opportunities Admin Workspace")).toBeTruthy();
+  });
 });

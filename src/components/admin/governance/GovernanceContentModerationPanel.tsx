@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from "react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import React, { useCallback, useEffect, useState } from "react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,11 +14,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Archive, Check, Flag, RefreshCw, RotateCcw, ShieldAlert, Trash2, X } from "lucide-react";
+import { Archive, Check, CheckCircle2, Flag, Network, RefreshCw, RotateCcw, ShieldAlert, Trash2, X } from "lucide-react";
 import {
   fetchContentModerationQueue,
+  fetchGovernanceCommunities,
   fetchGovernanceReports,
   fetchModeratorsList,
+  governCommunity,
   moderateContentItem,
   updateReportLifecycle,
 } from "@/hooks/useAdminGovernance";
@@ -35,7 +37,7 @@ export const GovernanceContentPanel: React.FC = () => {
   const [reason, setReason] = useState("");
   const [internalNote, setInternalNote] = useState("");
 
-  const loadContent = async () => {
+  const loadContent = useCallback(async () => {
     try {
       setLoading(true);
       const res = await fetchContentModerationQueue({ type: typeFilter, status: statusFilter, q });
@@ -45,11 +47,11 @@ export const GovernanceContentPanel: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [typeFilter, statusFilter, q]);
 
   useEffect(() => {
     loadContent();
-  }, [typeFilter, statusFilter]);
+  }, [loadContent]);
 
   const handleConfirmAction = async () => {
     if (!actionTarget) return;
@@ -240,7 +242,7 @@ export const GovernanceReportsPanel: React.FC = () => {
   const [internalNote, setInternalNote] = useState("");
   const [resolutionSummary, setResolutionSummary] = useState("");
 
-  const loadReports = async () => {
+  const loadReports = useCallback(async () => {
     try {
       setLoading(true);
       const [repRes, modRes] = await Promise.all([
@@ -254,11 +256,11 @@ export const GovernanceReportsPanel: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [statusFilter, categoryFilter, priorityFilter]);
 
   useEffect(() => {
     loadReports();
-  }, [statusFilter, categoryFilter, priorityFilter]);
+  }, [loadReports]);
 
   const openManage = (rep: any) => {
     setActiveReport(rep);
@@ -480,6 +482,109 @@ export const GovernanceReportsPanel: React.FC = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+};
+
+export const GovernanceCommunitiesPanel: React.FC = () => {
+  const [communities, setCommunities] = useState<any[]>([]);
+  const [q, setQ] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  const load = useCallback(async () => {
+    try {
+      setLoading(true);
+      const res = await fetchGovernanceCommunities(q);
+      setCommunities(res.communities || []);
+    } catch {
+      toast.error("Failed to load communities directory.");
+    } finally {
+      setLoading(false);
+    }
+  }, [q]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const handleAction = async (id: string, action: "verify" | "unverify" | "archive" | "restore") => {
+    try {
+      await governCommunity(id, action);
+      toast.success(`Community ${action} applied cleanly.`);
+      load();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Community update failed.");
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-semibold tracking-tight flex items-center gap-2">
+            <Network className="h-5 w-5 text-primary" />
+            Communities &amp; Collaboration Governance
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            Verify official campus communities, review policies, archive inactive spaces, or restore suspended hubs.
+          </p>
+        </div>
+        <Button size="sm" variant="outline" onClick={load}>
+          <RefreshCw className="h-4 w-4 mr-1.5" /> Refresh
+        </Button>
+      </div>
+
+      <Card>
+        <CardContent className="pt-4 flex gap-2">
+          <Input
+            placeholder="Search community name, category, or department..."
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && load()}
+          />
+          <Button type="button" onClick={load}>Search</Button>
+        </CardContent>
+      </Card>
+
+      <div className="space-y-3">
+        {loading ? (
+          <Card><CardContent className="p-8 text-center text-sm text-muted-foreground">Loading communities...</CardContent></Card>
+        ) : communities.length === 0 ? (
+          <Card><CardContent className="p-8 text-center text-sm text-muted-foreground">No communities found.</CardContent></Card>
+        ) : (
+          communities.map((c) => (
+            <Card key={c._id}>
+              <CardHeader className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 space-y-0">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <CardTitle className="text-base">{c.name}</CardTitle>
+                    {c.isVerified && (
+                      <Badge className="bg-emerald-600 gap-1"><CheckCircle2 className="h-3 w-3" /> Verified</Badge>
+                    )}
+                    <Badge variant="outline">{c.visibility || "public"}</Badge>
+                    <Badge variant={c.status === "archived" ? "destructive" : "secondary"}>{c.status || "active"}</Badge>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {c.category} {c.department ? `• Dept: ${c.department}` : ""} • {c.memberCount || 0} members
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-1.5 shrink-0">
+                  {c.isVerified ? (
+                    <Button size="sm" variant="outline" onClick={() => handleAction(c._id, "unverify")}>Unverify</Button>
+                  ) : (
+                    <Button size="sm" onClick={() => handleAction(c._id, "verify")}>Verify</Button>
+                  )}
+                  {c.status === "archived" ? (
+                    <Button size="sm" variant="outline" onClick={() => handleAction(c._id, "restore")}>Restore</Button>
+                  ) : (
+                    <Button size="sm" variant="destructive" onClick={() => handleAction(c._id, "archive")}>Archive</Button>
+                  )}
+                </div>
+              </CardHeader>
+            </Card>
+          ))
+        )}
+      </div>
     </div>
   );
 };

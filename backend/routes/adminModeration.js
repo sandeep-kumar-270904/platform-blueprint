@@ -12,19 +12,9 @@ const ScholarshipReview = require('../models/ScholarshipReview');
 const RoomRental = require('../models/RoomRental');
 const notificationService = require('../services/notificationService');
 const AdminActionLog = require('../models/AdminActionLog');
+const { requirePermission } = require('../middleware/rbac');
 
-const isAdmin = async (req, res, next) => {
-  try {
-    const user = await User.findById(req.user.id);
-    if (!user || user.role !== 'admin') {
-      return res.status(403).json({ message: 'Access denied. Admin only.' });
-    }
-    req.adminUser = user;
-    next();
-  } catch (error) {
-    res.status(500).json({ message: 'Server error' });
-  }
-};
+const isAdmin = requirePermission('reports.manage');
 
 // GET /api/admin/moderation/unified
 router.get('/unified', authMiddleware, isAdmin, async (req, res) => {

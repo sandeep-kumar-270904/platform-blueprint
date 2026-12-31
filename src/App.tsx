@@ -350,7 +350,7 @@ const App = () => (
           <Route path="/career/interview-experiences" element={<InterviewExperiencesPage />} />
           <Route path="/placement/drives" element={<PlacementDrivesPage />} />
           <Route path="/placement/drives/:id" element={<PlacementDriveDetail />} />
-          <Route path="/placement/admin/drives" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']}><PlacementAdminDrivesPage /></ProtectedRoute>} />
+          <Route path="/placement/admin/drives" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']} requiredPermissions={['placement.drives.manage']}><PlacementAdminDrivesPage /></ProtectedRoute>} />
           <Route path="/placement/dashboard" element={<ProtectedRoute><PlacementDashboard /></ProtectedRoute>} />
           <Route path="/placement/search" element={<ProtectedRoute><PlacementSearch /></ProtectedRoute>} />
           <Route path="/placement/dsa" element={<ProtectedRoute><DSAPractice /></ProtectedRoute>} />
@@ -408,26 +408,26 @@ const App = () => (
           <Route path="/creators" element={<CreatorsZone />} />
           <Route path="/creators/profile/:id" element={<CreatorProfilePage />} />
           <Route path="/admin" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']}><AdminPanel /></ProtectedRoute>} />
-          <Route path="/admin/creators" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']}><AdminCreatorsPanel /></ProtectedRoute>} />
-          <Route path="/admin/users/:id/dashboard" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']}><Dashboard /></ProtectedRoute>} />
-          <Route path="/admin/colleges" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']}><AdminCollegePanel /></ProtectedRoute>} />
-          <Route path="/admin/mentors" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']}><MentorsAdminDashboard /></ProtectedRoute>} />
-          <Route path="/admin/resumes" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']}><AdminResumeDashboard /></ProtectedRoute>} />
-          <Route path="/admin/community" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']}><AdminCommunityPanel /></ProtectedRoute>} />
-          <Route path="/admin/career-opportunities" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']}><AdminCareerOpportunities /></ProtectedRoute>} />
-          <Route path="/admin/placement" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']}><AdminPlacementPanel /></ProtectedRoute>} />
-          <Route path="/admin/study-groups" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']}><AdminStudyGroupsPanel /></ProtectedRoute>} />
-          <Route path="/admin/quiz-reports" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']}><AdminQuizReports /></ProtectedRoute>} />
-          <Route path="/admin/quizzes-overview" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']}><AdminQuizzesOverview /></ProtectedRoute>} />
-          <Route path="/admin/news-moderation" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']}><AdminNewsModeration /></ProtectedRoute>} />
-          <Route path="/admin/classrooms" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']}><AdminClassroomsPanel /></ProtectedRoute>} />
-          <Route path="/admin/skill-swap" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']}><AdminSkillSwapPanel /></ProtectedRoute>} />
-          <Route path="/admin/room-rentals" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']}><AdminRoomRentalsPanel /></ProtectedRoute>} />
-          <Route path="/admin/roommates" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']}><AdminRoommatesPanel /></ProtectedRoute>} />
-          <Route path="/admin/hostels" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']}><AdminHostelsPanel /></ProtectedRoute>} />
-          <Route path="/admin/repair" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']}><AdminRepairPanel /></ProtectedRoute>} />
-          <Route path="/admin/salary-moderation" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']}><AdminSalaryModeration /></ProtectedRoute>} />
-          <Route path="/admin/alumni" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']}><AdminAlumniPanel /></ProtectedRoute>} />
+          <Route path="/admin/creators" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']} requiredPermissions={['content.review']}><AdminCreatorsPanel /></ProtectedRoute>} />
+          <Route path="/admin/users/:id/dashboard" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']} requiredPermissions={['users.view']}><Dashboard /></ProtectedRoute>} />
+          <Route path="/admin/colleges" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']} requiredPermissions={['settings.manage']}><AdminCollegePanel /></ProtectedRoute>} />
+          <Route path="/admin/mentors" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']} requiredPermissions={['users.verify']}><MentorsAdminDashboard /></ProtectedRoute>} />
+          <Route path="/admin/resumes" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']} requiredPermissions={['content.review']}><AdminResumeDashboard /></ProtectedRoute>} />
+          <Route path="/admin/community" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']} requiredPermissions={['communities.manage']}><AdminCommunityPanel /></ProtectedRoute>} />
+          <Route path="/admin/career-opportunities" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']} requiredPermissions={['opportunities.manage']}><AdminCareerOpportunities /></ProtectedRoute>} />
+          <Route path="/admin/placement" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']} requiredPermissions={['placement.drives.manage']}><AdminPlacementPanel /></ProtectedRoute>} />
+          <Route path="/admin/study-groups" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']} requiredPermissions={['communities.manage']}><AdminStudyGroupsPanel /></ProtectedRoute>} />
+          <Route path="/admin/quiz-reports" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']} requiredPermissions={['reports.manage']}><AdminQuizReports /></ProtectedRoute>} />
+          <Route path="/admin/quizzes-overview" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']} requiredPermissions={['content.review']}><AdminQuizzesOverview /></ProtectedRoute>} />
+          <Route path="/admin/news-moderation" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']} requiredPermissions={['content.review']}><AdminNewsModeration /></ProtectedRoute>} />
+          <Route path="/admin/classrooms" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']} requiredPermissions={['communities.manage']}><AdminClassroomsPanel /></ProtectedRoute>} />
+          <Route path="/admin/skill-swap" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']} requiredPermissions={['content.review']}><AdminSkillSwapPanel /></ProtectedRoute>} />
+          <Route path="/admin/room-rentals" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']} requiredPermissions={['content.review']}><AdminRoomRentalsPanel /></ProtectedRoute>} />
+          <Route path="/admin/roommates" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']} requiredPermissions={['content.review']}><AdminRoommatesPanel /></ProtectedRoute>} />
+          <Route path="/admin/hostels" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']} requiredPermissions={['content.review']}><AdminHostelsPanel /></ProtectedRoute>} />
+          <Route path="/admin/repair" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']} requiredPermissions={['content.review']}><AdminRepairPanel /></ProtectedRoute>} />
+          <Route path="/admin/salary-moderation" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']} requiredPermissions={['content.review']}><AdminSalaryModeration /></ProtectedRoute>} />
+          <Route path="/admin/alumni" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']} requiredPermissions={['users.verify']}><AdminAlumniPanel /></ProtectedRoute>} />
           <Route path="/daily-hacks" element={<ProtectedRoute><DailyHacks /></ProtectedRoute>} />
 
           <Route path="/hostels" element={<ProtectedRoute><Hostels /></ProtectedRoute>} />

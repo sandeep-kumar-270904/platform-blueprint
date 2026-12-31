@@ -14,6 +14,7 @@ process.env.ENCRYPTION_KEY = '0123456789abcdef0123456789abcdef0123456789abcdef01
 const User = require('../models/User');
 const Note = require('../models/Note');
 const Event = require('../models/Event');
+const Community = require('../models/Community');
 const Notification = require('../models/Notification');
 const { GovernanceAuditLog, sanitizeAuditMetadata } = require('../models/GovernanceAuditLog');
 
@@ -21,6 +22,10 @@ const adminRoutes = require('../routes/admin');
 const adminGovernanceRoutes = require('../routes/adminGovernance');
 const adminPlacementRoutes = require('../routes/adminPlacement');
 const adminCrudRoutes = require('../routes/adminCrud');
+const adminCareerOpportunitiesRoutes = require('../routes/adminCareerOpportunities');
+const adminFinancialsRoutes = require('../routes/adminFinancials');
+const adminAlumniRegistryRoutes = require('../routes/adminAlumniRegistry');
+const usersRoutes = require('../routes/users');
 const aiAssistantRoutes = require('../routes/aiAssistant');
 const notesRoutes = require('../routes/notes');
 const placementDrivesRoutes = require('../routes/placementDrives');
@@ -55,7 +60,11 @@ beforeAll(async () => {
   app.use('/api/admin/governance', adminGovernanceRoutes);
   app.use('/api/admin/placement', adminPlacementRoutes);
   app.use('/api/admin/collections', adminCrudRoutes);
+  app.use('/api/admin/career-opportunities', adminCareerOpportunitiesRoutes);
+  app.use('/api/admin/financials', adminFinancialsRoutes);
+  app.use('/api/admin/alumni-registry', adminAlumniRegistryRoutes);
   app.use('/api/admin', adminRoutes);
+  app.use('/api/users', usersRoutes);
   app.use('/api/auth', authRoutes);
   app.use('/api/ai-assistant', aiAssistantRoutes);
   app.use('/api/notes', notesRoutes);
@@ -494,5 +503,122 @@ describe('Phase 8: Governance, RBAC, Content Approval, Moderation Lifecycle & Au
       .get('/api/admin/governance/overview')
       .set('Authorization', `Bearer ${tempToken}`);
     expect(afterRevoke.status).toBe(403);
+  });
+
+  test('8. Communities governance, announcement draft/send/cancel lifecycle, specialized route RBAC & safe verify-institution queueing', async () => {
+    // 8a. Communities governance (list, verify, archive, restore)
+    const comm = await Community.create({
+      name: 'Systems Engineering Guild',
+      slug: 'systems-engineering-guild',
+      description: 'Distributed systems study circle',
+      category: 'Computer Science',
+      department: 'CSE',
+      owner: studentCse._id,
+    });
+
+    const commListRes = await request(app)
+      .get('/api/admin/governance/communities?q=Systems')
+      .set('Authorization', `Bearer ${superToken}`);
+    expect(commListRes.status).toBe(200);
+    expect(commListRes.body.communities.some((c) => String(c._id) === String(comm._id))).toBe(true);
+
+    const verifyComm = await request(app)
+      .post(`/api/admin/governance/communities/${comm._id}/governance`)
+      .set('Authorization', `Bearer ${superToken}`)
+      .send({ action: 'verify', reason: 'Verified academic community' });
+    expect(verifyComm.status).toBe(200);
+    expect(verifyComm.body.community.isVerified).toBe(true);
+
+    const archiveComm = await request(app)
+      .post(`/api/admin/governance/communities/${comm._id}/governance`)
+      .set('Authorization', `Bearer ${superToken}`)
+      .send({ action: 'archive', reason: 'End of semester' });
+    expect(archiveComm.status).toBe(200);
+    expect(archiveComm.body.community.status).toBe('archived');
+
+    const restoreComm = await request(app)
+      .post(`/api/admin/governance/communities/${comm._id}/governance`)
+      .set('Authorization', `Bearer ${superToken}`)
+      .send({ action: 'restore' });
+    expect(restoreComm.status).toBe(200);
+    expect(restoreComm.body.community.status).toBe('active');
+
+    // 8b. Draft / scheduled announcements: draft -> send (confirmation required) & scheduled -> cancel
+    const draftRes = await request(app)
+      .post('/api/admin/governance/announcements')
+      .set('Authorization', `Bearer ${superToken}`)
+      .send({
+        title: 'Lab Safety Briefing',
+        message: 'Mandatory lab orientation next week.',
+        priority: 'important',
+        mode: 'draft',
+        targetAudience: { departments: ['CSE'] },
+      });
+    expect(draftRes.status).toBe(201);
+    expect(draftRes.body.announcement.status).toBe('draft');
+    const draftId = draftRes.body.announcement._id;
+
+    const unconfirmedSend = await request(app)
+      .post(`/api/admin/governance/announcements/${draftId}/send`)
+      .set('Authorization', `Bearer ${superToken}`)
+      .send({ confirmed: false });
+    expect(unconfirmedSend.status).toBe(400);
+
+    const confirmedSend = await request(app)
+      .post(`/api/admin/governance/announcements/${draftId}/send`)
+      .set('Authorization', `Bearer ${superToken}`)
+      .send({ confirmed: true });
+    expect(confirmedSend.status).toBe(200);
+    expect(confirmedSend.body.announcement.status).toBe('sent');
+
+    const schedRes = await request(app)
+      .post('/api/admin/governance/announcements')
+      .set('Authorization', `Bearer ${superToken}`)
+      .send({
+        title: 'Upcoming Hackathon Window',
+        message: 'Registrations open Friday.',
+        mode: 'schedule',
+        scheduledFor: new Date(Date.now() + 86400000).toISOString(),
+        targetAudience: { departments: ['ECE'] },
+      });
+    expect(schedRes.status).toBe(201);
+    expect(schedRes.body.announcement.status).toBe('scheduled');
+
+    const cancelRes = await request(app)
+      .patch(`/api/admin/governance/announcements/${schedRes.body.announcement._id}/cancel`)
+      .set('Authorization', `Bearer ${superToken}`);
+    expect(cancelRes.status).toBe(200);
+    expect(cancelRes.body.announcement.status).toBe('cancelled');
+
+    // 8c. Specialized route RBAC boundaries: content_moderator lacks opportunities.manage, collections.manage & users.verify
+    const deniedRoutes = [
+      '/api/admin/career-opportunities/overview',
+      '/api/admin/financials/overview',
+      '/api/admin/alumni-registry',
+    ];
+    for (const url of deniedRoutes) {
+      const res = await request(app).get(url).set('Authorization', `Bearer ${modToken}`);
+      expect(res.status).toBe(403);
+    }
+
+    // 8d. Arbitrary documentUrl on /api/users/me/institution-verify queues pending review (202) instead of self-verifying
+    const unverifiedStudent = await User.create({
+      email: 'unverified.cse@studenthub.test',
+      password: 'Password!123',
+      full_name: 'Unverified Student',
+      role: 'student',
+      governanceRole: 'student',
+      department: 'CSE',
+    });
+    const verifySelfAttempt = await request(app)
+      .post('/api/users/me/institution-verify')
+      .set('Authorization', `Bearer ${signToken(unverifiedStudent)}`)
+      .send({ documentUrl: 'https://example.com/id-card.png' });
+    expect(verifySelfAttempt.status).toBe(202);
+    expect(verifySelfAttempt.body.verified).toBe(false);
+    expect(verifySelfAttempt.body.pendingReview).toBe(true);
+    const updatedStudent = await User.findById(unverifiedStudent._id).lean();
+    expect(updatedStudent.institutionVerified).toBeFalsy();
+    expect(updatedStudent.host_verification_status).toBe('pending');
   });
 });

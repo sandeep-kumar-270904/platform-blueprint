@@ -1567,6 +1567,25 @@ router.get(
 // 11. COMMUNITY VERIFICATION & GOVERNANCE ACTIONS
 // ---------------------------------------------------------------------------
 
+router.get('/communities', requirePermission('manage_communities'), async (req, res) => {
+  try {
+    const q = String(req.query.q || '').trim().slice(0, 80);
+    const filter = {};
+    if (q) {
+      const rx = buildSafeRegex(q, 'i');
+      filter.$or = [{ name: rx }, { category: rx }, { department: rx }];
+    }
+    const communities = await Community.find(filter)
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .select('name slug category department visibility isVerified status memberCount createdAt')
+      .lean();
+    res.json({ communities });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to load communities', error: err.message });
+  }
+});
+
 router.post('/communities/:id/governance', requirePermission('manage_communities'), async (req, res) => {
   try {
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
@@ -1648,6 +1667,48 @@ router.post('/announcements/preview', requirePermission('send_announcements'), a
   }
 });
 
+async function dispatchAnnouncementDoc(doc, matchingUsers, req, actorId) {
+  let delivered = 0;
+  let failed = 0;
+  const prefix = doc.priority === 'urgent' ? '[URGENT] ' : doc.priority === 'important' ? '[Announcement] ' : '';
+  const io = req.app.get('io');
+
+  if (matchingUsers.length > 0) {
+    await Promise.all(
+      matchingUsers.map(async (recipient) => {
+        try {
+          const notif = await notificationService.createNotification({
+            userId: recipient._id,
+            type: 'platform_announcement',
+            relatedContentId: doc._id,
+            message: `${prefix}${doc.title}: ${doc.message.slice(0, 220)}`,
+            actionUrl: doc.actionUrl || '/notifications',
+            metadata: { announcementId: String(doc._id), priority: doc.priority },
+          });
+          delivered += 1;
+          if (io && notif) {
+            io.to(String(recipient._id)).emit('notification:new', {
+              type: 'platform_announcement',
+              title: doc.title,
+              message: doc.message,
+            });
+          }
+        } catch {
+          failed += 1;
+        }
+      })
+    );
+  }
+
+  doc.status = 'sent';
+  doc.sentAt = new Date();
+  doc.sentBy = actorId;
+  doc.recipientCount = matchingUsers.length;
+  doc.deliveredCount = delivered;
+  doc.failedCount = failed;
+  await doc.save();
+}
+
 router.post('/announcements', requirePermission('send_announcements'), announcementLimiter, async (req, res) => {
   try {
     const {
@@ -1686,40 +1747,8 @@ router.post('/announcements', requirePermission('send_announcements'), announcem
       sentBy: mode === 'send_now' ? req.governance.userId : null,
     });
 
-    if (mode === 'send_now' && matchingUsers.length > 0) {
-      let delivered = 0;
-      let failed = 0;
-      const prefix = doc.priority === 'urgent' ? '[URGENT] ' : doc.priority === 'important' ? '[Announcement] ' : '';
-      const io = req.app.get('io');
-
-      await Promise.all(
-        matchingUsers.map(async (recipient) => {
-          try {
-            const notif = await notificationService.createNotification({
-              userId: recipient._id,
-              type: 'platform_announcement',
-              relatedContentId: doc._id,
-              message: `${prefix}${doc.title}: ${doc.message.slice(0, 220)}`,
-              actionUrl: safeActionUrl,
-              metadata: { announcementId: String(doc._id), priority: doc.priority },
-            });
-            delivered += 1;
-            if (io && notif) {
-              io.to(String(recipient._id)).emit('notification:new', {
-                type: 'platform_announcement',
-                title: doc.title,
-                message: doc.message,
-              });
-            }
-          } catch {
-            failed += 1;
-          }
-        })
-      );
-
-      doc.deliveredCount = delivered;
-      doc.failedCount = failed;
-      await doc.save();
+    if (mode === 'send_now') {
+      await dispatchAnnouncementDoc(doc, matchingUsers, req, req.governance.userId);
     }
 
     await recordAuditLog({
@@ -1743,6 +1772,70 @@ router.post('/announcements', requirePermission('send_announcements'), announcem
     res.status(201).json({ announcement: doc });
   } catch (err) {
     res.status(500).json({ message: 'Failed to create announcement', error: err.message });
+  }
+});
+
+router.post('/announcements/:id/send', requirePermission('send_announcements'), announcementLimiter, async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid announcement ID' });
+    }
+    if (req.body?.confirmed !== true) {
+      return res.status(400).json({ message: 'Explicit confirmation is required before broadcasting an announcement.' });
+    }
+    const doc = await PlatformAnnouncement.findById(req.params.id);
+    if (!doc) return res.status(404).json({ message: 'Announcement not found' });
+    if (doc.status === 'sent' || doc.status === 'cancelled') {
+      return res.status(400).json({ message: `Cannot send announcement in '${doc.status}' status.` });
+    }
+    const filter = buildAnnouncementRecipientFilter(doc.targetAudience || {});
+    const matchingUsers = await User.find(filter).select('_id').limit(5000).lean();
+    await dispatchAnnouncementDoc(doc, matchingUsers, req, req.governance.userId);
+
+    await recordAuditLog({
+      actorId: req.governance.userId,
+      actorEmail: req.governance.user.email,
+      actorRole: req.governance.role,
+      action: 'announcement_sent',
+      category: 'announcement',
+      targetType: 'platform_announcement',
+      targetId: String(doc._id),
+      targetLabel: doc.title,
+      metadata: { recipientCount: doc.recipientCount, deliveredCount: doc.deliveredCount },
+      req,
+    });
+    res.json({ announcement: doc });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to dispatch saved announcement', error: err.message });
+  }
+});
+
+router.patch('/announcements/:id/cancel', requirePermission('send_announcements'), async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid announcement ID' });
+    }
+    const doc = await PlatformAnnouncement.findById(req.params.id);
+    if (!doc) return res.status(404).json({ message: 'Announcement not found' });
+    if (doc.status === 'sent') {
+      return res.status(400).json({ message: 'Already dispatched announcements cannot be cancelled.' });
+    }
+    doc.status = 'cancelled';
+    await doc.save();
+    await recordAuditLog({
+      actorId: req.governance.userId,
+      actorEmail: req.governance.user.email,
+      actorRole: req.governance.role,
+      action: 'announcement_cancelled',
+      category: 'announcement',
+      targetType: 'platform_announcement',
+      targetId: String(doc._id),
+      targetLabel: doc.title,
+      req,
+    });
+    res.json({ announcement: doc });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to cancel announcement', error: err.message });
   }
 });
 

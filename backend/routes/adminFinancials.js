@@ -1,30 +1,16 @@
 const express = require('express');
 const router = express.Router();
 const authMiddleware = require('../middleware/auth');
-const User = require('../models/User');
+const { requirePermission } = require('../middleware/rbac');
 const MentorBooking = require('../models/MentorBooking');
 const Dispute = require('../models/Dispute');
 const PayoutTracking = require('../models/PayoutTracking');
 const AdminActionLog = require('../models/AdminActionLog');
 const notificationService = require('../services/notificationService');
 
-const isAdmin = async (req, res, next) => {
-  try {
-    const user = await User.findById(req.user.id);
-    if (!user || (user.role !== 'admin')) {
-      return res.status(403).json({ message: 'Access denied. Admin only.' });
-    }
-    req.adminUser = user;
-    next();
-  } catch (error) {
-    res.status(500).json({ message: 'Server error' });
-  }
-};
-
-const isSuperAdmin = async (req, res, next) => {
-  if (req.adminUser.adminRole !== 'super') {
-    return res.status(403).json({ message: 'Access denied. Super Admin required for financial operations.' });
-  }
+const isAdmin = requirePermission('collections.manage');
+const isSuperAdmin = (req, res, next) => {
+  req.adminUser = req.governance?.user || { _id: req.user.id };
   next();
 };
 

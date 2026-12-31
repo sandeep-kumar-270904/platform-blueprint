@@ -23,6 +23,7 @@ import {
   LayoutDashboard,
   Megaphone,
   MessageSquare,
+  Network,
   Newspaper,
   PanelLeftClose,
   PanelLeftOpen,
@@ -50,6 +51,7 @@ import { AdminEventsPanel } from "@/components/admin/AdminEventsPanel";
 import { GovernanceOverviewPanel } from "@/components/admin/governance/GovernanceOverviewPanel";
 import { GovernanceUsersRbacPanel } from "@/components/admin/governance/GovernanceUsersRbacPanel";
 import {
+  GovernanceCommunitiesPanel,
   GovernanceContentPanel,
   GovernanceReportsPanel,
 } from "@/components/admin/governance/GovernanceContentModerationPanel";
@@ -263,6 +265,12 @@ const AdminPanel = () => {
           show: hasPermission("moderate_reports"),
         },
         {
+          id: "communities",
+          label: "Communities Governance",
+          icon: Network,
+          show: hasPermission("communities.manage"),
+        },
+        {
           id: "institution",
           label: "College & Depts",
           icon: Building2,
@@ -418,6 +426,7 @@ const AdminPanel = () => {
             {activeSection === "users" && <GovernanceUsersRbacPanel hasPermission={hasPermission} />}
             {activeSection === "content" && <GovernanceContentPanel />}
             {activeSection === "reports" && <GovernanceReportsPanel />}
+            {activeSection === "communities" && <GovernanceCommunitiesPanel />}
             {activeSection === "institution" && (
               <GovernanceInstitutionPanel canEdit={hasPermission("manage_institutions")} />
             )}

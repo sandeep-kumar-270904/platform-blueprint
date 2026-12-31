@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const authMiddleware = require('../middleware/auth');
+const { requirePermission } = require('../middleware/rbac');
 const Job = require('../models/Job');
 const JobApplication = require('../models/JobApplication');
 const JobReport = require('../models/JobReport');
@@ -11,11 +12,8 @@ const CompanyFollow = require('../models/CompanyFollow');
 const { getCampusHiringInsights } = require('./insights'); // Assuming it's exported or we can just import the logic.
 
 // GET /api/admin/career-opportunities/overview
-router.get('/overview', authMiddleware, async (req, res) => {
+router.get('/overview', authMiddleware, requirePermission('opportunities.manage'), async (req, res) => {
   try {
-    if (req.user.role !== 'admin') {
-      return res.status(403).json({ message: 'Unauthorized' });
-    }
 
     const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
@@ -124,11 +122,8 @@ router.get('/overview', authMiddleware, async (req, res) => {
 });
 
 // GET /api/admin/career-opportunities/consistency-check
-router.get('/consistency-check', authMiddleware, async (req, res) => {
+router.get('/consistency-check', authMiddleware, requirePermission('opportunities.manage'), async (req, res) => {
   try {
-    if (req.user.role !== 'admin') {
-      return res.status(403).json({ message: 'Unauthorized' });
-    }
 
     const issues = {
       orphanedApplications: [],

@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { safeOpenExternal } from "@/lib/safeUrl";
 import { useAuth } from "@/hooks/useAuth";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { ReportContentButton } from "@/components/moderation/ReportContentButton";
 
 interface NotePreviewerProps {
   open: boolean;
@@ -158,7 +159,7 @@ export const NotePreviewer = ({ open, onOpenChange, note, onView, onDownload, on
           <p className="text-sm text-muted-foreground">{note.subject}</p>
         </DialogHeader>
 
-        <div className="flex gap-2 mb-4 px-2">
+        <div className="flex flex-wrap items-center gap-2 mb-4 px-2">
           <Button disabled title="Downloads disabled" className="h-8 cursor-not-allowed opacity-60" onClick={(e) => e.preventDefault()} variant="secondary" size="sm">
             <Download className="mr-2 h-4 w-4" />
             Download
@@ -172,6 +173,15 @@ export const NotePreviewer = ({ open, onOpenChange, note, onView, onDownload, on
             <ExternalLink className="mr-2 h-4 w-4" />
             Open in New Tab
           </Button>
+          {(note.id || note._id) && (
+            <ReportContentButton
+              targetType="note"
+              targetId={String(note.id || note._id)}
+              targetTitle={note.title}
+              defaultCategory="inappropriate_resource"
+              className="h-8 ml-auto"
+            />
+          )}
         </div>
 
         <div className="flex-1 flex flex-col lg:flex-row gap-4 min-h-0 px-2 pb-2">

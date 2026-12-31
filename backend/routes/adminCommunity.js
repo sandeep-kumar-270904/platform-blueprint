@@ -1,22 +1,13 @@
 const express = require('express');
 const router = express.Router();
 const authMiddleware = require('../middleware/auth');
+const { requirePermission } = require('../middleware/rbac');
 const CommunityPost = require('../models/CommunityPost');
 const CommunityComment = require('../models/CommunityComment');
 const CommunityReport = require('../models/CommunityReport');
 const User = require('../models/User');
 
-const isAdmin = async (req, res, next) => {
-  try {
-    const user = await User.findById(req.user.id);
-    if (!user || (user.role !== 'admin' && user.adminRole !== 'moderator')) {
-      return res.status(403).json({ message: 'Access denied. Admin or moderator only.' });
-    }
-    next();
-  } catch (err) {
-    res.status(500).json({ message: 'Server error', error: err.message });
-  }
-};
+const isAdmin = requirePermission('communities.manage');
 
 // GET /api/admin/community/audit
 // Returns all posts (including anonymous) with real user_id populated

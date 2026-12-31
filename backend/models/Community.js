@@ -93,6 +93,16 @@ const communitySchema = new mongoose.Schema({
     type: Number,
     default: 0
   },
+  isVerified: {
+    type: Boolean,
+    default: false
+  },
+  status: {
+    type: String,
+    enum: ['active', 'archived'],
+    default: 'active',
+    index: true
+  },
   lastActivityAt: {
     type: Date,
     default: Date.now,

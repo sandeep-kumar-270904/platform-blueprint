@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -22,6 +22,7 @@ import {
   Trash2,
 } from "lucide-react";
 import {
+  cancelAnnouncement,
   fetchAiGovernanceOverview,
   fetchAnnouncements,
   fetchGovernanceAuditLogs,
@@ -31,6 +32,7 @@ import {
   GovernanceHealthResponse,
   previewAnnouncementAudience,
   publishAnnouncement,
+  sendSavedAnnouncement,
   updateInstitutionalConfig,
 } from "@/hooks/useAdminGovernance";
 import { toast } from "sonner";
@@ -40,6 +42,10 @@ export const GovernanceInstitutionPanel: React.FC<{ canEdit: boolean }> = ({ can
   const [saving, setSaving] = useState(false);
   const [newDeptCode, setNewDeptCode] = useState("");
   const [newDeptName, setNewDeptName] = useState("");
+  const [newProgCode, setNewProgCode] = useState("");
+  const [newProgName, setNewProgName] = useState("");
+  const [newProgLevel, setNewProgLevel] = useState("Undergraduate");
+  const [newProgDept, setNewProgDept] = useState("");
   const [newBatchLabel, setNewBatchLabel] = useState("");
   const [newBatchYear, setNewBatchYear] = useState("2027");
 
@@ -251,6 +257,116 @@ export const GovernanceInstitutionPanel: React.FC<{ canEdit: boolean }> = ({ can
           </CardContent>
         </Card>
       </div>
+
+      {/* Academic Programs, Years, Sections & Semesters */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Academic Programs ({cfg.programs?.length || 0})</CardTitle>
+            <CardDescription>Degree programs mapped to departments.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="space-y-2 max-h-48 overflow-y-auto">
+              {(cfg.programs || []).map((p: any, idx: number) => (
+                <div key={p.code + idx} className="flex items-center justify-between gap-2 rounded border p-2 text-sm">
+                  <div>
+                    <span className="font-mono font-semibold mr-2">{p.code}</span>
+                    <span>{p.name}</span>
+                    <span className="text-xs text-muted-foreground ml-2">
+                      ({p.degreeLevel || "Undergraduate"} • {p.departmentCode || "All"})
+                    </span>
+                  </div>
+                  {canEdit && (
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-7 w-7 text-destructive"
+                      onClick={() => setCfg({ ...cfg, programs: cfg.programs.filter((_: any, i: number) => i !== idx) })}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  )}
+                </div>
+              ))}
+            </div>
+            {canEdit && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t">
+                <Input placeholder="Code (BTECH)" value={newProgCode} onChange={(e) => setNewProgCode(e.target.value)} />
+                <Input placeholder="Program Name" value={newProgName} onChange={(e) => setNewProgName(e.target.value)} />
+                <Input placeholder="Level (UG/PG)" value={newProgLevel} onChange={(e) => setNewProgLevel(e.target.value)} />
+                <div className="flex gap-1">
+                  <Input placeholder="Dept (CSE)" value={newProgDept} onChange={(e) => setNewProgDept(e.target.value)} />
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => {
+                      if (!newProgCode.trim() || !newProgName.trim()) return;
+                      setCfg({
+                        ...cfg,
+                        programs: [
+                          ...(cfg.programs || []),
+                          {
+                            code: newProgCode.trim().toUpperCase(),
+                            name: newProgName.trim(),
+                            degreeLevel: newProgLevel.trim() || "Undergraduate",
+                            durationYears: 4,
+                            departmentCode: newProgDept.trim().toUpperCase(),
+                            active: true,
+                          },
+                        ],
+                      });
+                      setNewProgCode("");
+                      setNewProgName("");
+                      setNewProgDept("");
+                    }}
+                  >
+                    <Plus className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Academic Years, Sections &amp; Semesters</CardTitle>
+            <CardDescription>Comma-separated values used across campus workflows.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="space-y-1.5">
+              <Label>Academic Years</Label>
+              <Input
+                disabled={!canEdit}
+                value={(cfg.academicYears || []).join(", ")}
+                onChange={(e) =>
+                  setCfg({ ...cfg, academicYears: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })
+                }
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Sections</Label>
+              <Input
+                disabled={!canEdit}
+                value={(cfg.sections || []).join(", ")}
+                onChange={(e) =>
+                  setCfg({ ...cfg, sections: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })
+                }
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Semesters</Label>
+              <Input
+                disabled={!canEdit}
+                value={(cfg.semesters || []).join(", ")}
+                onChange={(e) =>
+                  setCfg({ ...cfg, semesters: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) })
+                }
+              />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 };
@@ -263,6 +379,7 @@ export const GovernanceAnnouncementsPanel: React.FC = () => {
   const [targetRole, setTargetRole] = useState("all");
   const [targetDepartment, setTargetDepartment] = useState("");
   const [targetYear, setTargetYear] = useState("");
+  const [scheduledFor, setScheduledFor] = useState("");
   const [previewCount, setPreviewCount] = useState<number | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [sending, setSending] = useState(false);
@@ -292,13 +409,17 @@ export const GovernanceAnnouncementsPanel: React.FC = () => {
     }
   };
 
-  const handlePublish = async (mode: "draft" | "send_now") => {
+  const handlePublish = async (mode: "draft" | "schedule" | "send_now") => {
     if (!title.trim() || !message.trim()) {
       toast.error("Title and announcement message are required.");
       return;
     }
     if (mode === "send_now" && !confirmed) {
       toast.error("Please confirm the broadcast safeguard before sending.");
+      return;
+    }
+    if (mode === "schedule" && !scheduledFor) {
+      toast.error("Please select a scheduled date/time.");
       return;
     }
     setSending(true);
@@ -309,15 +430,19 @@ export const GovernanceAnnouncementsPanel: React.FC = () => {
         priority,
         targetAudience: buildAudience(),
         mode,
+        scheduledFor: mode === "schedule" ? scheduledFor : null,
         confirmed,
       });
       toast.success(
         mode === "send_now"
           ? `Announcement delivered to ${res.announcement?.deliveredCount ?? 0} accounts.`
+          : mode === "schedule"
+          ? "Announcement scheduled cleanly."
           : "Announcement saved as draft."
       );
       setTitle("");
       setMessage("");
+      setScheduledFor("");
       setConfirmed(false);
       setPreviewCount(null);
       load();
@@ -409,6 +534,16 @@ export const GovernanceAnnouncementsPanel: React.FC = () => {
               <Button type="button" variant="outline" disabled={sending} onClick={() => handlePublish("draft")}>
                 Save Draft
               </Button>
+              <Input
+                type="datetime-local"
+                value={scheduledFor}
+                onChange={(e) => setScheduledFor(e.target.value)}
+                className="w-auto h-9 text-xs"
+                aria-label="Schedule date and time"
+              />
+              <Button type="button" variant="outline" disabled={sending || !scheduledFor} onClick={() => handlePublish("schedule")}>
+                Schedule
+              </Button>
               <Button type="button" disabled={sending || !confirmed} onClick={() => handlePublish("send_now")}>
                 Broadcast Now
               </Button>
@@ -435,8 +570,47 @@ export const GovernanceAnnouncementsPanel: React.FC = () => {
                   </div>
                   <p className="text-xs text-muted-foreground mt-1 line-clamp-1">{a.message}</p>
                 </div>
-                <div className="text-xs text-muted-foreground shrink-0">
-                  Delivered {a.deliveredCount}/{a.recipientCount} • {new Date(a.createdAt).toLocaleString()}
+                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground shrink-0">
+                  <span>
+                    {a.status === "scheduled" && a.scheduledFor
+                      ? `Scheduled: ${new Date(a.scheduledFor).toLocaleString()}`
+                      : `Delivered ${a.deliveredCount}/${a.recipientCount} • ${new Date(a.createdAt).toLocaleString()}`}
+                  </span>
+                  {(a.status === "draft" || a.status === "scheduled") && (
+                    <>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={async () => {
+                          try {
+                            await sendSavedAnnouncement(a._id);
+                            toast.success("Announcement dispatched.");
+                            load();
+                          } catch (err: any) {
+                            toast.error(err?.response?.data?.message || "Dispatch failed");
+                          }
+                        }}
+                      >
+                        Send Now
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="text-destructive"
+                        onClick={async () => {
+                          try {
+                            await cancelAnnouncement(a._id);
+                            toast.success("Announcement cancelled.");
+                            load();
+                          } catch {
+                            toast.error("Cancel failed");
+                          }
+                        }}
+                      >
+                        Cancel
+                      </Button>
+                    </>
+                  )}
                 </div>
               </div>
             ))
@@ -455,7 +629,7 @@ export const GovernanceOperationsPanel: React.FC<{
   const [placement, setPlacement] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     const jobs: Promise<void>[] = [
       fetchOperationalHealth().then(setHealth).catch(() => {}),
@@ -468,11 +642,11 @@ export const GovernanceOperationsPanel: React.FC<{
     }
     await Promise.all(jobs);
     setLoading(false);
-  };
+  }, [hasPermission]);
 
   useEffect(() => {
     load();
-  }, []);
+  }, [load]);
 
   return (
     <div className="space-y-6">
@@ -634,7 +808,7 @@ export const GovernanceAuditLogsPanel: React.FC = () => {
   const [q, setQ] = useState("");
   const [loading, setLoading] = useState(true);
 
-  const load = async (targetPage = page) => {
+  const load = useCallback(async (targetPage = 1) => {
     setLoading(true);
     try {
       const res = await fetchGovernanceAuditLogs({ category, outcome, q, page: targetPage, limit: 20 });
@@ -647,11 +821,11 @@ export const GovernanceAuditLogsPanel: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [category, outcome, q]);
 
   useEffect(() => {
     load(1);
-  }, [category, outcome]);
+  }, [load]);
 
   return (
     <div className="space-y-4">

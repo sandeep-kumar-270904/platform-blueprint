@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,6 +23,7 @@ import {
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
+  ShieldOff,
   UserCheck,
   UserX,
 } from "lucide-react";
@@ -33,6 +34,7 @@ import {
   fetchRbacMatrix,
   GovernanceUserRow,
   reactivateGovernanceUser,
+  revokeAdminAccess,
   suspendGovernanceUser,
   updateUserCapabilities,
   verifyGovernanceUser,
@@ -63,9 +65,11 @@ export const GovernanceUsersRbacPanel: React.FC<GovernanceUsersRbacPanelProps> =
   const [inspectOpen, setInspectOpen] = useState(false);
   const [inspected, setInspected] = useState<any>(null);
 
-  // Suspend modal
+  // Suspend & Revoke modals
   const [suspendTarget, setSuspendTarget] = useState<GovernanceUserRow | null>(null);
   const [suspendReason, setSuspendReason] = useState("");
+  const [revokeTarget, setRevokeTarget] = useState<GovernanceUserRow | null>(null);
+  const [revokeReason, setRevokeReason] = useState("");
 
   // RBAC Matrix & Role Assignment modal
   const [rbacData, setRbacData] = useState<any>(null);
@@ -74,7 +78,7 @@ export const GovernanceUsersRbacPanel: React.FC<GovernanceUsersRbacPanelProps> =
   const [selectedCustomPerms, setSelectedCustomPerms] = useState<string[]>([]);
   const [assignedDepartment, setAssignedDepartment] = useState("");
 
-  const loadUsers = async (targetPage = page) => {
+  const loadUsers = useCallback(async (targetPage = 1) => {
     try {
       setLoading(true);
       const res = await fetchGovernanceUsers({
@@ -95,12 +99,12 @@ export const GovernanceUsersRbacPanel: React.FC<GovernanceUsersRbacPanelProps> =
     } finally {
       setLoading(false);
     }
-  };
+  }, [q, statusFilter, verificationFilter, roleFilter, departmentFilter]);
 
   useEffect(() => {
     loadUsers(1);
     fetchRbacMatrix().then(setRbacData).catch(() => {});
-  }, [statusFilter, verificationFilter, roleFilter]);
+  }, [loadUsers]);
 
   const handleInspect = async (userId: string) => {
     try {
@@ -341,6 +345,19 @@ export const GovernanceUsersRbacPanel: React.FC<GovernanceUsersRbacPanelProps> =
                             {hasPermission("assign_roles") && (
                               <Button size="sm" variant="outline" onClick={() => handleOpenRoleModal(u)}>
                                 <KeyRound className="h-3.5 w-3.5 mr-1" /> Role
+                              </Button>
+                            )}
+                            {hasPermission("roles.manage") && u.resolvedGovernanceRole !== "student" && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="text-amber-700 border-amber-400"
+                                onClick={() => {
+                                  setRevokeTarget(u);
+                                  setRevokeReason("");
+                                }}
+                              >
+                                <ShieldOff className="h-3.5 w-3.5 mr-1" /> Revoke
                               </Button>
                             )}
                             {hasPermission("manage_users") && (
@@ -631,6 +648,52 @@ export const GovernanceUsersRbacPanel: React.FC<GovernanceUsersRbacPanelProps> =
             </Button>
             <Button onClick={handleSaveRole}>
               <CheckCircle2 className="h-4 w-4 mr-1.5" /> Save Role Assignment
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Revoke Admin Access Dialog */}
+      <Dialog open={Boolean(revokeTarget)} onOpenChange={(o) => !o && setRevokeTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-amber-700 dark:text-amber-400">
+              <ShieldOff className="h-5 w-5" />
+              Revoke Administrative Access
+            </DialogTitle>
+            <DialogDescription>
+              Revoking administrative access from <strong>{revokeTarget?.email}</strong> immediately returns them to standard
+              Student privileges and invalidates admin refresh tokens.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Label htmlFor="revoke-reason">Audit Note / Reason</Label>
+            <Input
+              id="revoke-reason"
+              value={revokeReason}
+              onChange={(e) => setRevokeReason(e.target.value)}
+              placeholder="e.g. Role rotation completed"
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRevokeTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={async () => {
+                if (!revokeTarget) return;
+                try {
+                  await revokeAdminAccess(revokeTarget._id, revokeReason.trim());
+                  toast.success(`Revoked admin access for ${revokeTarget.email}`);
+                  setRevokeTarget(null);
+                  loadUsers(page);
+                } catch (err: any) {
+                  toast.error(err?.response?.data?.message || "Failed to revoke admin access");
+                }
+              }}
+            >
+              Confirm Revoke Access
             </Button>
           </DialogFooter>
         </DialogContent>

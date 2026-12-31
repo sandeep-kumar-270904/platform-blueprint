@@ -448,14 +448,18 @@ router.post('/me/institution-verify', authMiddleware, async (req, res) => {
       return res.json({ message: 'Automatically verified via institution email.', verified: true, user });
     }
     
-    // If they provided a documentUrl, we'd normally queue for manual review, but for demo we can just auto-verify or mark pending.
-    // Let's just auto-verify for demonstration of the badge if a document is provided.
+    // Submit institution verification proof for administrative review (never blindly self-verify)
     const { documentUrl } = req.body;
-    if (documentUrl) {
-      user.institutionVerified = true;
-      user.institutionVerifiedAt = new Date();
+    if (documentUrl && typeof documentUrl === 'string' && documentUrl.trim()) {
+      user.host_verification_proof = documentUrl.trim().slice(0, 400);
+      user.host_verification_status = 'pending';
       await user.save();
-      return res.json({ message: 'Document submitted and verified.', verified: true, user });
+      return res.status(202).json({
+        message: 'Verification document submitted for administrative review.',
+        verified: false,
+        pendingReview: true,
+        user,
+      });
     }
     
     res.status(400).json({ message: 'Could not verify institution. Please provide a document or use a .edu email.' });
