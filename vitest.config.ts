@@ -8,6 +8,8 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     globals: true,
+    pool: "threads",
+    maxWorkers: 2,
     include: ["src/**/*.{test,spec}.{ts,tsx}"],
   },
 });

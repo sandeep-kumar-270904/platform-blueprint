@@ -285,12 +285,24 @@ router.post('/login', async (req, res) => {
   }
 });
 
+function serializeSessionUser(userDoc) {
+  const safe = typeof userDoc.toObject === 'function' ? userDoc.toObject() : { ...userDoc };
+  delete safe.password;
+  delete safe.refreshToken;
+  delete safe.resetPasswordToken;
+  delete safe.emailVerificationToken;
+  delete safe.pendingLinkProvider;
+  delete safe.twoFactorSecret;
+  safe.governanceRole = resolveGovernanceRole(safe);
+  return safe;
+}
+
 router.get('/session', authMiddleware.optionalAuth, async (req, res) => {
   try {
     if (req.user?.id) {
-      const user = await User.findById(req.user.id).select('-password -refreshToken');
+      const user = await User.findById(req.user.id).select('-password -refreshToken -resetPasswordToken -emailVerificationToken -pendingLinkProvider');
       if (user && !user.banned && !user.deletedAt) {
-        return res.json({ authenticated: true, user });
+        return res.json({ authenticated: true, user: serializeSessionUser(user) });
       }
       clearAuthCookies(res);
       return res.json({ authenticated: false, user: null });
@@ -306,10 +318,7 @@ router.get('/session', authMiddleware.optionalAuth, async (req, res) => {
           user.refreshToken = tokens.refreshToken;
           await user.save();
           setCookies(res, tokens.accessToken, tokens.refreshToken);
-          const safeUser = user.toObject();
-          delete safeUser.password;
-          delete safeUser.refreshToken;
-          return res.json({ authenticated: true, user: safeUser, token: tokens.accessToken });
+          return res.json({ authenticated: true, user: serializeSessionUser(user), token: tokens.accessToken });
         }
       } catch {
         // Invalid or expired refresh token falls back cleanly without 401 console errors
@@ -327,13 +336,13 @@ router.get('/session', authMiddleware.optionalAuth, async (req, res) => {
 
 router.get('/me', authMiddleware, async (req, res) => {
   try {
-    const user = await User.findById(req.user.id).select('-password -refreshToken');
+    const user = await User.findById(req.user.id).select('-password -refreshToken -resetPasswordToken -emailVerificationToken -pendingLinkProvider');
     if (!user || user.banned || user.deletedAt) {
       clearAuthCookies(res);
       return res.status(401).json({ message: 'Session invalid' });
     }
 
-    res.json({ user });
+    res.json({ user: serializeSessionUser(user) });
   } catch (err) {
     res.status(401).json({ message: 'Session expired' });
   }

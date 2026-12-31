@@ -13,6 +13,7 @@ export interface User {
   profilePicture?: string;
   role?: 'user' | 'student' | 'recruiter' | 'admin' | string;
   adminRole?: 'super' | 'moderator' | null | string;
+  governanceRole?: string | null;
   banned?: boolean;
   isEmailVerified?: boolean;
   university?: string;

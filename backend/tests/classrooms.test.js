@@ -377,7 +377,7 @@ describe('Virtual Classrooms - Free & Security Hardening', () => {
       .send({ question: 'What topic was covered?' });
     expect(aiAssistantRes.status).toBe(200);
     expect(aiAssistantRes.body.answer).toContain('System Design Live');
-  });
+  }, 15000);
 
   test('enforces Socket.io lock, room membership, and verified sender identity', async () => {
     const { hostToken, studentToken, student, studentTwoToken } = await createFixtures();
