@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ProtectedRoute } from "@/components/auth/ProtectedRoute";
+import { RequirePermission } from "@/components/auth/RequirePermission";
 import AdminPanel from "@/pages/AdminPanel";
 import { DashboardOverview } from "@/components/dashboard/DashboardOverview";
 import { ReportContentButton } from "@/components/moderation/ReportContentButton";
@@ -227,5 +228,46 @@ describe("Phase 8 Governance Frontend Security & Integration", () => {
       <ReportContentButton targetType="event" targetId="ev1" targetTitle="Campus Event" />
     );
     expect(screen.getByRole("button", { name: /Report/i })).toBeTruthy();
+  });
+
+  it("enforces permission-aware rendering via RequirePermission and ProtectedRoute requiredPermissions", () => {
+    const perms = new Set(["users.view", "content.approve"]);
+    mockUser = { id: "m2", email: "mod2@studenthub.test", role: "admin", governanceRole: "content_moderator" };
+    mockAdminState = {
+      isAdmin: true,
+      governanceRole: "content_moderator",
+      governanceLabel: "Content Moderator",
+      roleRank: 50,
+      permissions: Array.from(perms),
+      hasPermission: (p: string) => perms.has(p),
+      loading: false,
+    };
+
+    renderWithProviders(
+      <div>
+        <RequirePermission permission="content.approve">
+          <div>Approved Queue Control</div>
+        </RequirePermission>
+        <RequirePermission permission="roles.manage" fallback={<div>Role Manager Hidden</div>}>
+          <div>Role Manager Visible</div>
+        </RequirePermission>
+        <Routes>
+          <Route
+            path="/"
+            element={
+              <ProtectedRoute allowedRoles={["admin"]} requiredPermissions={["roles.manage"]}>
+                <div>Super Admin Roles Page</div>
+              </ProtectedRoute>
+            }
+          />
+        </Routes>
+      </div>
+    );
+
+    expect(screen.getByText("Approved Queue Control")).toBeTruthy();
+    expect(screen.getByText("Role Manager Hidden")).toBeTruthy();
+    expect(screen.queryByText("Role Manager Visible")).toBeNull();
+    expect(screen.queryByText("Super Admin Roles Page")).toBeNull();
+    expect(screen.getByText(/Access Restricted/i)).toBeTruthy();
   });
 });

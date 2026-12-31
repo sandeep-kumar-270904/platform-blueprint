@@ -11,6 +11,7 @@ const AuthEvent = require('../models/AuthEvent');
 const authMiddleware = require('../middleware/auth');
 const verifyCaptcha = require('../middleware/captcha');
 const { getJwtSecret, getJwtRefreshSecret } = require('../config/secrets');
+const { resolveGovernanceRole } = require('../config/rbac');
 
 const generateTokens = (user) => {
   const accessToken = jwt.sign(
@@ -59,6 +60,8 @@ const serializeAuthUser = (user) => ({
   full_name: user.full_name,
   role: user.role,
   adminRole: user.adminRole || null,
+  governanceRole: resolveGovernanceRole(user),
+  department: user.department || '',
   isEmailVerified: user.isEmailVerified,
   hasCompletedOnboarding: user.hasCompletedOnboarding
 });

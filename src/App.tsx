@@ -193,6 +193,7 @@ import { AlumniKnowledgePage } from './pages/AlumniKnowledgePage';
 import { AlumniOpportunitiesPage } from './pages/AlumniOpportunitiesPage';
 import { AlumniEventsPage } from './pages/AlumniEventsPage';
 import { ClaimAlumniProfile } from './pages/ClaimAlumniProfile';
+const Unauthorized = lazy(() => import("./pages/Unauthorized"));
 const OnboardingFlow = lazy(() => import("./pages/OnboardingFlow"));
 const LearningResources = lazy(() => import("./pages/LearningResources").then(m => ({ default: m.LearningResources })));
 const TechnologyPage = lazy(() => import("./pages/TechnologyPage").then(m => ({ default: m.TechnologyPage })));
@@ -448,6 +449,7 @@ const App = () => (
           <Route path="/resume/workshops" element={<ResumeWorkshops />} />
           <Route path="/resume/workshops/:id" element={<WorkshopSession />} />
           <Route path="/resume/developer" element={<DeveloperSettings />} />
+          <Route path="/unauthorized" element={<Unauthorized />} />
 
           <Route path="*" element={<NotFound />} />
                   </Routes>

@@ -6,30 +6,45 @@
  */
 
 const PERMISSION_CATALOG = [
-  { key: 'view_admin_dashboard', label: 'Access Admin Workspace', group: 'Core', risk: 'standard' },
-  { key: 'global_admin_search', label: 'Global Admin Search', group: 'Core', risk: 'standard' },
-  { key: 'view_analytics', label: 'View Platform Analytics', group: 'Analytics', risk: 'standard' },
-  { key: 'view_platform_health', label: 'View Operational Health', group: 'Operations', risk: 'standard' },
-  { key: 'view_users', label: 'View User Directory & Account Summaries', group: 'Users', risk: 'standard' },
-  { key: 'verify_profiles', label: 'Verify Student & Host Accounts', group: 'Users', risk: 'high' },
-  { key: 'manage_users', label: 'Suspend, Reactivate & Restrict Accounts', group: 'Users', risk: 'high' },
-  { key: 'assign_roles', label: 'Assign Governance Roles & Permissions', group: 'RBAC', risk: 'critical' },
-  { key: 'approve_resources', label: 'Approve Learning Resources & Shared Notes', group: 'Content', risk: 'standard' },
-  { key: 'moderate_content', label: 'Moderate Content Lifecycle & Restore Items', group: 'Content', risk: 'high' },
-  { key: 'moderate_discussions', label: 'Moderate Discussions & Comments', group: 'Content', risk: 'standard' },
-  { key: 'moderate_reports', label: 'Triage, Assign & Resolve Abuse Reports', group: 'Moderation', risk: 'high' },
-  { key: 'manage_communities', label: 'Verify, Moderate & Configure Communities', group: 'Collaboration', risk: 'high' },
-  { key: 'manage_institutions', label: 'Manage College, Departments & Batches', group: 'Institution', risk: 'high' },
-  { key: 'publish_opportunities', label: 'Publish & Moderate Opportunities', group: 'Career', risk: 'high' },
-  { key: 'manage_placement_drives', label: 'Manage Placement Drives & Rounds', group: 'Placement', risk: 'high' },
-  { key: 'view_placement_applications', label: 'Access Confidential Placement Records', group: 'Placement', risk: 'critical' },
-  { key: 'manage_events', label: 'Approve & Manage Institutional Events', group: 'Events', risk: 'standard' },
-  { key: 'send_announcements', label: 'Publish Targeted Platform Announcements', group: 'Communications', risk: 'high' },
-  { key: 'view_ai_admin', label: 'View AI Telemetry & Provider Status', group: 'AI', risk: 'standard' },
-  { key: 'manage_ai_config', label: 'Configure AI Providers & API Keys', group: 'AI', risk: 'critical' },
-  { key: 'view_audit_logs', label: 'Inspect Security & Governance Audit Logs', group: 'Security', risk: 'high' },
-  { key: 'manage_collections', label: 'Inspect & Maintain Database Collections', group: 'Operations', risk: 'critical' },
+  { key: 'view_admin_dashboard', dotKey: 'admin.access', label: 'Access Admin Workspace', group: 'Core', risk: 'standard' },
+  { key: 'global_admin_search', dotKey: 'admin.search', label: 'Global Admin Search', group: 'Core', risk: 'standard' },
+  { key: 'view_analytics', dotKey: 'analytics.view', label: 'View Platform Analytics', group: 'Analytics', risk: 'standard' },
+  { key: 'view_platform_health', dotKey: 'health.view', label: 'View Operational Health', group: 'Operations', risk: 'standard' },
+  { key: 'view_users', dotKey: 'users.view', label: 'View User Directory & Account Summaries', group: 'Users', risk: 'standard' },
+  { key: 'verify_profiles', dotKey: 'users.verify', label: 'Verify Student & Host Accounts', group: 'Users', risk: 'high' },
+  { key: 'manage_users', dotKey: 'users.manage', label: 'Suspend, Reactivate & Restrict Accounts', group: 'Users', risk: 'high' },
+  { key: 'assign_roles', dotKey: 'roles.manage', label: 'Assign Governance Roles & Permissions', group: 'RBAC', risk: 'critical' },
+  { key: 'approve_resources', dotKey: 'content.approve', label: 'Approve Learning Resources & Shared Notes', group: 'Content', risk: 'standard' },
+  { key: 'moderate_content', dotKey: 'content.review', label: 'Moderate Content Lifecycle & Restore Items', group: 'Content', risk: 'high' },
+  { key: 'moderate_discussions', dotKey: 'content.remove', label: 'Moderate Discussions & Remove Policy Violations', group: 'Content', risk: 'standard' },
+  { key: 'moderate_reports', dotKey: 'reports.manage', label: 'Triage, Assign & Resolve Abuse Reports', group: 'Moderation', risk: 'high' },
+  { key: 'manage_communities', dotKey: 'communities.manage', label: 'Verify, Moderate & Configure Communities', group: 'Collaboration', risk: 'high' },
+  { key: 'manage_institutions', dotKey: 'settings.manage', label: 'Manage College, Departments & Institutional Settings', group: 'Institution', risk: 'high' },
+  { key: 'publish_opportunities', dotKey: 'opportunities.manage', label: 'Publish & Moderate Opportunities', group: 'Career', risk: 'high' },
+  { key: 'manage_placement_drives', dotKey: 'placement.drives.manage', label: 'Manage Placement Drives & Rounds', group: 'Placement', risk: 'high' },
+  { key: 'view_placement_applications', dotKey: 'placement.applications.view', label: 'Access Confidential Placement Records', group: 'Placement', risk: 'critical' },
+  { key: 'manage_events', dotKey: 'events.manage', label: 'Approve & Manage Institutional Events', group: 'Events', risk: 'standard' },
+  { key: 'send_announcements', dotKey: 'announcements.manage', label: 'Publish Targeted Platform Announcements', group: 'Communications', risk: 'high' },
+  { key: 'view_ai_admin', dotKey: 'ai.view', label: 'View AI Telemetry & Provider Status', group: 'AI', risk: 'standard' },
+  { key: 'manage_ai_config', dotKey: 'ai.manage', label: 'Configure AI Providers & API Keys', group: 'AI', risk: 'critical' },
+  { key: 'view_audit_logs', dotKey: 'audit.view', label: 'Inspect Security & Governance Audit Logs', group: 'Security', risk: 'high' },
+  { key: 'manage_collections', dotKey: 'collections.manage', label: 'Inspect & Maintain Database Collections', group: 'Operations', risk: 'critical' },
 ];
+
+const DOT_TO_CANONICAL = {
+  ...Object.fromEntries(PERMISSION_CATALOG.map((p) => [p.dotKey, p.key])),
+  'users.suspend': 'manage_users',
+  'roles.view': 'view_users',
+  'content.remove': 'moderate_content',
+  'settings.manage': 'manage_institutions',
+};
+
+const CANONICAL_TO_DOT = Object.fromEntries(PERMISSION_CATALOG.map((p) => [p.key, p.dotKey]));
+
+function normalizePermissionKey(perm) {
+  if (!perm || typeof perm !== 'string') return '';
+  return DOT_TO_CANONICAL[perm] || perm;
+}
 
 const ALL_PERMISSION_KEYS = PERMISSION_CATALOG.map((p) => p.key);
 const VALID_PERMISSION_SET = new Set(ALL_PERMISSION_KEYS);
@@ -219,17 +234,30 @@ function getUserPermissions(user) {
 
   const basePerms = getRoleDefinition(roleKey).permissions || [];
   const customPerms = Array.isArray(user?.customPermissions)
-    ? user.customPermissions.filter((p) => VALID_PERMISSION_SET.has(p))
+    ? user.customPermissions.map(normalizePermissionKey).filter((p) => VALID_PERMISSION_SET.has(p))
     : [];
 
   return new Set([...basePerms, ...customPerms]);
+}
+
+function getDotPermissions(user) {
+  const effective = getUserPermissions(user);
+  const out = new Set();
+  for (const key of effective) {
+    if (CANONICAL_TO_DOT[key]) out.add(CANONICAL_TO_DOT[key]);
+  }
+  if (effective.has('manage_users')) out.add('users.suspend');
+  if (effective.has('view_users')) out.add('roles.view');
+  if (effective.has('moderate_content')) out.add('content.remove');
+  return Array.from(out);
 }
 
 function hasPermission(user, permission) {
   if (!permission) return false;
   const roleKey = resolveGovernanceRole(user);
   if (roleKey === 'super_admin') return true;
-  return getUserPermissions(user).has(permission);
+  const normalized = normalizePermissionKey(permission);
+  return getUserPermissions(user).has(normalized);
 }
 
 function hasAnyPermission(user, permissions = []) {
@@ -237,7 +265,7 @@ function hasAnyPermission(user, permissions = []) {
   const roleKey = resolveGovernanceRole(user);
   if (roleKey === 'super_admin') return true;
   const effective = getUserPermissions(user);
-  return permissions.some((perm) => effective.has(perm));
+  return permissions.some((perm) => effective.has(normalizePermissionKey(perm)));
 }
 
 function isAdminAccessUser(user) {
@@ -247,9 +275,9 @@ function isAdminAccessUser(user) {
 /**
  * Validates role assignment & custom permission grants against privilege escalation.
  */
-function canAssignRoleAndPermissions(actorUser, targetRole, customPermissions = []) {
+function canAssignRoleAndPermissions(actorUser, targetRole, customPermissions = [], targetUserId = null) {
   if (!hasPermission(actorUser, 'assign_roles')) {
-    return { allowed: false, reason: 'Missing assign_roles permission.' };
+    return { allowed: false, reason: 'Missing assign_roles (roles.manage) permission.' };
   }
 
   if (!GOVERNANCE_ROLES[targetRole]) {
@@ -257,6 +285,14 @@ function canAssignRoleAndPermissions(actorUser, targetRole, customPermissions = 
   }
 
   const actorRole = resolveGovernanceRole(actorUser);
+  const actorId = String(actorUser?._id || actorUser?.id || '');
+  if (targetUserId && actorId && String(targetUserId) === actorId && actorRole !== 'super_admin') {
+    return {
+      allowed: false,
+      reason: 'Administrators cannot modify their own governance role or grant themselves custom permissions.',
+    };
+  }
+
   const actorRank = getRoleDefinition(actorRole).rank;
   const targetRank = getRoleDefinition(targetRole).rank;
 
@@ -269,14 +305,15 @@ function canAssignRoleAndPermissions(actorUser, targetRole, customPermissions = 
 
   if (Array.isArray(customPermissions) && customPermissions.length > 0) {
     const actorPerms = getUserPermissions(actorUser);
-    for (const perm of customPermissions) {
+    for (const rawPerm of customPermissions) {
+      const perm = normalizePermissionKey(rawPerm);
       if (!VALID_PERMISSION_SET.has(perm)) {
-        return { allowed: false, reason: `Invalid permission key: ${perm}` };
+        return { allowed: false, reason: `Invalid permission key: ${rawPerm}` };
       }
       if (actorRole !== 'super_admin' && !actorPerms.has(perm)) {
         return {
           allowed: false,
-          reason: `Cannot grant permission '${perm}' that you do not hold.`,
+          reason: `Cannot grant permission '${rawPerm}' that you do not hold.`,
         };
       }
     }
@@ -289,12 +326,16 @@ module.exports = {
   PERMISSION_CATALOG,
   ALL_PERMISSION_KEYS,
   VALID_PERMISSION_SET,
+  DOT_TO_CANONICAL,
+  CANONICAL_TO_DOT,
   GOVERNANCE_ROLES,
   GOVERNANCE_ROLE_KEYS,
   ADMIN_GOVERNANCE_ROLES,
+  normalizePermissionKey,
   resolveGovernanceRole,
   getRoleDefinition,
   getUserPermissions,
+  getDotPermissions,
   hasPermission,
   hasAnyPermission,
   isAdminAccessUser,

@@ -24,6 +24,7 @@ const adminCrudRoutes = require('../routes/adminCrud');
 const aiAssistantRoutes = require('../routes/aiAssistant');
 const notesRoutes = require('../routes/notes');
 const placementDrivesRoutes = require('../routes/placementDrives');
+const authRoutes = require('../routes/auth');
 const { getJwtSecret } = require('../config/secrets');
 
 let mongoServer;
@@ -55,6 +56,7 @@ beforeAll(async () => {
   app.use('/api/admin/placement', adminPlacementRoutes);
   app.use('/api/admin/collections', adminCrudRoutes);
   app.use('/api/admin', adminRoutes);
+  app.use('/api/auth', authRoutes);
   app.use('/api/ai-assistant', aiAssistantRoutes);
   app.use('/api/notes', notesRoutes);
   app.use('/api/placement-drives', placementDrivesRoutes);
@@ -407,5 +409,90 @@ describe('Phase 8: Governance, RBAC, Content Approval, Moderation Lifecycle & Au
 
     // Audit log records are immutable via findOneAndUpdate
     await expect(GovernanceAuditLog.findOneAndUpdate({}, { action: 'tampered' })).rejects.toThrow();
+  });
+
+  test('7. Phase 8A RBAC Foundation: dot-notation permissions, department scope isolation, immediate access revocation, and safe public registration', async () => {
+    // Public registration ignores any forged admin/governanceRole claims
+    const regRes = await request(app).post('/api/auth/register').send({
+      email: 'forged.admin@studenthub.test',
+      password: 'Password!1234',
+      full_name: 'Regular Student',
+      role: 'admin',
+      adminRole: 'super',
+      governanceRole: 'super_admin',
+      consent: true,
+    });
+    expect(regRes.status).toBe(201);
+    expect(regRes.body.user.role).toBe('user');
+    expect(regRes.body.user.governanceRole).toBe('student');
+
+    // Department Admin scoped to CSE can verify CSE student, blocked (403) from ECE student
+    const deptAdminCse = await User.create({
+      email: 'dept.cse@studenthub.test',
+      password: 'Password!123',
+      full_name: 'CSE Coordinator',
+      role: 'admin',
+      governanceRole: 'department_admin',
+      department: 'CSE',
+    });
+    const deptToken = signToken(deptAdminCse);
+
+    const meRes = await request(app).get('/api/admin/governance/me').set('Authorization', `Bearer ${deptToken}`);
+    expect(meRes.status).toBe(200);
+    expect(meRes.body.dotPermissions).toContain('users.verify');
+    expect(meRes.body.dotPermissions).not.toContain('roles.manage');
+
+    const cseOk = await request(app)
+      .post(`/api/admin/governance/users/${studentCse._id}/verify`)
+      .set('Authorization', `Bearer ${deptToken}`)
+      .send({});
+    expect(cseOk.status).toBe(200);
+
+    const eceBlocked = await request(app)
+      .post(`/api/admin/governance/users/${studentEce._id}/verify`)
+      .set('Authorization', `Bearer ${deptToken}`)
+      .send({});
+    expect(eceBlocked.status).toBe(403);
+
+    // Scoped /users directory returns only CSE accounts to CSE department_admin
+    const deptDir = await request(app).get('/api/admin/governance/users').set('Authorization', `Bearer ${deptToken}`);
+    expect(deptDir.status).toBe(200);
+    expect(deptDir.body.users.every((u) => u.department === 'CSE')).toBe(true);
+
+    // Self role-escalation rejected even for temporary platform admin with custom roles.manage
+    const tempAdmin = await User.create({
+      email: 'temp.admin@studenthub.test',
+      password: 'Password!123',
+      full_name: 'Temp Admin',
+      role: 'admin',
+      governanceRole: 'platform_admin',
+      customPermissions: ['roles.manage'],
+    });
+    const tempToken = signToken(tempAdmin);
+
+    const selfEsc = await request(app)
+      .patch(`/api/admin/governance/users/${tempAdmin._id}/role`)
+      .set('Authorization', `Bearer ${tempToken}`)
+      .send({ governanceRole: 'super_admin' });
+    expect(selfEsc.status).toBe(403);
+
+    // Verify Temp Admin initially accesses governance overview (200)
+    const beforeRevoke = await request(app)
+      .get('/api/admin/governance/overview')
+      .set('Authorization', `Bearer ${tempToken}`);
+    expect(beforeRevoke.status).toBe(200);
+
+    // Super Admin revokes Temp Admin access -> existing JWT is IMMEDIATELY blocked (403)
+    const revokeRes = await request(app)
+      .post(`/api/admin/governance/users/${tempAdmin._id}/revoke-access`)
+      .set('Authorization', `Bearer ${superToken}`)
+      .send({ reason: 'Role rotation ended' });
+    expect(revokeRes.status).toBe(200);
+    expect(revokeRes.body.revoked).toBe(true);
+
+    const afterRevoke = await request(app)
+      .get('/api/admin/governance/overview')
+      .set('Authorization', `Bearer ${tempToken}`);
+    expect(afterRevoke.status).toBe(403);
   });
 });

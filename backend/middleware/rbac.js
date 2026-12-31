@@ -3,6 +3,7 @@ const {
   resolveGovernanceRole,
   getRoleDefinition,
   getUserPermissions,
+  getDotPermissions,
   hasPermission,
   hasAnyPermission,
   isAdminAccessUser,
@@ -32,6 +33,7 @@ async function loadGovernanceIdentity(req) {
   const role = resolveGovernanceRole(user);
   const roleDef = getRoleDefinition(role);
   const permissions = Array.from(getUserPermissions(user));
+  const dotPermissions = getDotPermissions(user);
 
   const context = {
     userId: String(user._id),
@@ -40,6 +42,7 @@ async function loadGovernanceIdentity(req) {
     label: roleDef.label,
     rank: roleDef.rank,
     permissions,
+    dotPermissions,
     isAdmin: isAdminAccessUser(user),
   };
 
@@ -132,9 +135,23 @@ const requireAnyPermission = (...candidatePermissions) => async (req, res, next)
   }
 };
 
+/**
+ * Enforces department-level isolation for scoped `department_admin` accounts.
+ * Campus-wide roles (`super_admin`, `platform_admin`, `college_admin`) may access any department.
+ */
+function checkDepartmentScope(gov, targetDepartment) {
+  if (!gov || !gov.user) return false;
+  if (gov.role !== 'department_admin') return true;
+  const actorDept = String(gov.user.department || '').trim().toLowerCase();
+  const resDept = String(targetDepartment || '').trim().toLowerCase();
+  if (!actorDept) return false;
+  return Boolean(resDept && actorDept === resDept);
+}
+
 module.exports = {
   loadGovernanceIdentity,
   requireGovernanceAccess,
   requirePermission,
   requireAnyPermission,
+  checkDepartmentScope,
 };

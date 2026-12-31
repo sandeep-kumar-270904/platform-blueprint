@@ -19,7 +19,7 @@ const AdminActionLog = require('../models/AdminActionLog');
 const VirtualClassroom = require('../models/VirtualClassroom');
 const ClassroomParticipant = require('../models/ClassroomParticipant');
 const Notification = require('../models/Notification');
-const { isAdminAccessUser, resolveGovernanceRole, getUserPermissions, getRoleDefinition } = require('../config/rbac');
+const { isAdminAccessUser, resolveGovernanceRole, getUserPermissions, getDotPermissions, getRoleDefinition } = require('../config/rbac');
 
 // Check if user has admin governance access middleware
 const isAdmin = async (req, res, next) => {
@@ -43,14 +43,16 @@ router.get('/check', authMiddleware, async (req, res) => {
       .lean();
     const isAdminFlag = isAdminAccessUser(user);
     const governanceRole = resolveGovernanceRole(user);
-    const permissions = isAdminFlag ? Array.from(getUserPermissions(user)) : [];
+    const canonicalPerms = isAdminFlag ? Array.from(getUserPermissions(user)) : [];
+    const dotPerms = isAdminFlag ? getDotPermissions(user) : [];
     const roleDef = getRoleDefinition(governanceRole);
     res.json({
       isAdmin: isAdminFlag,
       governanceRole,
       governanceLabel: roleDef.label,
       roleRank: roleDef.rank,
-      permissions,
+      permissions: Array.from(new Set([...canonicalPerms, ...dotPerms])),
+      dotPermissions: dotPerms,
     });
   } catch (error) {
     res.status(500).json({ message: 'Server error' });

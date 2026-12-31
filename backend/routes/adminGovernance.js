@@ -6,12 +6,20 @@ const router = express.Router();
 
 const authMiddleware = require('../middleware/auth');
 const isNotBanned = require('../middleware/isNotBanned');
-const { requireGovernanceAccess, requirePermission, requireAnyPermission, loadGovernanceIdentity } = require('../middleware/rbac');
+const {
+  requireGovernanceAccess,
+  requirePermission,
+  requireAnyPermission,
+  loadGovernanceIdentity,
+  checkDepartmentScope,
+} = require('../middleware/rbac');
 const {
   PERMISSION_CATALOG,
   GOVERNANCE_ROLES,
   ADMIN_GOVERNANCE_ROLES,
   resolveGovernanceRole,
+  normalizePermissionKey,
+  getDotPermissions,
   hasPermission,
   canAssignRoleAndPermissions,
 } = require('../config/rbac');
@@ -171,6 +179,7 @@ router.get('/me', async (req, res) => {
     governanceLabel: gov.label,
     rank: gov.rank,
     permissions: gov.permissions,
+    dotPermissions: gov.dotPermissions,
     department: gov.user.department || '',
   });
 });
@@ -517,7 +526,11 @@ router.get('/users', requirePermission('view_users'), async (req, res) => {
         { governanceRole: rx },
       ];
     }
-    if (department && department !== 'all') filter.department = department;
+    if (req.governance.role === 'department_admin') {
+      filter.department = req.governance.user.department || '__UNASSIGNED_DEPT__';
+    } else if (department && department !== 'all') {
+      filter.department = department;
+    }
     if (academicYear && academicYear !== 'all') filter.academicYear = academicYear;
     if (status === 'suspended') filter.banned = true;
     else if (status === 'active') filter.banned = false;
@@ -584,6 +597,9 @@ router.get('/users/:id', requirePermission('view_users'), async (req, res) => {
       )
       .lean();
     if (!target) return res.status(404).json({ message: 'User not found' });
+    if (!checkDepartmentScope(req.governance, target.department)) {
+      return res.status(403).json({ message: 'Access restricted to your assigned department.' });
+    }
 
     const [auditHistory, recentNotesCount, recentPostsCount] = await Promise.all([
       GovernanceAuditLog.find({ targetType: 'user', targetId: String(target._id) })
@@ -619,6 +635,9 @@ router.post('/users/:id/verify', requirePermission('verify_profiles'), async (re
     }
     const target = await User.findById(req.params.id);
     if (!target || target.deletedAt) return res.status(404).json({ message: 'User not found' });
+    if (!checkDepartmentScope(req.governance, target.department)) {
+      return res.status(403).json({ message: 'Department admins can only verify students in their own department.' });
+    }
 
     target.institutionVerified = true;
     target.institutionVerifiedAt = new Date();
@@ -671,6 +690,9 @@ router.post('/users/:id/suspend', requirePermission('manage_users'), async (req,
 
     const target = await User.findById(req.params.id);
     if (!target || target.deletedAt) return res.status(404).json({ message: 'User not found' });
+    if (!checkDepartmentScope(req.governance, target.department)) {
+      return res.status(403).json({ message: 'Department admins can only manage users in their own department.' });
+    }
 
     const targetRole = resolveGovernanceRole(target);
     if (targetRole === 'super_admin' && req.governance.role !== 'super_admin') {
@@ -718,6 +740,9 @@ router.post('/users/:id/reactivate', requirePermission('manage_users'), async (r
     }
     const target = await User.findById(req.params.id);
     if (!target || target.deletedAt) return res.status(404).json({ message: 'User not found' });
+    if (!checkDepartmentScope(req.governance, target.department)) {
+      return res.status(403).json({ message: 'Department admins can only reactivate users in their own department.' });
+    }
 
     target.banned = false;
     target.banReason = undefined;
@@ -758,6 +783,9 @@ router.patch('/users/:id/capabilities', requirePermission('manage_users'), async
     }
     const target = await User.findById(req.params.id);
     if (!target || target.deletedAt) return res.status(404).json({ message: 'User not found' });
+    if (!checkDepartmentScope(req.governance, target.department)) {
+      return res.status(403).json({ message: 'Department admins can only modify capabilities in their own department.' });
+    }
 
     const allowedFlags = ['can_host_classrooms', 'quizBanned', 'teamHuntBanned', 'community_muted', 'community_suspended'];
     const before = {};
@@ -810,7 +838,7 @@ router.patch('/users/:id/role', requirePermission('assign_roles'), async (req, r
     }
     const { governanceRole, customPermissions = [], department } = req.body || {};
 
-    const check = canAssignRoleAndPermissions(req.governance.user, governanceRole, customPermissions);
+    const check = canAssignRoleAndPermissions(req.governance.user, governanceRole, customPermissions, req.params.id);
     if (!check.allowed) {
       await recordAuditLog({
         actorId: req.governance.userId,
@@ -850,7 +878,9 @@ router.patch('/users/:id/role', requirePermission('assign_roles'), async (req, r
     };
 
     target.governanceRole = governanceRole;
-    target.customPermissions = Array.isArray(customPermissions) ? [...new Set(customPermissions)] : [];
+    target.customPermissions = Array.isArray(customPermissions)
+      ? [...new Set(customPermissions.map(normalizePermissionKey).filter(Boolean))]
+      : [];
     if (typeof department === 'string') {
       target.department = department.trim();
     }
@@ -858,6 +888,7 @@ router.patch('/users/:id/role', requirePermission('assign_roles'), async (req, r
     if (governanceRole === 'student') {
       if (target.role === 'admin') target.role = 'student';
       target.adminRole = null;
+      target.refreshToken = null;
     } else {
       target.role = 'admin';
       if (governanceRole === 'super_admin') target.adminRole = 'super';
@@ -895,9 +926,57 @@ router.patch('/users/:id/role', requirePermission('assign_roles'), async (req, r
       userId: target._id,
       governanceRole: target.governanceRole,
       customPermissions: target.customPermissions,
+      dotPermissions: getDotPermissions(target),
     });
   } catch (err) {
     res.status(500).json({ message: 'Failed to assign governance role', error: err.message });
+  }
+});
+
+// Explicit Admin Access Revocation (immediately invalidates admin access & refresh tokens)
+router.post('/users/:id/revoke-access', requirePermission('roles.manage'), async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid user ID' });
+    }
+    const target = await User.findById(req.params.id);
+    if (!target || target.deletedAt) return res.status(404).json({ message: 'User not found' });
+
+    const currentRole = resolveGovernanceRole(target);
+    if (currentRole === 'super_admin') {
+      const superAdminsCount = await User.countDocuments({
+        deletedAt: null,
+        banned: false,
+        $or: [{ governanceRole: 'super_admin' }, { role: 'admin', adminRole: 'super' }],
+      });
+      if (superAdminsCount <= 1) {
+        return res.status(400).json({ message: 'Cannot revoke the last remaining Super Admin.' });
+      }
+    }
+
+    target.governanceRole = 'student';
+    if (target.role === 'admin') target.role = 'student';
+    target.adminRole = null;
+    target.customPermissions = [];
+    target.refreshToken = null;
+    await target.save();
+
+    await recordAuditLog({
+      actorId: req.governance.userId,
+      actorEmail: req.governance.user.email,
+      actorRole: req.governance.role,
+      action: 'admin_access_revoked',
+      category: 'rbac',
+      targetType: 'user',
+      targetId: String(target._id),
+      targetLabel: target.email,
+      metadata: { revokedRole: currentRole, reason: String(req.body?.reason || '').slice(0, 300) },
+      req,
+    });
+
+    res.json({ revoked: true, userId: target._id, governanceRole: 'student' });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to revoke admin access', error: err.message });
   }
 });
 
