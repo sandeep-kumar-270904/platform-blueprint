@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,7 +19,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import {
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  ExternalLink,
   Eye,
+  History,
   KeyRound,
   RefreshCw,
   ShieldAlert,
@@ -29,10 +35,14 @@ import {
 } from "lucide-react";
 import {
   assignGovernanceRole,
+  fetchGovernanceActivity,
   fetchGovernanceUserDetail,
   fetchGovernanceUsers,
+  fetchPublicInstitutionalConfig,
   fetchRbacMatrix,
+  GovernanceOverviewData,
   GovernanceUserRow,
+  InstitutionalStructure,
   reactivateGovernanceUser,
   revokeAdminAccess,
   suspendGovernanceUser,
@@ -59,52 +69,82 @@ export const GovernanceUsersRbacPanel: React.FC<GovernanceUsersRbacPanelProps> =
   const [statusFilter, setStatusFilter] = useState("all");
   const [verificationFilter, setVerificationFilter] = useState("all");
   const [roleFilter, setRoleFilter] = useState("all");
-  const [departmentFilter, setDepartmentFilter] = useState("");
+  const [departmentFilter, setDepartmentFilter] = useState("all");
+  const [academicYearFilter, setAcademicYearFilter] = useState("all");
+  const [registeredFrom, setRegisteredFrom] = useState("");
+  const [registeredTo, setRegisteredTo] = useState("");
+
+  // Institutional options from MongoDB config (no hardcoding)
+  const [instConfig, setInstConfig] = useState<InstitutionalStructure | null>(null);
 
   // Inspect account modal
   const [inspectOpen, setInspectOpen] = useState(false);
   const [inspected, setInspected] = useState<any>(null);
 
-  // Suspend & Revoke modals
+  // Sensitive action confirmation dialogs
+  const [verifyTarget, setVerifyTarget] = useState<GovernanceUserRow | null>(null);
+  const [verifyHostToo, setVerifyHostToo] = useState(false);
+  const [verifyNote, setVerifyNote] = useState("");
+
   const [suspendTarget, setSuspendTarget] = useState<GovernanceUserRow | null>(null);
   const [suspendReason, setSuspendReason] = useState("");
+
+  const [reactivateTarget, setReactivateTarget] = useState<GovernanceUserRow | null>(null);
+  const [reactivateNote, setReactivateNote] = useState("");
+
   const [revokeTarget, setRevokeTarget] = useState<GovernanceUserRow | null>(null);
   const [revokeReason, setRevokeReason] = useState("");
 
-  // RBAC Matrix & Role Assignment modal
+  // RBAC Matrix, Expanded Role Permissions, History & Role Assignment modal
   const [rbacData, setRbacData] = useState<any>(null);
+  const [expandedRoles, setExpandedRoles] = useState<Record<string, boolean>>({});
+  const [rbacHistory, setRbacHistory] = useState<GovernanceOverviewData["recentActivity"]>([]);
   const [roleModalUser, setRoleModalUser] = useState<GovernanceUserRow | null>(null);
   const [selectedRole, setSelectedRole] = useState("student");
   const [selectedCustomPerms, setSelectedCustomPerms] = useState<string[]>([]);
   const [assignedDepartment, setAssignedDepartment] = useState("");
 
-  const loadUsers = useCallback(async (targetPage = 1) => {
-    try {
-      setLoading(true);
-      const res = await fetchGovernanceUsers({
-        q,
-        status: statusFilter,
-        verification: verificationFilter,
-        governanceRole: roleFilter,
-        department: departmentFilter || undefined,
-        page: targetPage,
-        limit: 15,
-      });
-      setUsers(res.users);
-      setTotal(res.total);
-      setPage(res.page);
-      setPages(res.pages);
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || "Failed to load user directory.");
-    } finally {
-      setLoading(false);
-    }
-  }, [q, statusFilter, verificationFilter, roleFilter, departmentFilter]);
+  const loadUsers = useCallback(
+    async (targetPage = 1) => {
+      try {
+        setLoading(true);
+        const res = await fetchGovernanceUsers({
+          q: q.trim() || undefined,
+          status: statusFilter,
+          verification: verificationFilter,
+          governanceRole: roleFilter,
+          department: departmentFilter !== "all" ? departmentFilter : undefined,
+          academicYear: academicYearFilter !== "all" ? academicYearFilter : undefined,
+          registeredFrom: registeredFrom || undefined,
+          registeredTo: registeredTo || undefined,
+          page: targetPage,
+          limit: 15,
+        });
+        setUsers(res.users);
+        setTotal(res.total);
+        setPage(res.page);
+        setPages(res.pages);
+      } catch (err: any) {
+        toast.error(err?.response?.data?.message || "Failed to load user directory.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [q, statusFilter, verificationFilter, roleFilter, departmentFilter, academicYearFilter, registeredFrom, registeredTo]
+  );
+
+  const loadRbacData = useCallback(async () => {
+    fetchRbacMatrix().then(setRbacData).catch(() => {});
+    fetchGovernanceActivity({ category: "rbac", range: "all", page: 1, limit: 15 })
+      .then((res) => setRbacHistory(res.logs || []))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     loadUsers(1);
-    fetchRbacMatrix().then(setRbacData).catch(() => {});
-  }, [loadUsers]);
+    loadRbacData();
+    fetchPublicInstitutionalConfig().then(setInstConfig).catch(() => {});
+  }, [loadUsers, loadRbacData]);
 
   const handleInspect = async (userId: string) => {
     try {
@@ -116,10 +156,14 @@ export const GovernanceUsersRbacPanel: React.FC<GovernanceUsersRbacPanelProps> =
     }
   };
 
-  const handleVerify = async (u: GovernanceUserRow, verifyHost = false) => {
+  const handleConfirmVerify = async () => {
+    if (!verifyTarget) return;
     try {
-      await verifyGovernanceUser(u._id, verifyHost);
-      toast.success(`Verified ${u.email}`);
+      await verifyGovernanceUser(verifyTarget._id, verifyHostToo, verifyNote.trim());
+      toast.success(`Verified ${verifyTarget.email}`);
+      setVerifyTarget(null);
+      setVerifyHostToo(false);
+      setVerifyNote("");
       loadUsers(page);
     } catch (err: any) {
       toast.error(err?.response?.data?.message || "Verification failed");
@@ -142,10 +186,13 @@ export const GovernanceUsersRbacPanel: React.FC<GovernanceUsersRbacPanelProps> =
     }
   };
 
-  const handleReactivate = async (u: GovernanceUserRow) => {
+  const handleConfirmReactivate = async () => {
+    if (!reactivateTarget) return;
     try {
-      await reactivateGovernanceUser(u._id);
-      toast.success(`Reactivated ${u.email}`);
+      await reactivateGovernanceUser(reactivateTarget._id, reactivateNote.trim());
+      toast.success(`Reactivated ${reactivateTarget.email}`);
+      setReactivateTarget(null);
+      setReactivateNote("");
       loadUsers(page);
     } catch (err: any) {
       toast.error(err?.response?.data?.message || "Reactivation failed");
@@ -184,10 +231,15 @@ export const GovernanceUsersRbacPanel: React.FC<GovernanceUsersRbacPanelProps> =
       toast.success(`Updated role for ${roleModalUser.email} to ${selectedRole}`);
       setRoleModalUser(null);
       loadUsers(page);
+      loadRbacData();
     } catch (err: any) {
       toast.error(err?.response?.data?.message || "Role update blocked");
     }
   };
+
+  const actorPermSet = new Set<string>(rbacData?.actorPermissions || []);
+  const departmentsList = instConfig?.departments || [];
+  const academicYearsList = instConfig?.academicYears || [];
 
   return (
     <div className="space-y-6">
@@ -208,7 +260,7 @@ export const GovernanceUsersRbacPanel: React.FC<GovernanceUsersRbacPanelProps> =
         <TabsContent value="directory" className="space-y-4 mt-4">
           {/* Filters */}
           <Card>
-            <CardContent className="pt-4">
+            <CardContent className="pt-4 space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
                 <Input
                   placeholder="Name, email, reg #, or role..."
@@ -217,12 +269,32 @@ export const GovernanceUsersRbacPanel: React.FC<GovernanceUsersRbacPanelProps> =
                   onKeyDown={(e) => e.key === "Enter" && loadUsers(1)}
                   className="lg:col-span-2"
                 />
-                <Input
-                  placeholder="Department (e.g. CSE)"
-                  value={departmentFilter}
-                  onChange={(e) => setDepartmentFilter(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && loadUsers(1)}
-                />
+                <Select value={departmentFilter} onValueChange={setDepartmentFilter}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Department" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Departments</SelectItem>
+                    {departmentsList.map((d) => (
+                      <SelectItem key={d.code} value={d.code}>
+                        {d.code} — {d.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Select value={academicYearFilter} onValueChange={setAcademicYearFilter}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Academic Year" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Academic Years</SelectItem>
+                    {academicYearsList.map((y) => (
+                      <SelectItem key={y} value={y}>
+                        {y}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 <Select value={statusFilter} onValueChange={setStatusFilter}>
                   <SelectTrigger>
                     <SelectValue placeholder="Status" />
@@ -243,7 +315,11 @@ export const GovernanceUsersRbacPanel: React.FC<GovernanceUsersRbacPanelProps> =
                     <SelectItem value="pending">Pending / Unverified</SelectItem>
                   </SelectContent>
                 </Select>
-                <div className="flex gap-2">
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+                <div className="space-y-1">
+                  <Label className="text-[11px] text-muted-foreground">Governance Role</Label>
                   <Select value={roleFilter} onValueChange={setRoleFilter}>
                     <SelectTrigger>
                       <SelectValue placeholder="Role" />
@@ -258,8 +334,45 @@ export const GovernanceUsersRbacPanel: React.FC<GovernanceUsersRbacPanelProps> =
                         ))}
                     </SelectContent>
                   </Select>
-                  <Button variant="outline" size="icon" onClick={() => loadUsers(1)} title="Apply Filters">
-                    <RefreshCw className="h-4 w-4" />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-[11px] text-muted-foreground">Registered From</Label>
+                  <Input
+                    type="date"
+                    aria-label="Registered From"
+                    value={registeredFrom}
+                    onChange={(e) => setRegisteredFrom(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-[11px] text-muted-foreground">Registered To</Label>
+                  <Input
+                    type="date"
+                    aria-label="Registered To"
+                    value={registeredTo}
+                    onChange={(e) => setRegisteredTo(e.target.value)}
+                  />
+                </div>
+                <div className="flex gap-2 lg:col-span-2 justify-end">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setQ("");
+                      setDepartmentFilter("all");
+                      setAcademicYearFilter("all");
+                      setStatusFilter("all");
+                      setVerificationFilter("all");
+                      setRoleFilter("all");
+                      setRegisteredFrom("");
+                      setRegisteredTo("");
+                    }}
+                  >
+                    Reset
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" onClick={() => loadUsers(1)}>
+                    <RefreshCw className="h-3.5 w-3.5 mr-1.5" /> Apply Filters
                   </Button>
                 </div>
               </div>
@@ -274,6 +387,7 @@ export const GovernanceUsersRbacPanel: React.FC<GovernanceUsersRbacPanelProps> =
                   <tr>
                     <th className="p-3 text-left font-medium">User</th>
                     <th className="p-3 text-left font-medium">Dept / Year</th>
+                    <th className="p-3 text-left font-medium">Registered</th>
                     <th className="p-3 text-left font-medium">Governance Role</th>
                     <th className="p-3 text-left font-medium">Verification</th>
                     <th className="p-3 text-left font-medium">Status</th>
@@ -283,13 +397,13 @@ export const GovernanceUsersRbacPanel: React.FC<GovernanceUsersRbacPanelProps> =
                 <tbody className="divide-y">
                   {loading ? (
                     <tr>
-                      <td colSpan={6} className="p-8 text-center text-muted-foreground">
+                      <td colSpan={7} className="p-8 text-center text-muted-foreground">
                         Loading accounts...
                       </td>
                     </tr>
                   ) : users.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="p-8 text-center text-muted-foreground">
+                      <td colSpan={7} className="p-8 text-center text-muted-foreground">
                         No accounts match your filter criteria.
                       </td>
                     </tr>
@@ -306,6 +420,9 @@ export const GovernanceUsersRbacPanel: React.FC<GovernanceUsersRbacPanelProps> =
                         <td className="p-3 text-xs text-muted-foreground">
                           <div>{u.department || "—"}</div>
                           <div>{u.academicYear || u.batch || ""}</div>
+                        </td>
+                        <td className="p-3 text-xs text-muted-foreground">
+                          {u.created_at ? new Date(u.created_at).toLocaleDateString() : "—"}
                         </td>
                         <td className="p-3">
                           <Badge variant={u.resolvedGovernanceRole !== "student" ? "default" : "secondary"}>
@@ -334,11 +451,24 @@ export const GovernanceUsersRbacPanel: React.FC<GovernanceUsersRbacPanelProps> =
                         </td>
                         <td className="p-3 text-right">
                           <div className="flex flex-wrap justify-end gap-1.5">
+                            <Button size="sm" variant="ghost" asChild>
+                              <Link to={`/admin/users/${u._id}`}>
+                                <ExternalLink className="h-3.5 w-3.5 mr-1" /> Details
+                              </Link>
+                            </Button>
                             <Button size="sm" variant="ghost" onClick={() => handleInspect(u._id)}>
-                              <Eye className="h-3.5 w-3.5 mr-1" /> Inspect
+                              <Eye className="h-3.5 w-3.5 mr-1" /> Quick View
                             </Button>
                             {hasPermission("verify_profiles") && !u.institutionVerified && (
-                              <Button size="sm" variant="outline" onClick={() => handleVerify(u)}>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  setVerifyTarget(u);
+                                  setVerifyHostToo(false);
+                                  setVerifyNote("");
+                                }}
+                              >
                                 <UserCheck className="h-3.5 w-3.5 mr-1" /> Verify
                               </Button>
                             )}
@@ -360,9 +490,16 @@ export const GovernanceUsersRbacPanel: React.FC<GovernanceUsersRbacPanelProps> =
                                 <ShieldOff className="h-3.5 w-3.5 mr-1" /> Revoke
                               </Button>
                             )}
-                            {hasPermission("manage_users") && (
-                              u.banned ? (
-                                <Button size="sm" variant="secondary" onClick={() => handleReactivate(u)}>
+                            {hasPermission("manage_users") &&
+                              (u.banned ? (
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  onClick={() => {
+                                    setReactivateTarget(u);
+                                    setReactivateNote("");
+                                  }}
+                                >
                                   Reactivate
                                 </Button>
                               ) : (
@@ -376,8 +513,7 @@ export const GovernanceUsersRbacPanel: React.FC<GovernanceUsersRbacPanelProps> =
                                 >
                                   <UserX className="h-3.5 w-3.5 mr-1" /> Suspend
                                 </Button>
-                              )
-                            )}
+                              ))}
                           </div>
                         </td>
                       </tr>
@@ -403,7 +539,7 @@ export const GovernanceUsersRbacPanel: React.FC<GovernanceUsersRbacPanelProps> =
           </div>
         </TabsContent>
 
-        <TabsContent value="rbac" className="space-y-4 mt-4">
+        <TabsContent value="rbac" className="space-y-6 mt-4">
           <Card>
             <CardHeader>
               <CardTitle className="text-base flex items-center gap-2">
@@ -412,51 +548,106 @@ export const GovernanceUsersRbacPanel: React.FC<GovernanceUsersRbacPanelProps> =
               </CardTitle>
               <CardDescription>
                 Role assignments are enforced server-side on every request. Administrators cannot assign roles equal to or
-                above their own rank, or grant permissions they do not possess. Super Admin recovery is preserved via CLI
-                provisioning (`backend/scripts/provisionAdmin.js`).
+                above their own rank, or grant permissions they do not possess.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               {rbacData?.roles ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {Object.values(rbacData.roles).map((role: any) => (
-                    <div key={role.key} className="rounded-xl border p-4 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <div className="font-semibold">{role.label}</div>
-                          <div className="text-xs font-mono text-muted-foreground">
-                            {role.key} • rank {role.rank}
+                  {Object.values(rbacData.roles).map((role: any) => {
+                    const isExpanded = Boolean(expandedRoles[role.key]);
+                    const visiblePerms = isExpanded ? role.permissions : role.permissions.slice(0, 8);
+                    return (
+                      <div key={role.key} className="rounded-xl border p-4 space-y-2.5">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <div className="font-semibold">{role.label}</div>
+                            <div className="text-xs font-mono text-muted-foreground">
+                              {role.key} • rank {role.rank}
+                            </div>
                           </div>
+                          <Badge variant={role.rank >= 80 ? "default" : "secondary"}>
+                            {role.permissions.length} perms
+                          </Badge>
                         </div>
-                        <Badge variant={role.rank >= 80 ? "default" : "secondary"}>
-                          {role.permissions.length} perms
-                        </Badge>
-                      </div>
-                      <p className="text-xs text-muted-foreground">{role.description}</p>
-                      <div className="flex flex-wrap gap-1 pt-1">
-                        {role.permissions.slice(0, 8).map((p: string) => (
-                          <Badge key={p} variant="outline" className="text-[10px]">
-                            {p}
-                          </Badge>
-                        ))}
+                        <p className="text-xs text-muted-foreground">{role.description}</p>
+                        <div className="flex flex-wrap gap-1 pt-1">
+                          {visiblePerms.map((p: string) => (
+                            <Badge key={p} variant="outline" className="text-[10px]">
+                              {p}
+                            </Badge>
+                          ))}
+                        </div>
                         {role.permissions.length > 8 && (
-                          <Badge variant="outline" className="text-[10px]">
-                            +{role.permissions.length - 8} more
-                          </Badge>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            className="h-6 px-2 text-xs"
+                            onClick={() =>
+                              setExpandedRoles((prev) => ({ ...prev, [role.key]: !prev[role.key] }))
+                            }
+                          >
+                            {isExpanded ? (
+                              <>
+                                <ChevronUp className="h-3 w-3 mr-1" /> Show fewer permissions
+                              </>
+                            ) : (
+                              <>
+                                <ChevronDown className="h-3 w-3 mr-1" /> Inspect all {role.permissions.length} permissions
+                              </>
+                            )}
+                          </Button>
                         )}
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
                 <p className="text-sm text-muted-foreground">Loading RBAC matrix...</p>
               )}
             </CardContent>
           </Card>
+
+          {/* Role Assignment & Privilege Audit History */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2">
+                <History className="h-4 w-4 text-primary" />
+                Role Assignment History
+              </CardTitle>
+              <CardDescription>Audited role grants, permission modifications, revocations, and blocked escalation attempts.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {rbacHistory.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No RBAC role modifications recorded yet.</p>
+              ) : (
+                <div className="space-y-2">
+                  {rbacHistory.map((item) => (
+                    <div
+                      key={item._id}
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg border p-2.5 text-xs bg-muted/20"
+                    >
+                      <div>
+                        <span className="font-semibold">{item.action}</span>
+                        {item.targetLabel && <span className="text-muted-foreground ml-1.5">→ {item.targetLabel}</span>}
+                        <p className="text-muted-foreground mt-0.5">
+                          Actor: {item.actorEmail || item.actorRole} • Outcome: {item.outcome}
+                        </p>
+                      </div>
+                      <span className="text-muted-foreground flex items-center gap-1 shrink-0">
+                        <Clock className="h-3 w-3" /> {new Date(item.createdAt).toLocaleString()}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
         </TabsContent>
       </Tabs>
 
-      {/* Account Detail & Capability Drawer/Dialog */}
+      {/* Quick Account Summary & Capability Dialog */}
       <Dialog open={inspectOpen} onOpenChange={setInspectOpen}>
         <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
           <DialogHeader>
@@ -478,7 +669,10 @@ export const GovernanceUsersRbacPanel: React.FC<GovernanceUsersRbacPanelProps> =
                 </div>
                 <div>
                   <span className="text-muted-foreground text-xs">Department / Year</span>
-                  <div>{inspected.user.department || "—"} {inspected.user.academicYear ? `(${inspected.user.academicYear})` : ""}</div>
+                  <div>
+                    {inspected.user.department || "—"}{" "}
+                    {inspected.user.academicYear ? `(${inspected.user.academicYear})` : ""}
+                  </div>
                 </div>
                 <div>
                   <span className="text-muted-foreground text-xs">Governance Role</span>
@@ -539,8 +733,51 @@ export const GovernanceUsersRbacPanel: React.FC<GovernanceUsersRbacPanelProps> =
                   </div>
                 )}
               </div>
+
+              <DialogFooter>
+                <Button variant="outline" asChild>
+                  <Link to={`/admin/users/${inspected.user._id}`}>
+                    <ExternalLink className="h-3.5 w-3.5 mr-1.5" /> Open Full Administration Page
+                  </Link>
+                </Button>
+              </DialogFooter>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Verify Confirmation Dialog */}
+      <Dialog open={Boolean(verifyTarget)} onOpenChange={(o) => !o && setVerifyTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <UserCheck className="h-5 w-5 text-emerald-600" />
+              Confirm Account Verification
+            </DialogTitle>
+            <DialogDescription>
+              Verify institutional status for <strong>{verifyTarget?.email}</strong> and record this verification in the
+              audit log.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <label className="flex items-center gap-2 text-sm cursor-pointer">
+              <Checkbox checked={verifyHostToo} onCheckedChange={(v) => setVerifyHostToo(Boolean(v))} />
+              <span>Also verify as Virtual Classroom Host</span>
+            </label>
+            <div className="space-y-1.5">
+              <Label htmlFor="verify-note">Verification Note (Optional)</Label>
+              <Input
+                id="verify-note"
+                value={verifyNote}
+                onChange={(e) => setVerifyNote(e.target.value)}
+                placeholder="e.g. Verified student ID card"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setVerifyTarget(null)}>Cancel</Button>
+            <Button onClick={handleConfirmVerify}>Confirm Verify</Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
@@ -574,6 +811,31 @@ export const GovernanceUsersRbacPanel: React.FC<GovernanceUsersRbacPanelProps> =
             <Button variant="destructive" onClick={handleConfirmSuspend}>
               Confirm Suspend
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Reactivate Confirmation Dialog */}
+      <Dialog open={Boolean(reactivateTarget)} onOpenChange={(o) => !o && setReactivateTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Confirm Account Reactivation</DialogTitle>
+            <DialogDescription>
+              Restore StudentHub access for <strong>{reactivateTarget?.email}</strong> and record this action in the audit log.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <Label htmlFor="reactivate-note">Restoration Note (Optional)</Label>
+            <Input
+              id="reactivate-note"
+              value={reactivateNote}
+              onChange={(e) => setReactivateNote(e.target.value)}
+              placeholder="e.g. Appeal reviewed and accepted"
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setReactivateTarget(null)}>Cancel</Button>
+            <Button onClick={handleConfirmReactivate}>Confirm Reactivate</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -612,11 +874,30 @@ export const GovernanceUsersRbacPanel: React.FC<GovernanceUsersRbacPanelProps> =
 
             <div className="space-y-1.5">
               <Label>Department Scope (Optional, for Department Admins)</Label>
-              <Input
-                value={assignedDepartment}
-                onChange={(e) => setAssignedDepartment(e.target.value)}
-                placeholder="e.g. CSE, ECE"
-              />
+              {departmentsList.length > 0 ? (
+                <Select
+                  value={assignedDepartment || "__none__"}
+                  onValueChange={(v) => setAssignedDepartment(v === "__none__" ? "" : v)}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="No department restriction" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">No department restriction</SelectItem>
+                    {departmentsList.map((d) => (
+                      <SelectItem key={d.code} value={d.code}>
+                        {d.code} — {d.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <Input
+                  value={assignedDepartment}
+                  onChange={(e) => setAssignedDepartment(e.target.value)}
+                  placeholder="e.g. CSE, ECE"
+                />
+              )}
             </div>
 
             {rbacData?.permissions && selectedRole !== "student" && (
@@ -624,11 +905,16 @@ export const GovernanceUsersRbacPanel: React.FC<GovernanceUsersRbacPanelProps> =
                 <Label>Additional Custom Permissions</Label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-48 overflow-y-auto rounded-lg border p-2.5">
                   {rbacData.permissions.map((perm: any) => {
+                    const permittedToGrant = rbacData.actorRole === "super_admin" || actorPermSet.has(perm.key);
                     const checked = selectedCustomPerms.includes(perm.key);
                     return (
-                      <label key={perm.key} className="flex items-center gap-2 text-xs cursor-pointer">
+                      <label
+                        key={perm.key}
+                        className={`flex items-center gap-2 text-xs ${permittedToGrant ? "cursor-pointer" : "opacity-50 cursor-not-allowed"}`}
+                      >
                         <Checkbox
                           checked={checked}
+                          disabled={!permittedToGrant}
                           onCheckedChange={(v) => {
                             if (v) setSelectedCustomPerms((prev) => [...new Set([...prev, perm.key])]);
                             else setSelectedCustomPerms((prev) => prev.filter((k) => k !== perm.key));
@@ -688,6 +974,7 @@ export const GovernanceUsersRbacPanel: React.FC<GovernanceUsersRbacPanelProps> =
                   toast.success(`Revoked admin access for ${revokeTarget.email}`);
                   setRevokeTarget(null);
                   loadUsers(page);
+                  loadRbacData();
                 } catch (err: any) {
                   toast.error(err?.response?.data?.message || "Failed to revoke admin access");
                 }

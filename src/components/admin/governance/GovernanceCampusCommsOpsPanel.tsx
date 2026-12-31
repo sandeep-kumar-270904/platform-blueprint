@@ -42,11 +42,14 @@ export const GovernanceInstitutionPanel: React.FC<{ canEdit: boolean }> = ({ can
   const [saving, setSaving] = useState(false);
   const [newDeptCode, setNewDeptCode] = useState("");
   const [newDeptName, setNewDeptName] = useState("");
+  const [newDeptHead, setNewDeptHead] = useState("");
   const [newProgCode, setNewProgCode] = useState("");
   const [newProgName, setNewProgName] = useState("");
   const [newProgLevel, setNewProgLevel] = useState("Undergraduate");
+  const [newProgDuration, setNewProgDuration] = useState("4");
   const [newProgDept, setNewProgDept] = useState("");
   const [newBatchLabel, setNewBatchLabel] = useState("");
+  const [newBatchDept, setNewBatchDept] = useState("");
   const [newBatchYear, setNewBatchYear] = useState("2027");
 
   useEffect(() => {
@@ -129,12 +132,29 @@ export const GovernanceInstitutionPanel: React.FC<{ canEdit: boolean }> = ({ can
             />
           </div>
           <div className="space-y-1.5">
-            <Label>Current Semester</Label>
+            <Label>Current Semester / Term</Label>
             <Input
               value={cfg.currentSemester || ""}
               disabled={!canEdit}
               onChange={(e) => setCfg({ ...cfg, currentSemester: e.target.value })}
             />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Academic System</Label>
+            <Select
+              disabled={!canEdit}
+              value={cfg.academicSystem || "semester"}
+              onValueChange={(v) => setCfg({ ...cfg, academicSystem: v })}
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="semester">Semester System</SelectItem>
+                <SelectItem value="trimester">Trimester System</SelectItem>
+                <SelectItem value="quarter">Quarter System</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
         </CardContent>
       </Card>
@@ -149,29 +169,44 @@ export const GovernanceInstitutionPanel: React.FC<{ canEdit: boolean }> = ({ can
             <div className="space-y-2 max-h-56 overflow-y-auto">
               {(cfg.departments || []).map((dept: any, idx: number) => (
                 <div key={dept.code + idx} className="flex items-center justify-between gap-2 rounded-lg border p-2.5 text-sm">
-                  <div>
+                  <div className="min-w-0">
                     <span className="font-mono font-semibold mr-2">{dept.code}</span>
                     <span>{dept.name}</span>
+                    {dept.headName && <span className="text-xs text-muted-foreground ml-2">• Head: {dept.headName}</span>}
                   </div>
                   {canEdit && (
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="h-7 w-7 text-destructive"
-                      onClick={() =>
-                        setCfg({ ...cfg, departments: cfg.departments.filter((_: any, i: number) => i !== idx) })
-                      }
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <Switch
+                        checked={dept.active !== false}
+                        onCheckedChange={(v) =>
+                          setCfg({
+                            ...cfg,
+                            departments: cfg.departments.map((d: any, i: number) =>
+                              i === idx ? { ...d, active: v } : d
+                            ),
+                          })
+                        }
+                      />
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-7 w-7 text-destructive"
+                        onClick={() =>
+                          setCfg({ ...cfg, departments: cfg.departments.filter((_: any, i: number) => i !== idx) })
+                        }
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
                   )}
                 </div>
               ))}
             </div>
             {canEdit && (
-              <div className="flex gap-2 pt-2 border-t">
-                <Input placeholder="Code (CSE)" className="w-28" value={newDeptCode} onChange={(e) => setNewDeptCode(e.target.value)} />
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 pt-2 border-t">
+                <Input placeholder="Code (CSE)" value={newDeptCode} onChange={(e) => setNewDeptCode(e.target.value)} />
                 <Input placeholder="Department Name" value={newDeptName} onChange={(e) => setNewDeptName(e.target.value)} />
+                <Input placeholder="Dept Head (Optional)" value={newDeptHead} onChange={(e) => setNewDeptHead(e.target.value)} />
                 <Button
                   type="button"
                   size="sm"
@@ -179,13 +214,22 @@ export const GovernanceInstitutionPanel: React.FC<{ canEdit: boolean }> = ({ can
                     if (!newDeptCode.trim() || !newDeptName.trim()) return;
                     setCfg({
                       ...cfg,
-                      departments: [...(cfg.departments || []), { code: newDeptCode.trim().toUpperCase(), name: newDeptName.trim(), active: true }],
+                      departments: [
+                        ...(cfg.departments || []),
+                        {
+                          code: newDeptCode.trim().toUpperCase(),
+                          name: newDeptName.trim(),
+                          headName: newDeptHead.trim(),
+                          active: true,
+                        },
+                      ],
                     });
                     setNewDeptCode("");
                     setNewDeptName("");
+                    setNewDeptHead("");
                   }}
                 >
-                  <Plus className="h-4 w-4" />
+                  <Plus className="h-4 w-4 mr-1" /> Add
                 </Button>
               </div>
             )}
@@ -201,7 +245,10 @@ export const GovernanceInstitutionPanel: React.FC<{ canEdit: boolean }> = ({ can
             <div className="space-y-2 max-h-36 overflow-y-auto">
               {(cfg.batches || []).map((b: any, idx: number) => (
                 <div key={b.label + idx} className="flex items-center justify-between text-sm rounded border p-2">
-                  <span>{b.label} (Class of {b.graduationYear})</span>
+                  <span>
+                    {b.label} (Class of {b.graduationYear})
+                    {b.departmentCode ? ` • ${b.departmentCode}` : ""}
+                  </span>
                   {canEdit && (
                     <Button
                       size="icon"
@@ -216,23 +263,35 @@ export const GovernanceInstitutionPanel: React.FC<{ canEdit: boolean }> = ({ can
               ))}
             </div>
             {canEdit && (
-              <div className="flex gap-2">
-                <Input placeholder="Batch label" value={newBatchLabel} onChange={(e) => setNewBatchLabel(e.target.value)} />
-                <Input type="number" className="w-24" value={newBatchYear} onChange={(e) => setNewBatchYear(e.target.value)} />
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => {
-                    if (!newBatchLabel.trim()) return;
-                    setCfg({
-                      ...cfg,
-                      batches: [...(cfg.batches || []), { label: newBatchLabel.trim(), graduationYear: Number(newBatchYear) || 2027, active: true }],
-                    });
-                    setNewBatchLabel("");
-                  }}
-                >
-                  <Plus className="h-4 w-4" />
-                </Button>
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                <Input placeholder="Batch label" className="sm:col-span-2" value={newBatchLabel} onChange={(e) => setNewBatchLabel(e.target.value)} />
+                <Input placeholder="Dept (Optional)" value={newBatchDept} onChange={(e) => setNewBatchDept(e.target.value)} />
+                <div className="flex gap-1">
+                  <Input type="number" className="w-20" value={newBatchYear} onChange={(e) => setNewBatchYear(e.target.value)} />
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => {
+                      if (!newBatchLabel.trim()) return;
+                      setCfg({
+                        ...cfg,
+                        batches: [
+                          ...(cfg.batches || []),
+                          {
+                            label: newBatchLabel.trim(),
+                            departmentCode: newBatchDept.trim().toUpperCase(),
+                            graduationYear: Number(newBatchYear) || 2027,
+                            active: true,
+                          },
+                        ],
+                      });
+                      setNewBatchLabel("");
+                      setNewBatchDept("");
+                    }}
+                  >
+                    <Plus className="h-4 w-4" />
+                  </Button>
+                </div>
               </div>
             )}
 
@@ -273,7 +332,7 @@ export const GovernanceInstitutionPanel: React.FC<{ canEdit: boolean }> = ({ can
                     <span className="font-mono font-semibold mr-2">{p.code}</span>
                     <span>{p.name}</span>
                     <span className="text-xs text-muted-foreground ml-2">
-                      ({p.degreeLevel || "Undergraduate"} • {p.departmentCode || "All"})
+                      ({p.degreeLevel || "Undergraduate"} • {p.durationYears || 4}y • {p.departmentCode || "All"})
                     </span>
                   </div>
                   {canEdit && (
@@ -290,12 +349,13 @@ export const GovernanceInstitutionPanel: React.FC<{ canEdit: boolean }> = ({ can
               ))}
             </div>
             {canEdit && (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-2 border-t">
                 <Input placeholder="Code (BTECH)" value={newProgCode} onChange={(e) => setNewProgCode(e.target.value)} />
                 <Input placeholder="Program Name" value={newProgName} onChange={(e) => setNewProgName(e.target.value)} />
                 <Input placeholder="Level (UG/PG)" value={newProgLevel} onChange={(e) => setNewProgLevel(e.target.value)} />
+                <Input type="number" min={1} max={8} placeholder="Years" value={newProgDuration} onChange={(e) => setNewProgDuration(e.target.value)} />
                 <div className="flex gap-1">
-                  <Input placeholder="Dept (CSE)" value={newProgDept} onChange={(e) => setNewProgDept(e.target.value)} />
+                  <Input placeholder="Dept" value={newProgDept} onChange={(e) => setNewProgDept(e.target.value)} />
                   <Button
                     type="button"
                     size="sm"
@@ -309,7 +369,7 @@ export const GovernanceInstitutionPanel: React.FC<{ canEdit: boolean }> = ({ can
                             code: newProgCode.trim().toUpperCase(),
                             name: newProgName.trim(),
                             degreeLevel: newProgLevel.trim() || "Undergraduate",
-                            durationYears: 4,
+                            durationYears: Math.min(8, Math.max(1, Number(newProgDuration) || 4)),
                             departmentCode: newProgDept.trim().toUpperCase(),
                             active: true,
                           },

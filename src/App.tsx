@@ -112,6 +112,7 @@ const SkillSwap = lazy(() => import("./pages/SkillSwap"));
 const CreatorsZone = lazy(() => import("./pages/CreatorsZone"));
 const CreatorProfilePage = lazy(() => import("./pages/CreatorProfilePage"));
 const AdminPanel = lazy(() => import("./pages/AdminPanel"));
+const AdminUserDetail = lazy(() => import("./pages/admin/AdminUserDetail"));
 const JobsPortal = lazy(() => import("./pages/JobsPortal"));
 const AdminCollegePanel = lazy(() => import("./pages/AdminCollegePanel"));
 const MentorsAdminDashboard = lazy(() => import("./pages/admin/MentorsAdminDashboard"));
@@ -408,6 +409,7 @@ const App = () => (
           <Route path="/creators" element={<CreatorsZone />} />
           <Route path="/creators/profile/:id" element={<CreatorProfilePage />} />
           <Route path="/admin" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']}><AdminPanel /></ProtectedRoute>} />
+          <Route path="/admin/users/:id" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']} requiredPermissions={['users.view']}><AdminUserDetail /></ProtectedRoute>} />
           <Route path="/admin/creators" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']} requiredPermissions={['content.review']}><AdminCreatorsPanel /></ProtectedRoute>} />
           <Route path="/admin/users/:id/dashboard" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']} requiredPermissions={['users.view']}><Dashboard /></ProtectedRoute>} />
           <Route path="/admin/colleges" element={<ProtectedRoute allowedRoles={['admin', 'moderator', 'super']} requiredPermissions={['settings.manage']}><AdminCollegePanel /></ProtectedRoute>} />

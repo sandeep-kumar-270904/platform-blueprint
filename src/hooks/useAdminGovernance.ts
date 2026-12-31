@@ -241,6 +241,8 @@ export async function fetchGovernanceUsers(params: {
   status?: string;
   verification?: string;
   governanceRole?: string;
+  registeredFrom?: string;
+  registeredTo?: string;
   page?: number;
   limit?: number;
 }) {
@@ -253,10 +255,42 @@ export async function fetchGovernanceUsers(params: {
 
 export async function fetchGovernanceUserDetail(userId: string) {
   const res = await api.get<{
-    user: GovernanceUserRow & { degree?: string; graduation_year?: number; university?: string; location?: string };
-    activitySummary: { sharedNotesCount: number; communityPostsCount: number; lastActiveAt: string | null };
+    user: GovernanceUserRow & {
+      degree?: string;
+      graduation_year?: number;
+      university?: string;
+      location?: string;
+      institutionVerifiedAt?: string;
+      accountVerifiedAt?: string;
+    };
+    activitySummary: {
+      sharedNotesCount: number;
+      communityPostsCount: number;
+      eventsHostedCount?: number;
+      studyGroupsCount?: number;
+      recentNotes?: Array<{ _id: string; title: string; subject?: string; moderationStatus?: string; created_at: string }>;
+      lastActiveAt: string | null;
+    };
     auditHistory: any[];
   }>(`/admin/governance/users/${userId}`);
+  return res.data;
+}
+
+export async function updateGovernanceUserProfile(
+  userId: string,
+  payload: {
+    full_name?: string;
+    department?: string;
+    academicYear?: string;
+    batch?: string;
+    section?: string;
+    registrationNumber?: string;
+    degree?: string;
+    university?: string;
+    graduation_year?: number | null;
+  }
+) {
+  const res = await api.patch(`/admin/governance/users/${userId}/profile`, payload);
   return res.data;
 }
 
@@ -294,6 +328,7 @@ export async function fetchRbacMatrix() {
     roles: Record<string, { key: string; label: string; rank: number; description: string; permissions: string[] }>;
     actorRole: string;
     actorRank: number;
+    actorPermissions?: string[];
   }>("/admin/governance/rbac/matrix");
   return res.data;
 }
@@ -363,6 +398,26 @@ export async function submitContentReport(payload: {
   priority?: "low" | "medium" | "high" | "critical";
 }) {
   const res = await api.post("/admin/governance/reports", payload);
+  return res.data;
+}
+
+export interface InstitutionalStructure {
+  institutionName: string;
+  shortCode: string;
+  academicSystem: "semester" | "trimester" | "quarter";
+  currentAcademicYear: string;
+  currentSemester: string;
+  departments: Array<{ code: string; name: string; headName?: string; active?: boolean }>;
+  programs: Array<{ code: string; name: string; degreeLevel?: string; durationYears?: number; departmentCode?: string; active?: boolean }>;
+  academicYears: string[];
+  sections: string[];
+  semesters: string[];
+  batches: Array<{ label: string; departmentCode?: string; graduationYear: number; active?: boolean }>;
+  featureFlags?: Record<string, boolean>;
+}
+
+export async function fetchPublicInstitutionalConfig() {
+  const res = await api.get<InstitutionalStructure>("/institution/config");
   return res.data;
 }
 

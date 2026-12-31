@@ -1,11 +1,12 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
+import { fetchPublicInstitutionalConfig, InstitutionalStructure } from "@/hooks/useAdminGovernance";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { CheckCircle2, ChevronLeft, ArrowRight, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-const questions = [
+const defaultQuestions = [
   {
     id: "academic_stage",
     title: "What stage are you at right now?",
@@ -58,6 +59,23 @@ export const OnboardingFlow = () => {
   const [answers, setAnswers] = useState<Record<string, any>>({ six_month_goals: [] });
   const [searchQuery, setSearchQuery] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [instConfig, setInstConfig] = useState<InstitutionalStructure | null>(null);
+
+  useEffect(() => {
+    fetchPublicInstitutionalConfig().then(setInstConfig).catch(() => {});
+  }, []);
+
+  const questions = useMemo(() => {
+    return defaultQuestions.map((q) => {
+      if (q.id === "academic_stage" && instConfig?.academicYears?.length) {
+        return { ...q, options: [...instConfig.academicYears, "Graduate/Alumni"] };
+      }
+      if (q.id === "field_of_study" && instConfig?.departments?.length) {
+        return { ...q, options: [...instConfig.departments.map((d) => `${d.name} (${d.code})`), "Other"] };
+      }
+      return q;
+    });
+  }, [instConfig]);
 
   const totalQuestions = questions.length;
 

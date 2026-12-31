@@ -18,6 +18,7 @@ const {
   GOVERNANCE_ROLES,
   ADMIN_GOVERNANCE_ROLES,
   resolveGovernanceRole,
+  getRoleDefinition,
   normalizePermissionKey,
   getDotPermissions,
   hasPermission,
@@ -30,6 +31,7 @@ const PlatformAnnouncement = require('../models/PlatformAnnouncement');
 
 const User = require('../models/User');
 const Note = require('../models/Note');
+const StudyGroup = require('../models/StudyGroup');
 const LearningResource = require('../models/LearningResource');
 const Community = require('../models/Community');
 const CommunityPost = require('../models/CommunityPost');
@@ -1071,56 +1073,78 @@ router.get('/users', requirePermission('view_users'), async (req, res) => {
     const status = String(req.query.status || 'all').trim();
     const verification = String(req.query.verification || 'all').trim();
     const governanceRoleFilter = String(req.query.governanceRole || 'all').trim();
+    const registeredFromRaw = String(req.query.registeredFrom || '').trim();
+    const registeredToRaw = String(req.query.registeredTo || '').trim();
     const page = Math.max(1, parseInt(req.query.page, 10) || 1);
     const limit = Math.min(50, Math.max(5, parseInt(req.query.limit, 10) || 20));
 
-    const filter = { deletedAt: null };
+    const andClauses = [{ deletedAt: null }];
+
     if (q) {
       const rx = buildSafeRegex(q, 'i');
-      filter.$or = [
-        { full_name: rx },
-        { username: rx },
-        { email: rx },
-        { registrationNumber: rx },
-        { governanceRole: rx },
-      ];
+      andClauses.push({
+        $or: [
+          { full_name: rx },
+          { username: rx },
+          { email: rx },
+          { registrationNumber: rx },
+          { governanceRole: rx },
+        ],
+      });
     }
     if (req.governance.role === 'department_admin') {
-      filter.department = req.governance.user.department || '__UNASSIGNED_DEPT__';
+      andClauses.push({ department: req.governance.user.department || '__UNASSIGNED_DEPT__' });
     } else if (department && department !== 'all') {
-      filter.department = department;
+      andClauses.push({ department });
     }
-    if (academicYear && academicYear !== 'all') filter.academicYear = academicYear;
-    if (status === 'suspended') filter.banned = true;
-    else if (status === 'active') filter.banned = false;
+    if (academicYear && academicYear !== 'all') {
+      andClauses.push({ academicYear });
+    }
+    if (status === 'suspended') {
+      andClauses.push({ banned: true });
+    } else if (status === 'active') {
+      andClauses.push({ banned: false });
+    }
 
     if (verification === 'verified') {
-      filter.$or = filter.$or
-        ? filter.$or
-        : [{ institutionVerified: true }, { isEmailVerified: true }, { is_verified_host: true }];
-      if (filter.$or && q) {
-        filter.$and = [
-          { $or: filter.$or },
-          { $or: [{ institutionVerified: true }, { isEmailVerified: true }, { is_verified_host: true }] },
-        ];
-        delete filter.$or;
-      }
+      andClauses.push({
+        $or: [{ institutionVerified: true }, { isEmailVerified: true }, { is_verified_host: true }],
+      });
     } else if (verification === 'pending') {
-      filter.$and = [
-        ...(filter.$and || []),
-        {
-          $or: [
-            { host_verification_status: 'pending' },
-            { 'recruiterProfile.verificationStatus': 'pending' },
-            { institutionVerified: false, isEmailVerified: false },
-          ],
-        },
-      ];
+      andClauses.push({
+        $or: [
+          { host_verification_status: 'pending' },
+          { 'recruiterProfile.verificationStatus': 'pending' },
+          { institutionVerified: false, isEmailVerified: false },
+        ],
+      });
     }
 
     if (governanceRoleFilter && governanceRoleFilter !== 'all') {
-      filter.governanceRole = governanceRoleFilter;
+      andClauses.push({ governanceRole: governanceRoleFilter });
     }
+
+    if (registeredFromRaw || registeredToRaw) {
+      const createdRange = {};
+      if (registeredFromRaw) {
+        const fromDate = new Date(registeredFromRaw);
+        if (!Number.isNaN(fromDate.getTime())) createdRange.$gte = fromDate;
+      }
+      if (registeredToRaw) {
+        const toDate = new Date(registeredToRaw);
+        if (!Number.isNaN(toDate.getTime())) {
+          if (/^\d{4}-\d{2}-\d{2}$/.test(registeredToRaw)) {
+            toDate.setUTCHours(23, 59, 59, 999);
+          }
+          createdRange.$lte = toDate;
+        }
+      }
+      if (Object.keys(createdRange).length > 0) {
+        andClauses.push({ created_at: createdRange });
+      }
+    }
+
+    const filter = andClauses.length === 1 ? andClauses[0] : { $and: andClauses };
 
     const [rawUsers, total] = await Promise.all([
       User.find(filter)
@@ -1152,7 +1176,7 @@ router.get('/users/:id', requirePermission('view_users'), async (req, res) => {
     }
     const target = await User.findById(req.params.id)
       .select(
-        'full_name username email role adminRole governanceRole customPermissions department degree graduation_year academicYear batch section registrationNumber university location isEmailVerified institutionVerified accountVerifiedAt is_verified_host host_verification_status can_host_classrooms banned suspendedAt suspensionReason quizBanned teamHuntBanned community_muted community_suspended lastActiveAt created_at updatedAt'
+        'full_name username email role adminRole governanceRole customPermissions department degree graduation_year academicYear batch section registrationNumber university location isEmailVerified institutionVerified institutionVerifiedAt accountVerifiedAt is_verified_host host_verification_status can_host_classrooms banned suspendedAt suspensionReason quizBanned teamHuntBanned community_muted community_suspended lastActiveAt created_at updatedAt'
       )
       .lean();
     if (!target) return res.status(404).json({ message: 'User not found' });
@@ -1160,15 +1184,25 @@ router.get('/users/:id', requirePermission('view_users'), async (req, res) => {
       return res.status(403).json({ message: 'Access restricted to your assigned department.' });
     }
 
-    const [auditHistory, recentNotesCount, recentPostsCount] = await Promise.all([
-      GovernanceAuditLog.find({ targetType: 'user', targetId: String(target._id) })
-        .sort({ createdAt: -1 })
-        .limit(15)
-        .select('-ipAddress -userAgent')
-        .lean(),
-      Note.countDocuments({ user_id: target._id }),
-      CommunityPost.countDocuments({ user_id: target._id }),
-    ]);
+    const [auditHistory, recentNotesCount, recentPostsCount, eventsHostedCount, studyGroupsCount, recentNotes] =
+      await Promise.all([
+        GovernanceAuditLog.find({ targetType: 'user', targetId: String(target._id) })
+          .sort({ createdAt: -1 })
+          .limit(20)
+          .select('-ipAddress -userAgent')
+          .lean(),
+        Note.countDocuments({ user_id: target._id }),
+        CommunityPost.countDocuments({ user_id: target._id }),
+        Event.countDocuments({ hostedBy: target._id }),
+        StudyGroup.countDocuments({
+          memberships: { $elemMatch: { user: target._id, status: 'active' } },
+        }),
+        Note.find({ user_id: target._id })
+          .sort({ created_at: -1 })
+          .limit(5)
+          .select('title subject moderationStatus created_at')
+          .lean(),
+      ]);
 
     res.json({
       user: {
@@ -1178,12 +1212,110 @@ router.get('/users/:id', requirePermission('view_users'), async (req, res) => {
       activitySummary: {
         sharedNotesCount: recentNotesCount,
         communityPostsCount: recentPostsCount,
+        eventsHostedCount,
+        studyGroupsCount,
+        recentNotes,
         lastActiveAt: target.lastActiveAt || null,
       },
       auditHistory,
     });
   } catch (err) {
     res.status(500).json({ message: 'Failed to inspect user account', error: err.message });
+  }
+});
+
+router.patch('/users/:id/profile', requirePermission('manage_users'), async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid user ID' });
+    }
+    const target = await User.findById(req.params.id);
+    if (!target || target.deletedAt) return res.status(404).json({ message: 'User not found' });
+    if (!checkDepartmentScope(req.governance, target.department)) {
+      return res.status(403).json({ message: 'Department admins can only edit profiles in their own department.' });
+    }
+
+    const allowedStringFields = {
+      full_name: 120,
+      department: 80,
+      academicYear: 40,
+      batch: 40,
+      section: 24,
+      registrationNumber: 40,
+      degree: 80,
+      university: 120,
+    };
+
+    const before = {};
+    const after = {};
+    const b = req.body || {};
+
+    for (const [field, maxLen] of Object.entries(allowedStringFields)) {
+      if (b[field] !== undefined) {
+        if (typeof b[field] !== 'string') {
+          return res.status(400).json({ message: `${field} must be a string.` });
+        }
+        const cleaned = b[field].trim().slice(0, maxLen);
+        if (
+          field === 'department' &&
+          req.governance.role === 'department_admin' &&
+          cleaned !== (req.governance.user.department || '')
+        ) {
+          return res.status(403).json({ message: 'Department admins cannot transfer accounts out of their department.' });
+        }
+        before[field] = target[field] || '';
+        target[field] = cleaned;
+        after[field] = cleaned;
+      }
+    }
+
+    if (b.graduation_year !== undefined && b.graduation_year !== null && b.graduation_year !== '') {
+      const yr = Number(b.graduation_year);
+      if (!Number.isInteger(yr) || yr < 1950 || yr > 2100) {
+        return res.status(400).json({ message: 'graduation_year must be a valid integer between 1950 and 2100.' });
+      }
+      before.graduation_year = target.graduation_year || null;
+      target.graduation_year = yr;
+      after.graduation_year = yr;
+    }
+
+    if (Object.keys(after).length === 0) {
+      return res.status(400).json({ message: 'No permitted administrative profile fields provided.' });
+    }
+
+    await target.save();
+
+    await recordAuditLog({
+      actorId: req.governance.userId,
+      actorEmail: req.governance.user.email,
+      actorRole: req.governance.role,
+      action: 'user_profile_updated',
+      category: 'user',
+      targetType: 'user',
+      targetId: String(target._id),
+      targetLabel: target.email,
+      metadata: { before, after },
+      req,
+    });
+
+    res.json({
+      updated: true,
+      user: {
+        _id: target._id,
+        full_name: target.full_name,
+        email: target.email,
+        department: target.department,
+        academicYear: target.academicYear,
+        batch: target.batch,
+        section: target.section,
+        registrationNumber: target.registrationNumber,
+        degree: target.degree,
+        university: target.university,
+        graduation_year: target.graduation_year,
+      },
+    });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to update administrative profile fields', error: err.message });
   }
 });
 
@@ -1387,6 +1519,7 @@ router.get('/rbac/matrix', async (req, res) => {
     roles: GOVERNANCE_ROLES,
     actorRole: req.governance.role,
     actorRank: req.governance.rank,
+    actorPermissions: req.governance.permissions,
   });
 });
 
@@ -1418,6 +1551,23 @@ router.patch('/users/:id/role', requirePermission('assign_roles'), async (req, r
     if (!target || target.deletedAt) return res.status(404).json({ message: 'User not found' });
 
     const currentRole = resolveGovernanceRole(target);
+    const currentRoleRank = getRoleDefinition(currentRole).rank;
+    if (req.governance.role !== 'super_admin' && currentRoleRank >= req.governance.rank) {
+      await recordAuditLog({
+        actorId: req.governance.userId,
+        actorEmail: req.governance.user.email,
+        actorRole: req.governance.role,
+        action: 'role_assignment_blocked',
+        category: 'rbac',
+        targetType: 'user',
+        targetId: String(target._id),
+        targetLabel: target.email,
+        metadata: { attemptedRole: governanceRole, currentRole, reason: 'Target administrator holds equal or higher authority rank.' },
+        outcome: 'denied',
+        req,
+      });
+      return res.status(403).json({ message: 'Cannot modify permissions of an administrator with equal or higher authority.' });
+    }
     if (currentRole === 'super_admin' && governanceRole !== 'super_admin') {
       const superAdminsCount = await User.countDocuments({
         deletedAt: null,
@@ -1502,6 +1652,10 @@ router.post('/users/:id/revoke-access', requirePermission('roles.manage'), async
     if (!target || target.deletedAt) return res.status(404).json({ message: 'User not found' });
 
     const currentRole = resolveGovernanceRole(target);
+    const currentRoleRank = getRoleDefinition(currentRole).rank;
+    if (req.governance.role !== 'super_admin' && currentRoleRank >= req.governance.rank) {
+      return res.status(403).json({ message: 'Cannot revoke access of an administrator with equal or higher authority.' });
+    }
     if (currentRole === 'super_admin') {
       const superAdminsCount = await User.countDocuments({
         deletedAt: null,
@@ -2036,28 +2190,122 @@ router.put('/institution', requirePermission('manage_institutions'), async (req,
     const cfg = await getOrCreateInstitutionalConfig();
     const b = req.body || {};
 
-    if (typeof b.institutionName === 'string' && b.institutionName.trim()) {
+    if (b.institutionName !== undefined) {
+      if (typeof b.institutionName !== 'string' || !b.institutionName.trim()) {
+        return res.status(400).json({ message: 'Institution name cannot be empty.' });
+      }
       cfg.institutionName = b.institutionName.trim().slice(0, 140);
     }
-    if (typeof b.shortCode === 'string' && b.shortCode.trim()) {
+    if (b.shortCode !== undefined) {
+      if (typeof b.shortCode !== 'string' || !b.shortCode.trim()) {
+        return res.status(400).json({ message: 'Short code cannot be empty.' });
+      }
       cfg.shortCode = b.shortCode.trim().toUpperCase().slice(0, 20);
     }
     if (typeof b.domain === 'string') {
       cfg.domain = b.domain.trim().toLowerCase().slice(0, 120);
     }
-    if (['semester', 'trimester', 'quarter'].includes(b.academicSystem)) {
+    if (b.academicSystem !== undefined) {
+      if (!['semester', 'trimester', 'quarter'].includes(b.academicSystem)) {
+        return res.status(400).json({ message: 'academicSystem must be semester, trimester, or quarter.' });
+      }
       cfg.academicSystem = b.academicSystem;
     }
     if (typeof b.currentAcademicYear === 'string') cfg.currentAcademicYear = b.currentAcademicYear.trim().slice(0, 40);
     if (typeof b.currentSemester === 'string') cfg.currentSemester = b.currentSemester.trim().slice(0, 40);
-    if (Array.isArray(b.departments)) cfg.departments = b.departments;
-    if (Array.isArray(b.programs)) cfg.programs = b.programs;
-    if (Array.isArray(b.academicYears)) cfg.academicYears = b.academicYears.map(String);
-    if (Array.isArray(b.sections)) cfg.sections = b.sections.map(String);
-    if (Array.isArray(b.semesters)) cfg.semesters = b.semesters.map(String);
-    if (Array.isArray(b.batches)) cfg.batches = b.batches;
+
+    if (Array.isArray(b.departments)) {
+      const seen = new Set();
+      const cleanedDepts = [];
+      for (const d of b.departments) {
+        const code = String(d?.code || '').trim().toUpperCase().slice(0, 24);
+        const name = String(d?.name || '').trim().slice(0, 120);
+        if (!code || !name) {
+          return res.status(400).json({ message: 'Each department requires both code and name.' });
+        }
+        if (seen.has(code)) continue;
+        seen.add(code);
+        cleanedDepts.push({
+          code,
+          name,
+          headName: String(d?.headName || '').trim().slice(0, 100),
+          headUserId: d?.headUserId && mongoose.Types.ObjectId.isValid(d.headUserId) ? d.headUserId : null,
+          active: d?.active !== false,
+        });
+      }
+      cfg.departments = cleanedDepts;
+    }
+
+    if (Array.isArray(b.programs)) {
+      const seen = new Set();
+      const cleanedProgs = [];
+      for (const p of b.programs) {
+        const code = String(p?.code || '').trim().toUpperCase().slice(0, 24);
+        const name = String(p?.name || '').trim().slice(0, 120);
+        if (!code || !name) {
+          return res.status(400).json({ message: 'Each academic program requires both code and name.' });
+        }
+        if (seen.has(code)) continue;
+        seen.add(code);
+        const dur = Number(p?.durationYears);
+        cleanedProgs.push({
+          code,
+          name,
+          degreeLevel: String(p?.degreeLevel || 'Undergraduate').trim().slice(0, 60),
+          durationYears: Number.isFinite(dur) ? Math.min(8, Math.max(1, Math.round(dur))) : 4,
+          departmentCode: String(p?.departmentCode || '').trim().toUpperCase().slice(0, 24),
+          active: p?.active !== false,
+        });
+      }
+      cfg.programs = cleanedProgs;
+    }
+
+    if (Array.isArray(b.academicYears)) {
+      cfg.academicYears = [...new Set(b.academicYears.map((s) => String(s || '').trim().slice(0, 40)).filter(Boolean))];
+    }
+    if (Array.isArray(b.sections)) {
+      cfg.sections = [...new Set(b.sections.map((s) => String(s || '').trim().slice(0, 24)).filter(Boolean))];
+    }
+    if (Array.isArray(b.semesters)) {
+      cfg.semesters = [...new Set(b.semesters.map((s) => String(s || '').trim().slice(0, 40)).filter(Boolean))];
+    }
+    if (Array.isArray(b.batches)) {
+      const cleanedBatches = [];
+      for (const bt of b.batches) {
+        const label = String(bt?.label || '').trim().slice(0, 40);
+        const gradYear = Number(bt?.graduationYear);
+        if (!label || !Number.isInteger(gradYear) || gradYear < 1980 || gradYear > 2100) {
+          return res.status(400).json({ message: 'Each batch requires a valid label and graduationYear (1980-2100).' });
+        }
+        cleanedBatches.push({
+          label,
+          departmentCode: String(bt?.departmentCode || '').trim().toUpperCase().slice(0, 24),
+          graduationYear: gradYear,
+          active: bt?.active !== false,
+        });
+      }
+      cfg.batches = cleanedBatches;
+    }
+
     if (b.featureFlags && typeof b.featureFlags === 'object') {
-      cfg.featureFlags = { ...cfg.featureFlags, ...b.featureFlags };
+      cfg.featureFlags = {
+        selfRegistrationEnabled:
+          typeof b.featureFlags.selfRegistrationEnabled === 'boolean'
+            ? b.featureFlags.selfRegistrationEnabled
+            : Boolean(cfg.featureFlags?.selfRegistrationEnabled ?? true),
+        requireInstitutionVerification:
+          typeof b.featureFlags.requireInstitutionVerification === 'boolean'
+            ? b.featureFlags.requireInstitutionVerification
+            : Boolean(cfg.featureFlags?.requireInstitutionVerification ?? false),
+        requireEventApproval:
+          typeof b.featureFlags.requireEventApproval === 'boolean'
+            ? b.featureFlags.requireEventApproval
+            : Boolean(cfg.featureFlags?.requireEventApproval ?? true),
+        requireContentApproval:
+          typeof b.featureFlags.requireContentApproval === 'boolean'
+            ? b.featureFlags.requireContentApproval
+            : Boolean(cfg.featureFlags?.requireContentApproval ?? false),
+      };
     }
     cfg.updatedBy = req.governance.userId;
     await cfg.save();
