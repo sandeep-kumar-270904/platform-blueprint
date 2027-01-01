@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Eye, EyeOff, KeyRound, Laptop, Link2, Loader2, LogOut, Mail, ShieldCheck, Clock, Unlink } from "lucide-react";
 import api, { API_ORIGIN } from "@/lib/api";
+import { formatRegionalDateTime } from "@/lib/dateFormat";
 import {
   fetchSecurityOverview,
   revokeOtherSessions,
@@ -256,7 +257,7 @@ export const SecuritySettings = () => {
                     {s.isCurrent && <Badge variant="secondary" className="text-[10px]">Current Session</Badge>}
                   </div>
                   <div className="text-xs text-muted-foreground">
-                    Region: {s.region} · Last active {new Date(s.lastUsedAt).toLocaleString()}
+                    Region: {s.region} · Last active {formatRegionalDateTime(s.lastUsedAt)}
                   </div>
                 </div>
                 {!s.isCurrent && (
@@ -399,7 +400,7 @@ export const SecuritySettings = () => {
                   <span className="font-medium capitalize">{ev.eventType.replace(/_/g, " ")}</span>
                   <div className="text-muted-foreground line-clamp-1">{ev.userAgent || "Web client"}</div>
                 </div>
-                <span className="text-muted-foreground shrink-0">{new Date(ev.createdAt).toLocaleString()}</span>
+                <span className="text-muted-foreground shrink-0">{formatRegionalDateTime(ev.createdAt)}</span>
               </div>
             ))
           )}

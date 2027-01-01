@@ -28,6 +28,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import type { CalendarSourceType, UnifiedCalendarEntry } from "@/hooks/useCalendarAndReminders";
+import { formatRegionalTime } from "@/lib/dateFormat";
 import { safeHref } from "@/lib/safeUrl";
 
 export type CalendarBoardView = "month" | "week" | "day" | "agenda";
@@ -114,7 +115,7 @@ function EntryDetailRow({
 }) {
   const meta = SOURCE_META[entry.sourceType] || SOURCE_META.event;
   const startDt = new Date(entry.startAt);
-  const timeStr = Number.isNaN(startDt.getTime()) ? "" : format(startDt, "h:mm a");
+  const timeStr = Number.isNaN(startDt.getTime()) ? "" : formatRegionalTime(startDt);
   const isCancelled = entry.status === "cancelled";
   const targetHref = entry.href ? safeHref(entry.href, { allowRelative: true }) : null;
 
@@ -383,11 +384,11 @@ export const UnifiedCalendarBoard: React.FC<UnifiedCalendarBoardProps> = ({
                       const pill = (
                         <div
                           className={`text-[11px] px-2 py-1.5 rounded-md border ${meta.badgeClass} truncate`}
-                          title={`${entry.title} (${format(new Date(entry.startAt), "h:mm a")})`}
+                          title={`${entry.title} (${formatRegionalTime(entry.startAt)})`}
                         >
                           <div className="font-semibold truncate">{entry.title}</div>
                           <div className="text-[10px] opacity-80">
-                            {format(new Date(entry.startAt), "h:mm a")}
+                            {formatRegionalTime(entry.startAt)}
                           </div>
                         </div>
                       );

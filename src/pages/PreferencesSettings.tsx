@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { ArrowDown, ArrowUp, LayoutGrid, Loader2, Palette, RotateCcw } from "lucide-react";
+import { formatRegionalDateTime, isValidTimezone } from "@/lib/dateFormat";
 import {
   applyClientUxPreferences,
   DashboardPreferencesState,
@@ -109,14 +110,22 @@ export default function PreferencesSettings() {
     ]).finally(() => setLoading(false));
   }, []);
 
+  const [tzError, setTzError] = useState("");
+
   const handleSaveUx = async () => {
+    if (!isValidTimezone(ux.timezone)) {
+      setTzError("Enter a valid IANA time zone (e.g., UTC, Asia/Kolkata, America/New_York).");
+      toast.error("Please enter a valid IANA time zone.");
+      return;
+    }
+    setTzError("");
     setSavingUx(true);
     try {
-      const res = await updateUserUxPreferences({ ...ux, locale });
+      const res = await updateUserUxPreferences({ ...ux, locale: "en" });
       applyClientUxPreferences(res.userPreferences);
       toast.success("Appearance, localization, and accessibility preferences saved.");
-    } catch {
-      toast.error("Failed to save preferences.");
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Failed to save preferences.");
     } finally {
       setSavingUx(false);
     }
@@ -133,6 +142,11 @@ export default function PreferencesSettings() {
       };
       const res = await updateDashboardPreferences(payload);
       setDash(res.dashboardPreferences);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("sh:prefs-updated", { detail: { dashboardPreferences: res.dashboardPreferences } })
+        );
+      }
       toast.success("Dashboard customization saved.");
     } catch {
       toast.error("Failed to update dashboard preferences.");
@@ -149,6 +163,11 @@ export default function PreferencesSettings() {
       setSubjectsCsv("");
       setOppsCsv("");
       setCommsCsv("");
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("sh:prefs-updated", { detail: { dashboardPreferences: res.dashboardPreferences } })
+        );
+      }
       toast.success("Dashboard preferences restored to defaults.");
     } catch {
       toast.error("Failed to restore defaults.");
@@ -220,23 +239,37 @@ export default function PreferencesSettings() {
                     </Select>
                   </div>
                   <div className="space-y-1.5">
-                    <Label htmlFor="pref-lang">Language</Label>
+                    <Label htmlFor="pref-lang">Interface Language</Label>
                     <Select value={locale} onValueChange={setLocale}>
                       <SelectTrigger id="pref-lang"><SelectValue /></SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="en">English (EN)</SelectItem>
-                        <SelectItem value="te">Telugu (TE)</SelectItem>
+                        <SelectItem value="en">English (Primary)</SelectItem>
                       </SelectContent>
                     </Select>
+                    <p className="text-[11px] text-muted-foreground">Additional UI translations are not yet active; regional formats apply immediately.</p>
                   </div>
                   <div className="space-y-1.5">
-                    <Label htmlFor="pref-tz">Time Zone</Label>
+                    <Label htmlFor="pref-tz">Time Zone (IANA)</Label>
                     <Input
                       id="pref-tz"
+                      aria-invalid={Boolean(tzError) || undefined}
+                      aria-describedby={tzError ? "pref-tz-error" : "pref-tz-preview"}
                       value={ux.timezone}
-                      onChange={(e) => setUx((p) => ({ ...p, timezone: e.target.value }))}
+                      onChange={(e) => {
+                        setUx((p) => ({ ...p, timezone: e.target.value }));
+                        if (tzError) setTzError("");
+                      }}
                       placeholder="Asia/Kolkata"
                     />
+                    {tzError ? (
+                      <p id="pref-tz-error" role="alert" className="text-xs text-destructive">
+                        {tzError}
+                      </p>
+                    ) : (
+                      <p id="pref-tz-preview" className="text-[11px] text-muted-foreground">
+                        Preview: {formatRegionalDateTime(new Date(), ux)}
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -357,11 +390,17 @@ export default function PreferencesSettings() {
                     <Badge
                       key={opt.id}
                       variant={active ? "default" : "outline"}
-                      className="cursor-pointer py-1 px-2.5"
+                      className="cursor-pointer py-1 px-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       onClick={() => toggleShortcut(opt.id)}
-                      role="button"
+                      role="checkbox"
+                      aria-checked={active}
                       tabIndex={0}
-                      onKeyDown={(e) => e.key === "Enter" && toggleShortcut(opt.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          toggleShortcut(opt.id);
+                        }
+                      }}
                     >
                       {opt.label}
                     </Badge>

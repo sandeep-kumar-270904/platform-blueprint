@@ -14,6 +14,7 @@ import { TagChipInput } from "@/components/profile/TagChipInput";
 import { ProfileCompletionCard } from "@/components/profile/ProfileCompletionCard";
 import PrivacySettings from "@/pages/PrivacySettings";
 import { SecuritySettings } from "@/components/dashboard/SecuritySettings";
+import { formatRegionalDate, formatRegionalTime, isValidTimezone } from "@/lib/dateFormat";
 
 const mockFetchUser = vi.fn().mockResolvedValue(undefined);
 const mockSaveOnboardingState = vi.fn().mockResolvedValue({ message: "Saved", user: {} });
@@ -392,5 +393,22 @@ describe("Phase 9 Frontend UX, Onboarding, Preferences, Help & Support", () => {
     expect(screen.getByText(/Current Session/i)).toBeTruthy();
     expect(screen.getByRole("link", { name: /Forgot current password/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Disconnect/i })).toBeTruthy();
+  });
+
+  it("Phase 9C: regional formatting utility formats date/time across timezones and validates IANA timezones", () => {
+    expect(isValidTimezone("Asia/Kolkata")).toBe(true);
+    expect(isValidTimezone("Mars/Invalid")).toBe(false);
+    const isoDate = "2027-01-15T14:30:00.000Z";
+    expect(formatRegionalDate(isoDate, { dateFormat: "yyyy-MM-dd", timezone: "UTC" })).toBe("2027-01-15");
+    expect(formatRegionalDate(isoDate, { dateFormat: "dd/MM/yyyy", timezone: "UTC" })).toBe("15/01/2027");
+    expect(formatRegionalTime(isoDate, { timeFormat: "24h", timezone: "UTC" })).toBe("14:30");
+  });
+
+  it("Phase 9C: PreferencesSettings supports keyboard shortcut toggle and shows honest regional preview", async () => {
+    wrap(<PreferencesSettings />);
+    await waitFor(() => expect(screen.getByText(/Additional UI translations are not yet active/i)).toBeTruthy());
+    const learningChip = screen.getByRole("checkbox", { name: /Learning Workspace/i });
+    fireEvent.keyDown(learningChip, { key: " " });
+    expect(learningChip.getAttribute("aria-checked")).toBe("false");
   });
 });

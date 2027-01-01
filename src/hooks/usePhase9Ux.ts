@@ -116,7 +116,11 @@ export function applyClientUxPreferences(prefs: Partial<UserUxPreferencesState>)
   }
   try {
     const prev = JSON.parse(localStorage.getItem("sh_ux_prefs") || "{}");
-    localStorage.setItem("sh_ux_prefs", JSON.stringify({ ...prev, ...prefs }));
+    const merged = { ...prev, ...prefs };
+    localStorage.setItem("sh_ux_prefs", JSON.stringify(merged));
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("sh:prefs-updated", { detail: { userPreferences: merged } }));
+    }
   } catch {
     // ignore storage quota errors
   }

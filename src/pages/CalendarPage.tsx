@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { Header } from "@/components/layout/Header";
 import { useAppShell } from "@/components/layout/AppShell";
+import { formatRegionalDateTime } from "@/lib/dateFormat";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -519,7 +520,7 @@ export default function CalendarPage() {
                         <Badge variant="outline" className="text-[10px] py-0">
                           {REMINDER_CATEGORY_LABELS[rem.category] || rem.category}
                         </Badge>
-                        <span>{format(new Date(rem.dueAt), "MMM d, h:mm a")}</span>
+                        <span>{formatRegionalDateTime(rem.dueAt)}</span>
                         {rem.recurrence !== "none" && (
                           <span className="capitalize text-primary">• {rem.recurrence}</span>
                         )}

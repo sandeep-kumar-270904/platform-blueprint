@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton, SkeletonList } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/EmptyState";
 import { useAuth } from "@/hooks/useAuth";
+import { formatRegionalDateTime } from "@/lib/dateFormat";
 import { useRecentModules } from "@/hooks/useRecentModules";
 import { useCommandCenterData } from "@/hooks/useCommandCenterData";
 import { isAdminUser, isHostUser, isRecruiterUser } from "@/config/navigation";
@@ -120,7 +121,7 @@ export const DashboardOverview = ({
   const showAdminGovernance = isAdminUser(user);
 
   useEffect(() => {
-    if (targetUserId) return;
+    if (!user?.id || (targetUserId && targetUserId !== user.id)) return;
     let active = true;
     Promise.all([
       fetchDashboardPreferences().catch(() => null),
@@ -142,11 +143,31 @@ export const DashboardOverview = ({
     return () => {
       active = false;
     };
-  }, [targetUserId]);
+  }, [targetUserId, user?.id]);
+
+  useEffect(() => {
+    const onPrefsUpdated = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (detail?.dashboardPreferences) {
+        setDashPrefs(detail.dashboardPreferences);
+      }
+    };
+    window.addEventListener("sh:prefs-updated", onPrefsUpdated);
+    return () => window.removeEventListener("sh:prefs-updated", onPrefsUpdated);
+  }, []);
 
   const widgetVisible = (key: keyof DashboardPreferencesState["widgetVisibility"]) => {
     if (!dashPrefs?.widgetVisibility) return true;
     return dashPrefs.widgetVisibility[key] !== false;
+  };
+
+  const widgetFlexOrder = (key: string, fallbackOrder: number) => {
+    const SLOT_ORDERS = [0, 2, 7, 8];
+    const list = dashPrefs?.widgetOrder;
+    if (!Array.isArray(list) || list.length === 0) return fallbackOrder;
+    const idx = list.indexOf(key);
+    if (idx === -1) return fallbackOrder + 10;
+    return SLOT_ORDERS[idx] ?? fallbackOrder + 10;
   };
 
   const shortcutMeta: Record<string, { label: string; href: string }> = {
@@ -921,11 +942,16 @@ export const DashboardOverview = ({
       {/* ============================================================
           BAND 4: MAIN WORKSPACE + CHARTS (8 COLS) & SCHEDULE RAIL (4 COLS)
          ============================================================ */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+      <div className={cn("grid grid-cols-1 xl:grid-cols-12 items-start", dashPrefs?.layout === "compact" ? "gap-3.5" : "gap-5")}>
         {/* LEFT COLUMN (8 Cols) */}
-        <div className="xl:col-span-8 space-y-5 min-w-0">
+        <div className={cn("xl:col-span-8 flex flex-col min-w-0", dashPrefs?.layout === "compact" ? "gap-3.5" : "gap-5")}>
           {/* A. Active Workspace Table Card */}
-          <motion.div variants={itemVariants} className={cn(cardSurface, "p-5 sm:p-6")}>
+          {widgetVisible("recentActivity") && (
+          <motion.div
+            variants={itemVariants}
+            style={{ order: widgetFlexOrder("recentActivity", 0) }}
+            className={cn(cardSurface, dashPrefs?.layout === "compact" ? "p-4" : "p-5 sm:p-6")}
+          >
             <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
               <div>
                 <h2 className="text-[16.5px] font-semibold tracking-tight text-slate-900 dark:text-white">
@@ -1025,10 +1051,12 @@ export const DashboardOverview = ({
               </div>
             )}
           </motion.div>
+          )}
 
           {/* B. Visual Analytics Row (Indigo Curve Card + Workload Bars + Profile Health Gauge) */}
           <motion.div
             variants={itemVariants}
+            style={{ order: 1 }}
             className="grid grid-cols-1 md:grid-cols-12 gap-4"
           >
             {/* Card 1 (5 cols): Activity Curve (TalentOS "Candidate Growth" style with real data) */}
@@ -1324,7 +1352,12 @@ export const DashboardOverview = ({
           </motion.div>
 
           {/* Phase 1 Network, Messages, Study Groups & Unified Activity Feed */}
-          <motion.div variants={itemVariants} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {widgetVisible("peopleSuggestions") && (
+          <motion.div
+            variants={itemVariants}
+            style={{ order: widgetFlexOrder("peopleSuggestions", 2) }}
+            className="grid grid-cols-1 md:grid-cols-2 gap-4"
+          >
             {/* Student Network & Suggestions */}
             <div className={cn(cardSurface, "p-5 space-y-3.5")}>
               <div className="flex items-center justify-between gap-2">
@@ -1518,9 +1551,10 @@ export const DashboardOverview = ({
               )}
             </div>
           </motion.div>
+          )}
 
           {/* My Study Groups & Unified Cross-Module Activity Feed */}
-          <motion.div variants={itemVariants} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <motion.div variants={itemVariants} style={{ order: 3 }} className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* My Study Groups */}
             <div className={cn(cardSurface, "p-5 space-y-3")}>
               <div className="flex items-center justify-between gap-2">
@@ -1610,7 +1644,7 @@ export const DashboardOverview = ({
           </motion.div>
 
           {/* Phase 2: Communities, Spaces, Q&A & Sessions */}
-          <motion.div variants={itemVariants} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <motion.div variants={itemVariants} style={{ order: 4 }} className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* My Communities & Recommended */}
             <div className={cn(cardSurface, "p-5 space-y-3.5")}>
               <div className="flex items-center justify-between gap-2">
@@ -1805,6 +1839,7 @@ export const DashboardOverview = ({
           {/* Phase 3: Live Classrooms, Study Rooms & Recent Learning */}
           <motion.div
             variants={itemVariants}
+            style={{ order: 5 }}
             className="rounded-[24px] bg-white dark:bg-card border border-slate-100 dark:border-white/10 p-5 sm:p-6 shadow-[0_10px_30px_-12px_rgba(15,23,42,0.06)] space-y-5"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1941,6 +1976,7 @@ export const DashboardOverview = ({
           {/* Events, Personal Reminders & Campus Activity */}
           <motion.div
             variants={itemVariants}
+            style={{ order: 6 }}
             className="rounded-[24px] bg-white dark:bg-card border border-slate-100 dark:border-white/10 p-5 sm:p-6 shadow-[0_6px_28px_-8px_rgba(15,23,42,0.06)] space-y-4"
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -2058,7 +2094,7 @@ export const DashboardOverview = ({
                         Reminder: {rem.title}
                       </p>
                       <p className="text-[11px] text-slate-500 truncate">
-                        Due {rem.dueAt ? format(new Date(rem.dueAt), "MMM d · HH:mm") : "Soon"}
+                        Due {rem.dueAt ? formatRegionalDateTime(rem.dueAt) : "Soon"}
                       </p>
                     </div>
                     <Badge variant="outline" className="shrink-0 text-[10px] capitalize">{rem.category}</Badge>
@@ -2087,7 +2123,7 @@ export const DashboardOverview = ({
 
           {/* Phase 6: Learning Workspace, Subjects, Notes, Planner & Academic Tasks */}
           {widgetVisible("learningSummary") && (
-            <motion.div variants={itemVariants}>
+            <motion.div variants={itemVariants} style={{ order: widgetFlexOrder("learningSummary", 7) }}>
               <LearningCommandSection
                 learning={cmdData.social?.learningWorkspaceOverview}
               />
@@ -2096,7 +2132,7 @@ export const DashboardOverview = ({
 
           {/* Phase 5: Opportunities, Applications, Placement Drives, Career Profile, Prep & Alumni */}
           {widgetVisible("careerSummary") && (
-            <motion.div variants={itemVariants}>
+            <motion.div variants={itemVariants} style={{ order: widgetFlexOrder("careerSummary", 8) }}>
               <CareerCommandSection
                 career={cmdData.social?.careerOverview}
                 onRefresh={refetchCmd}
@@ -2106,7 +2142,7 @@ export const DashboardOverview = ({
 
           {/* Phase 7: StudentHub AI Assistant */}
           {widgetVisible("aiQuickWidget") && (
-            <motion.div variants={itemVariants}>
+            <motion.div variants={itemVariants} style={{ order: 9 }}>
               <AICommandSection ai={cmdData.social?.aiAssistantOverview} />
             </motion.div>
           )}
@@ -2242,7 +2278,7 @@ export const DashboardOverview = ({
                           {item.title}
                         </p>
                         <p className="text-[11px] text-white/85 truncate">
-                          {format(new Date(item.date), "EEE, MMM d · p")}
+                          {formatRegionalDateTime(item.date)}
                           {item.meta ? ` · ${item.meta}` : ""}
                         </p>
                       </div>

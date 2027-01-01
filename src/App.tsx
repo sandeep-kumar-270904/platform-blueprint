@@ -1,4 +1,5 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { MotionConfig } from "framer-motion";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -232,7 +233,22 @@ const queryClient = new QueryClient({
   },
 });
 
-const App = () => (
+const App = () => {
+  const [forceReducedMotion, setForceReducedMotion] = useState<boolean>(() => {
+    if (typeof document === "undefined") return false;
+    return document.documentElement.classList.contains("reduce-motion");
+  });
+
+  useEffect(() => {
+    const syncMotion = () => {
+      setForceReducedMotion(document.documentElement.classList.contains("reduce-motion"));
+    };
+    window.addEventListener("sh:prefs-updated", syncMotion as EventListener);
+    return () => window.removeEventListener("sh:prefs-updated", syncMotion as EventListener);
+  }, []);
+
+  return (
+  <MotionConfig reducedMotion={forceReducedMotion ? "always" : "user"}>
   <QueryClientProvider client={queryClient}>
     <AuthProvider>
       <TooltipProvider>
@@ -478,7 +494,9 @@ const App = () => (
       </TooltipProvider>
     </AuthProvider>
   </QueryClientProvider>
-);
+  </MotionConfig>
+  );
+};
 
 export default App;
 
