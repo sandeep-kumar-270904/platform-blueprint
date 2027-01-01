@@ -20,22 +20,43 @@ const DEFAULT_NOTIFICATION_CHANNELS = { in_app: true, email: true };
 
 router.post('/request-email-change', auth, async (req, res) => {
   try {
-    const { newEmail, currentPassword } = req.body;
+    const { newEmail, currentPassword } = req.body || {};
+    const cleanEmail = String(newEmail || '').trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return res.status(400).json({ message: 'Please provide a valid email address' });
+    }
+
     const user = await User.findById(req.user.id);
     if (!user) return res.status(404).json({ message: 'User not found' });
 
-    if (user.authProvider === 'local') {
+    if (cleanEmail === String(user.email || '').toLowerCase()) {
+      return res.status(400).json({ message: 'New email matches your current email address' });
+    }
+
+    const existingOwner = await User.findOne({ email: cleanEmail, _id: { $ne: user._id } }).lean();
+    if (existingOwner) {
+      return res.status(409).json({ message: 'This email address is already in use' });
+    }
+
+    if (user.authProvider === 'local' || user.password) {
       if (!currentPassword) return res.status(400).json({ message: 'Current password is required' });
-      const isMatch = await bcrypt.compare(currentPassword, user.password);
+      const isMatch = await bcrypt.compare(String(currentPassword), user.password || '');
       if (!isMatch) return res.status(400).json({ message: 'Incorrect current password' });
     }
 
     const emailChangeToken = crypto.randomBytes(32).toString('hex');
-    user.pendingEmail = newEmail;
+    user.pendingEmail = cleanEmail;
     user.emailChangeToken = emailChangeToken;
     await user.save();
 
-    await emailService.sendEmailChangeConfirmation(newEmail, user.email, emailChangeToken);
+    await AuthEvent.create({
+      userId: user._id,
+      eventType: 'email_change_requested',
+      ipAddress: req.headers['x-forwarded-for'] || req.socket.remoteAddress,
+      userAgent: req.headers['user-agent'],
+    }).catch(() => {});
+
+    await emailService.sendEmailChangeConfirmation(cleanEmail, user.email, emailChangeToken);
 
     res.json({ message: 'Confirmation email sent to new address' });
   } catch (err) {
@@ -45,7 +66,10 @@ router.post('/request-email-change', auth, async (req, res) => {
 
 router.post('/confirm-email-change', async (req, res) => {
   try {
-    const { token } = req.body;
+    const { token } = req.body || {};
+    if (!token || typeof token !== 'string') {
+      return res.status(400).json({ message: 'Invalid or expired token' });
+    }
     const user = await User.findOne({ emailChangeToken: token });
     if (!user || !user.pendingEmail) return res.status(400).json({ message: 'Invalid or expired token' });
 
@@ -53,6 +77,13 @@ router.post('/confirm-email-change', async (req, res) => {
     user.pendingEmail = null;
     user.emailChangeToken = null;
     await user.save();
+
+    await AuthEvent.create({
+      userId: user._id,
+      eventType: 'email_changed',
+      ipAddress: req.headers['x-forwarded-for'] || req.socket.remoteAddress,
+      userAgent: req.headers['user-agent'],
+    }).catch(() => {});
 
     res.json({ message: 'Email successfully updated' });
   } catch (err) {
@@ -62,35 +93,55 @@ router.post('/confirm-email-change', async (req, res) => {
 
 router.post('/change-password', auth, async (req, res) => {
   try {
-    const { currentPassword, newPassword } = req.body;
+    const { currentPassword, newPassword } = req.body || {};
+    const pwStr = String(newPassword || '');
+    if (pwStr.length < 8 || !/[A-Za-z]/.test(pwStr) || !/[0-9]/.test(pwStr)) {
+      return res.status(400).json({
+        message: 'New password must be at least 8 characters and include both letters and numbers',
+      });
+    }
+
     const user = await User.findById(req.user.id);
     if (!user) return res.status(404).json({ message: 'User not found' });
 
-    if (user.authProvider === 'local') {
+    if (user.authProvider === 'local' || user.password) {
       if (!currentPassword) return res.status(400).json({ message: 'Current password is required' });
-      const isMatch = await bcrypt.compare(currentPassword, user.password);
+      const isMatch = await bcrypt.compare(String(currentPassword), user.password || '');
       if (!isMatch) return res.status(400).json({ message: 'Incorrect current password' });
     }
 
     const salt = await bcrypt.genSalt(10);
-    user.password = await bcrypt.hash(newPassword, salt);
-    
-    // Convert a social-only user to local if they set a password
+    user.password = await bcrypt.hash(pwStr, salt);
+
     if (user.authProvider !== 'local') {
-       user.authProvider = 'local';
+      user.authProvider = 'local';
     }
 
-    // Revoke all other sessions by rolling the refresh token (they will have to login again)
-    // Here we just clear the refreshToken so no auto-refresh works, they must login
-    // but we can generate a new one for the current session.
+    const currentSid = req.user.sessionId || null;
     const newRefreshToken = jwt.sign(
-      { id: user._id },
+      { id: user._id, ...(currentSid ? { sid: currentSid } : {}) },
       getJwtRefreshSecret(),
       { expiresIn: '30d' }
     );
     user.refreshToken = newRefreshToken;
 
     await user.save();
+
+    // Revoke all other tracked device sessions so password compromise closes existing sessions
+    const otherSessionFilter = currentSid
+      ? { userId: user._id, isRevoked: false, sessionId: { $ne: currentSid } }
+      : { userId: user._id, isRevoked: false };
+    await UserSession.updateMany(otherSessionFilter, {
+      $set: { isRevoked: true, revokedAt: new Date() },
+    }).catch(() => {});
+
+    if (currentSid) {
+      const tokenHash = crypto.createHash('sha256').update(String(newRefreshToken)).digest('hex');
+      await UserSession.updateOne(
+        { sessionId: currentSid, userId: user._id },
+        { $set: { tokenHash, lastUsedAt: new Date() } }
+      ).catch(() => {});
+    }
 
     res.cookie('refreshToken', newRefreshToken, {
       httpOnly: true,
@@ -99,7 +150,13 @@ router.post('/change-password', auth, async (req, res) => {
       maxAge: 30 * 24 * 60 * 60 * 1000 // 30 days
     });
 
-    await AuthEvent.create({ userId: user._id, eventType: 'password_changed', ipAddress: req.headers['x-forwarded-for'] || req.socket.remoteAddress, userAgent: req.headers['user-agent'] });
+    await AuthEvent.create({
+      userId: user._id,
+      eventType: 'password_changed',
+      ipAddress: req.headers['x-forwarded-for'] || req.socket.remoteAddress,
+      userAgent: req.headers['user-agent'],
+      metadata: { revokedOtherSessions: true },
+    });
 
     // Send confirmation email
     emailService.sendPasswordChangedEmail(user.email).catch(console.error);
@@ -269,7 +326,7 @@ router.get('/security-overview', auth, async (req, res) => {
   try {
     const [user, sessions, events] = await Promise.all([
       User.findById(req.user.id)
-        .select('email isEmailVerified authProvider googleId githubId linkedinId knownDevices deactivatedAt deletedAt')
+        .select('email password isEmailVerified authProvider googleId githubId linkedinId knownDevices deactivatedAt deletedAt')
         .lean(),
       UserSession.find({ userId: req.user.id, isRevoked: false, expiresAt: { $gt: new Date() } })
         .sort({ lastUsedAt: -1 })
@@ -299,6 +356,7 @@ router.get('/security-overview', auth, async (req, res) => {
       email: user.email,
       isEmailVerified: Boolean(user.isEmailVerified),
       authProvider: user.authProvider || 'local',
+      hasPassword: Boolean(user.password),
       connectedProviders: {
         google: Boolean(user.googleId),
         github: Boolean(user.githubId),
@@ -311,6 +369,77 @@ router.get('/security-overview', auth, async (req, res) => {
     });
   } catch (err) {
     res.status(500).json({ message: 'Failed to load account security overview', error: err.message });
+  }
+});
+
+// POST /api/settings/providers/:provider/unlink - Disconnect OAuth provider safely without account lockout
+router.post('/providers/:provider/unlink', auth, async (req, res) => {
+  try {
+    const provider = String(req.params.provider || '').toLowerCase();
+    const providerMap = { google: 'googleId', github: 'githubId', linkedin: 'linkedinId' };
+    const idField = providerMap[provider];
+    if (!idField) {
+      return res.status(400).json({ message: 'Unsupported authentication provider' });
+    }
+
+    const user = await User.findById(req.user.id);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+
+    if (!user[idField]) {
+      return res.status(400).json({ message: `${provider} is not currently linked to your account` });
+    }
+
+    const otherLinkedCount = Object.entries(providerMap)
+      .filter(([key, field]) => key !== provider && Boolean(user[field]))
+      .length;
+    const hasLocalPassword = Boolean(user.password);
+
+    if (!hasLocalPassword && otherLinkedCount === 0) {
+      return res.status(400).json({
+        message: 'Cannot disconnect your only sign-in method. Set a password or connect another provider first.',
+      });
+    }
+
+    if (hasLocalPassword) {
+      const { currentPassword } = req.body || {};
+      if (!currentPassword) {
+        return res.status(400).json({ message: 'Current password is required to disconnect an authentication provider' });
+      }
+      const isMatch = await bcrypt.compare(String(currentPassword), user.password);
+      if (!isMatch) {
+        return res.status(400).json({ message: 'Incorrect current password' });
+      }
+    }
+
+    user[idField] = undefined;
+    if (user.authProvider === provider) {
+      if (hasLocalPassword) {
+        user.authProvider = 'local';
+      } else {
+        const nextProvider = Object.entries(providerMap).find(([key, field]) => key !== provider && Boolean(user[field]));
+        user.authProvider = nextProvider ? nextProvider[0] : 'local';
+      }
+    }
+    await user.save();
+
+    await AuthEvent.create({
+      userId: user._id,
+      eventType: 'oauth_unlinked',
+      ipAddress: req.headers['x-forwarded-for'] || req.socket.remoteAddress,
+      userAgent: req.headers['user-agent'],
+      metadata: { provider },
+    }).catch(() => {});
+
+    res.json({
+      message: `${provider} disconnected from your account`,
+      connectedProviders: {
+        google: Boolean(user.googleId),
+        github: Boolean(user.githubId),
+        linkedin: Boolean(user.linkedinId),
+      },
+    });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to disconnect provider', error: err.message });
   }
 });
 

@@ -21,7 +21,161 @@ const {
 } = require('../services/socialPrivacyService');
 
 const DISCOVER_PROJECTION =
-  'username full_name avatar_url bio role university department degree graduation_year skills interestTags institutionVerified privacySettings lastActiveAt blocked_users blockedUsers banned deletedAt';
+  'username full_name avatar_url bio role university department degree graduation_year batch skills nonTechnicalSkills preferredTechnologies careerInterests domainsOfInterest interestTags institutionVerified privacySettings lastActiveAt blocked_users blockedUsers banned deletedAt';
+
+function normalizeTagArray(input, maxItems = 30, maxLen = 60) {
+  if (!Array.isArray(input)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const raw of input) {
+    const val = String(raw || '').trim().slice(0, maxLen);
+    if (!val) continue;
+    const key = val.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(val);
+    if (out.length >= maxItems) break;
+  }
+  return out;
+}
+
+function normalizeSkillObjects(input, maxItems = 30) {
+  if (!Array.isArray(input)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const item of input) {
+    const skillName = String(typeof item === 'string' ? item : item?.skillName || '').trim().slice(0, 60);
+    if (!skillName) continue;
+    const key = skillName.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const sourceCourses = Array.isArray(item?.sourceCourses) ? item.sourceCourses : undefined;
+    out.push(sourceCourses ? { skillName, sourceCourses } : { skillName });
+    if (out.length >= maxItems) break;
+  }
+  return out;
+}
+
+function isValidSafeAvatarUrl(val) {
+  if (!val || typeof val !== 'string') return true;
+  const trimmed = val.trim();
+  if (!trimmed) return true;
+  if (trimmed.startsWith('/uploads/') || trimmed.startsWith('/assets/')) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+function computeProfileCompletion(user = {}) {
+  const hasBasicName = Boolean(String(user.full_name || '').trim().length >= 2);
+  const hasUsername = Boolean(String(user.username || '').trim().length >= 3);
+  const hasBio = Boolean(String(user.bio || '').trim());
+  const hasUniversity = Boolean(String(user.university || '').trim());
+  const hasDepartment = Boolean(String(user.department || '').trim());
+  const hasAcademicStage = Boolean(String(user.academicYear || '').trim() || user.graduation_year);
+  const techSkillsCount = Array.isArray(user.skills) ? user.skills.length : 0;
+  const techPrefsCount = Array.isArray(user.preferredTechnologies) ? user.preferredTechnologies.length : 0;
+  const hasSkills = techSkillsCount > 0 || techPrefsCount > 0;
+  const hasLearningInterests = Boolean(Array.isArray(user.interestTags) && user.interestTags.length > 0);
+  const hasLearningPrefs = Boolean(
+    user.onboardingPreferences?.learning_style || user.onboardingPreferences?.time_availability
+  );
+  const hasTargetRole = Boolean(String(user.careerGoal?.targetRole || '').trim());
+  const hasCareerInterests = Boolean(
+    (Array.isArray(user.careerInterests) && user.careerInterests.length > 0) ||
+    (Array.isArray(user.domainsOfInterest) && user.domainsOfInterest.length > 0)
+  );
+  const hasAvatar = Boolean(String(user.avatar_url || '').trim());
+
+  const sections = [
+    {
+      id: 'basic',
+      label: 'Basic Profile',
+      completed: hasBasicName && hasUsername,
+      optional: false,
+      missingFields: [
+        ...(!hasBasicName ? ['Full name'] : []),
+        ...(!hasUsername ? ['Username'] : []),
+      ],
+      href: '/settings#section-basic',
+      onboardingStep: 2,
+    },
+    {
+      id: 'academic',
+      label: 'Academic Information',
+      completed: hasUniversity && hasDepartment && hasAcademicStage,
+      optional: false,
+      missingFields: [
+        ...(!hasUniversity ? ['College / University'] : []),
+        ...(!hasDepartment ? ['Department'] : []),
+        ...(!hasAcademicStage ? ['Academic year or graduation year'] : []),
+      ],
+      href: '/settings#section-academic',
+      onboardingStep: 3,
+    },
+    {
+      id: 'skills',
+      label: 'Skills & Technologies',
+      completed: hasSkills,
+      optional: false,
+      missingFields: !hasSkills ? ['At least one technical skill or technology'] : [],
+      href: '/settings#section-skills',
+      onboardingStep: 4,
+    },
+    {
+      id: 'career',
+      label: 'Career Interests & Goals',
+      completed: hasTargetRole || hasCareerInterests,
+      optional: false,
+      missingFields:
+        !hasTargetRole && !hasCareerInterests ? ['Target role, career interest, or domain'] : [],
+      href: '/settings#section-career',
+      onboardingStep: 6,
+    },
+    {
+      id: 'learning',
+      label: 'Learning Style & Interests',
+      completed: hasLearningPrefs || hasLearningInterests,
+      optional: true,
+      missingFields: [
+        ...(!hasLearningPrefs ? ['Learning style & weekly time'] : []),
+        ...(!hasLearningInterests ? ['Learning interest tags'] : []),
+      ],
+      href: '/onboarding?step=5',
+      onboardingStep: 5,
+    },
+    {
+      id: 'avatar_bio',
+      label: 'Profile Photo & Bio',
+      completed: hasAvatar && hasBio,
+      optional: true,
+      missingFields: [
+        ...(!hasAvatar ? ['Profile picture'] : []),
+        ...(!hasBio ? ['Short bio'] : []),
+      ],
+      href: '/settings#section-basic',
+      onboardingStep: 2,
+    },
+  ];
+
+  const coreSections = sections.filter((s) => !s.optional);
+  const completedCore = coreSections.filter((s) => s.completed).length;
+  const percentage = Math.round((completedCore / coreSections.length) * 100);
+  const optionalSections = sections.filter((s) => s.optional);
+  const completedOptional = optionalSections.filter((s) => s.completed).length;
+
+  return {
+    percentage,
+    completedCount: completedCore,
+    totalCoreCount: coreSections.length,
+    optionalCompletedCount: completedOptional,
+    optionalTotalCount: optionalSections.length,
+    sections,
+  };
+}
 
 // GET /api/users/discover - Rich Phase 1 People Discovery with filters, mutuals & privacy
 router.get('/discover', authMiddleware.optionalAuth, async (req, res) => {
@@ -98,6 +252,10 @@ router.get('/discover', authMiddleware.optionalAuth, async (req, res) => {
         { university: safeRegex },
         { department: safeRegex },
         { 'skills.skillName': safeRegex },
+        { nonTechnicalSkills: safeRegex },
+        { preferredTechnologies: safeRegex },
+        { careerInterests: safeRegex },
+        { domainsOfInterest: safeRegex },
         { interestTags: safeRegex }
       ];
     }
@@ -123,7 +281,12 @@ router.get('/discover', authMiddleware.optionalAuth, async (req, res) => {
       const skRegex = new RegExp(String(skill).trim().slice(0, 48).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
       filter.$and = filter.$and || [];
       filter.$and.push({
-        $or: [{ 'skills.skillName': skRegex }, { interestTags: skRegex }]
+        $or: [
+          { 'skills.skillName': skRegex },
+          { preferredTechnologies: skRegex },
+          { nonTechnicalSkills: skRegex },
+          { interestTags: skRegex }
+        ]
       });
     }
 
@@ -354,6 +517,10 @@ router.put('/me', authMiddleware, async (req, res) => {
       avatar_url,
       bio,
       skills,
+      nonTechnicalSkills,
+      preferredTechnologies,
+      careerInterests,
+      domainsOfInterest,
       interestTags,
       locale,
       university,
@@ -367,19 +534,49 @@ router.put('/me', authMiddleware, async (req, res) => {
       location,
       careerGoal
     } = req.body;
-    
+
+    const validationErrors = [];
+    if (full_name !== undefined) {
+      const trimmedName = String(full_name || '').trim();
+      if (trimmedName.length > 0 && trimmedName.length < 2) {
+        validationErrors.push({ field: 'full_name', message: 'Full name must be at least 2 characters.' });
+      }
+    }
+    if (username !== undefined) {
+      const trimmedUser = String(username || '').trim();
+      if (trimmedUser && !/^[a-zA-Z0-9_.-]{3,30}$/.test(trimmedUser)) {
+        validationErrors.push({
+          field: 'username',
+          message: 'Username must be 3-30 characters and only contain letters, numbers, dots, hyphens, or underscores.',
+        });
+      }
+    }
+    if (graduation_year !== undefined && graduation_year !== '' && graduation_year !== null) {
+      const yr = Number(graduation_year);
+      if (!Number.isInteger(yr) || yr < 1980 || yr > 2050) {
+        validationErrors.push({ field: 'graduation_year', message: 'Graduation year must be between 1980 and 2050.' });
+      }
+    }
+    if (avatar_url !== undefined && !isValidSafeAvatarUrl(avatar_url)) {
+      validationErrors.push({ field: 'avatar_url', message: 'Invalid avatar URL protocol.' });
+    }
+    if (validationErrors.length > 0) {
+      return res.status(400).json({ message: validationErrors[0].message, errors: validationErrors });
+    }
+
     // Check if username is taken (if it's changing)
-    if (username) {
-      const existing = await User.findOne({ username, _id: { $ne: req.user.id } });
+    if (username && String(username).trim()) {
+      const cleanUsername = String(username).trim();
+      const existing = await User.findOne({ username: cleanUsername, _id: { $ne: req.user.id } });
       if (existing) {
-        return res.status(400).json({ message: 'Username is already taken' });
+        return res.status(400).json({ message: 'Username is already taken', errors: [{ field: 'username', message: 'Username is already taken' }] });
       }
     }
 
     const updateFields = {};
     if (full_name !== undefined) updateFields.full_name = String(full_name).trim().slice(0, 120);
-    if (username !== undefined) updateFields.username = String(username).trim().slice(0, 60);
-    if (avatar_url !== undefined) updateFields.avatar_url = avatar_url;
+    if (username !== undefined && String(username).trim()) updateFields.username = String(username).trim().slice(0, 60);
+    if (avatar_url !== undefined) updateFields.avatar_url = String(avatar_url || '').trim().slice(0, 500);
     if (bio !== undefined) updateFields.bio = String(bio).trim().slice(0, 1000);
     if (university !== undefined) updateFields.university = String(university).trim().slice(0, 160);
     if (department !== undefined) updateFields.department = String(department).trim().slice(0, 100);
@@ -387,18 +584,36 @@ router.put('/me', authMiddleware, async (req, res) => {
     if (semester !== undefined) updateFields.semester = String(semester).trim().slice(0, 60);
     if (section !== undefined) updateFields.section = String(section).trim().slice(0, 40);
     if (batch !== undefined) updateFields.batch = String(batch).trim().slice(0, 60);
-    if (graduation_year !== undefined) updateFields.graduation_year = graduation_year;
+    if (graduation_year !== undefined) {
+      updateFields.graduation_year = graduation_year === '' || graduation_year === null ? null : Number(graduation_year);
+    }
     if (degree !== undefined) updateFields.degree = String(degree).trim().slice(0, 100);
     if (location !== undefined) updateFields.location = String(location).trim().slice(0, 120);
-    if (careerGoal && typeof careerGoal === 'object') updateFields.careerGoal = careerGoal;
+    if (careerGoal && typeof careerGoal === 'object') {
+      updateFields.careerGoal = {
+        ...careerGoal,
+        targetRole: String(careerGoal.targetRole || '').trim().slice(0, 120),
+        targetSkills: normalizeTagArray(careerGoal.targetSkills, 20, 60),
+      };
+    }
     if (locale && ['en', 'te'].includes(locale)) updateFields.locale = locale;
     if (Array.isArray(interestTags)) {
-      updateFields.interestTags = interestTags.map((t) => String(t).trim()).filter(Boolean).slice(0, 20);
+      updateFields.interestTags = normalizeTagArray(interestTags, 30, 60);
+    }
+    if (Array.isArray(nonTechnicalSkills)) {
+      updateFields.nonTechnicalSkills = normalizeTagArray(nonTechnicalSkills, 30, 60);
+    }
+    if (Array.isArray(preferredTechnologies)) {
+      updateFields.preferredTechnologies = normalizeTagArray(preferredTechnologies, 30, 60);
+    }
+    if (Array.isArray(careerInterests)) {
+      updateFields.careerInterests = normalizeTagArray(careerInterests, 30, 60);
+    }
+    if (Array.isArray(domainsOfInterest)) {
+      updateFields.domainsOfInterest = normalizeTagArray(domainsOfInterest, 30, 60);
     }
     if (Array.isArray(skills)) {
-      updateFields.skills = skills
-        .map((skill) => (typeof skill === 'string' ? { skillName: skill.trim() } : skill))
-        .filter((s) => s?.skillName);
+      updateFields.skills = normalizeSkillObjects(skills, 30);
     }
 
     const updatedUser = await User.findByIdAndUpdate(
@@ -407,7 +622,11 @@ router.put('/me', authMiddleware, async (req, res) => {
       { returnDocument: 'after', runValidators: true }
     ).select('-password -refreshToken');
 
-    res.json({ message: 'Profile updated successfully', user: updatedUser });
+    res.json({
+      message: 'Profile updated successfully',
+      user: updatedUser,
+      completion: computeProfileCompletion(updatedUser),
+    });
   } catch (error) {
     res.status(500).json({ message: 'Server error updating profile', error: error.message });
   }
@@ -440,26 +659,37 @@ const DEFAULT_DASHBOARD_PREFERENCES = {
   communityInterests: [],
 };
 
+// GET /api/users/me/completion - Dynamic profile completion breakdown
+router.get('/me/completion', authMiddleware, async (req, res) => {
+  try {
+    const user = await User.findById(req.user.id)
+      .select(
+        'username full_name avatar_url bio location university department degree academicYear semester section batch graduation_year skills nonTechnicalSkills preferredTechnologies careerInterests domainsOfInterest interestTags careerGoal onboardingPreferences institutionVerified'
+      )
+      .lean();
+    if (!user) return res.status(404).json({ message: 'User not found' });
+    const completion = computeProfileCompletion(user);
+    res.json({
+      completion,
+      completionPct: completion.percentage,
+      institutionVerified: Boolean(user.institutionVerified),
+    });
+  } catch (error) {
+    res.status(500).json({ message: 'Failed to calculate profile completion', error: error.message });
+  }
+});
+
 // GET /api/users/me/onboarding - Resume incomplete onboarding + profile completion
 router.get('/me/onboarding', authMiddleware, async (req, res) => {
   try {
     const user = await User.findById(req.user.id)
       .select(
-        'full_name bio location university department degree academicYear semester section batch graduation_year skills interestTags careerGoal hasCompletedOnboarding onboardingProgress onboardingPreferences dashboardPreferences userPreferences institutionVerified'
+        'username full_name avatar_url bio location university department degree academicYear semester section batch graduation_year skills nonTechnicalSkills preferredTechnologies careerInterests domainsOfInterest interestTags careerGoal hasCompletedOnboarding onboardingProgress onboardingPreferences dashboardPreferences userPreferences institutionVerified'
       )
       .lean();
     if (!user) return res.status(404).json({ message: 'User not found' });
 
-    const completionChecks = [
-      Boolean(user.full_name),
-      Boolean(user.university),
-      Boolean(user.department),
-      Boolean(user.academicYear || user.graduation_year),
-      Boolean(Array.isArray(user.skills) && user.skills.length > 0),
-      Boolean(Array.isArray(user.interestTags) && user.interestTags.length > 0),
-      Boolean(user.careerGoal?.targetRole),
-    ];
-    const completionPct = Math.round((completionChecks.filter(Boolean).length / completionChecks.length) * 100);
+    const completion = computeProfileCompletion(user);
 
     res.json({
       hasCompletedOnboarding: Boolean(user.hasCompletedOnboarding),
@@ -470,9 +700,12 @@ router.get('/me/onboarding', authMiddleware, async (req, res) => {
         dismissedBanner: false,
       },
       onboardingPreferences: user.onboardingPreferences || {},
-      completionPct,
+      completion,
+      completionPct: completion.percentage,
       profile: {
+        username: user.username || '',
         full_name: user.full_name || '',
+        avatar_url: user.avatar_url || '',
         bio: user.bio || '',
         location: user.location || '',
         university: user.university || '',
@@ -484,6 +717,10 @@ router.get('/me/onboarding', authMiddleware, async (req, res) => {
         batch: user.batch || '',
         graduation_year: user.graduation_year || '',
         skills: (user.skills || []).map((s) => (typeof s === 'string' ? s : s.skillName)).filter(Boolean),
+        nonTechnicalSkills: user.nonTechnicalSkills || [],
+        preferredTechnologies: user.preferredTechnologies || [],
+        careerInterests: user.careerInterests || [],
+        domainsOfInterest: user.domainsOfInterest || [],
         interestTags: user.interestTags || [],
         careerGoal: user.careerGoal || {},
         institutionVerified: Boolean(user.institutionVerified),
@@ -507,6 +744,44 @@ router.put('/me/onboarding', authMiddleware, async (req, res) => {
 
     const user = await User.findById(req.user.id);
     if (!user) return res.status(404).json({ message: 'User not found' });
+
+    const validationErrors = [];
+    if (profileUpdates && typeof profileUpdates === 'object') {
+      if (profileUpdates.full_name !== undefined) {
+        const trimmedName = String(profileUpdates.full_name || '').trim();
+        if (trimmedName.length > 0 && trimmedName.length < 2) {
+          validationErrors.push({ field: 'full_name', message: 'Full name must be at least 2 characters.' });
+        }
+      }
+      if (profileUpdates.username !== undefined && String(profileUpdates.username || '').trim()) {
+        const cleanU = String(profileUpdates.username).trim();
+        if (cleanU !== user.username) {
+          if (!/^[a-zA-Z0-9_.-]{3,30}$/.test(cleanU)) {
+            validationErrors.push({
+              field: 'username',
+              message: 'Username must be 3-30 characters (letters, numbers, dot, hyphen, underscore).',
+            });
+          } else {
+            const taken = await User.findOne({ username: cleanU, _id: { $ne: user._id } }).lean();
+            if (taken) {
+              validationErrors.push({ field: 'username', message: 'Username is already taken.' });
+            }
+          }
+        }
+      }
+      if (profileUpdates.graduation_year !== undefined && profileUpdates.graduation_year !== '' && profileUpdates.graduation_year !== null) {
+        const yr = Number(profileUpdates.graduation_year);
+        if (!Number.isInteger(yr) || yr < 1980 || yr > 2050) {
+          validationErrors.push({ field: 'graduation_year', message: 'Graduation year must be between 1980 and 2050.' });
+        }
+      }
+      if (profileUpdates.avatar_url !== undefined && !isValidSafeAvatarUrl(profileUpdates.avatar_url)) {
+        validationErrors.push({ field: 'avatar_url', message: 'Invalid avatar URL protocol.' });
+      }
+    }
+    if (validationErrors.length > 0) {
+      return res.status(400).json({ message: validationErrors[0].message, errors: validationErrors });
+    }
 
     if (typeof hasCompletedOnboarding === 'boolean') {
       user.hasCompletedOnboarding = hasCompletedOnboarding;
@@ -540,31 +815,42 @@ router.put('/me/onboarding', authMiddleware, async (req, res) => {
 
     // Reuse canonical profile fields (never auto-verify institution)
     if (profileUpdates && typeof profileUpdates === 'object') {
-      const allowedTextFields = ['full_name', 'bio', 'location', 'university', 'department', 'degree', 'academicYear', 'semester', 'section', 'batch'];
+      const allowedTextFields = ['full_name', 'username', 'avatar_url', 'bio', 'location', 'university', 'department', 'degree', 'academicYear', 'semester', 'section', 'batch'];
       for (const f of allowedTextFields) {
         if (typeof profileUpdates[f] === 'string') {
-          user[f] = profileUpdates[f].trim().slice(0, 200);
+          if (f === 'username' && !profileUpdates[f].trim()) continue;
+          user[f] = profileUpdates[f].trim().slice(0, f === 'avatar_url' ? 500 : f === 'bio' ? 1000 : 200);
         }
       }
-      if (profileUpdates.graduation_year !== undefined && profileUpdates.graduation_year !== '') {
-        const yr = Number(profileUpdates.graduation_year);
-        if (Number.isFinite(yr) && yr >= 1980 && yr <= 2100) user.graduation_year = yr;
+      if (profileUpdates.graduation_year !== undefined) {
+        user.graduation_year = profileUpdates.graduation_year === '' || profileUpdates.graduation_year === null
+          ? null
+          : Number(profileUpdates.graduation_year);
       }
       if (Array.isArray(profileUpdates.skills)) {
-        user.skills = profileUpdates.skills
-          .map((s) => (typeof s === 'string' ? { skillName: s.trim() } : s))
-          .filter((s) => s?.skillName)
-          .slice(0, 30);
+        user.skills = normalizeSkillObjects(profileUpdates.skills, 30);
+      }
+      if (Array.isArray(profileUpdates.nonTechnicalSkills)) {
+        user.nonTechnicalSkills = normalizeTagArray(profileUpdates.nonTechnicalSkills, 30, 60);
+      }
+      if (Array.isArray(profileUpdates.preferredTechnologies)) {
+        user.preferredTechnologies = normalizeTagArray(profileUpdates.preferredTechnologies, 30, 60);
+      }
+      if (Array.isArray(profileUpdates.careerInterests)) {
+        user.careerInterests = normalizeTagArray(profileUpdates.careerInterests, 30, 60);
+      }
+      if (Array.isArray(profileUpdates.domainsOfInterest)) {
+        user.domainsOfInterest = normalizeTagArray(profileUpdates.domainsOfInterest, 30, 60);
       }
       if (Array.isArray(profileUpdates.interestTags)) {
-        user.interestTags = profileUpdates.interestTags.map((t) => String(t).trim()).filter(Boolean).slice(0, 20);
+        user.interestTags = normalizeTagArray(profileUpdates.interestTags, 30, 60);
       }
       if (profileUpdates.careerGoal && typeof profileUpdates.careerGoal === 'object') {
         user.careerGoal = {
           ...(user.careerGoal || {}),
           targetRole: String(profileUpdates.careerGoal.targetRole || '').trim().slice(0, 120),
           targetSkills: Array.isArray(profileUpdates.careerGoal.targetSkills)
-            ? profileUpdates.careerGoal.targetSkills.map(String).filter(Boolean).slice(0, 20)
+            ? normalizeTagArray(profileUpdates.careerGoal.targetSkills, 20, 60)
             : (user.careerGoal?.targetSkills || []),
         };
       }
@@ -586,7 +872,11 @@ router.put('/me/onboarding', authMiddleware, async (req, res) => {
 
     await user.save();
     const safeUser = await User.findById(user._id).select('-password -refreshToken -resetPasswordToken -emailVerificationToken').lean();
-    res.json({ message: 'Onboarding progress saved', user: safeUser });
+    res.json({
+      message: 'Onboarding progress saved',
+      user: safeUser,
+      completion: computeProfileCompletion(safeUser),
+    });
   } catch (error) {
     res.status(500).json({ message: 'Server error saving onboarding preferences', error: error.message });
   }
@@ -682,24 +972,28 @@ router.get('/me/preferences', authMiddleware, async (req, res) => {
 router.put('/me/preferences', authMiddleware, async (req, res) => {
   try {
     const b = req.body || {};
-    const user = await User.findById(req.user.id);
-    if (!user) return res.status(404).json({ message: 'User not found' });
+    const prev = await User.findById(req.user.id).select('userPreferences locale').lean();
+    if (!prev) return res.status(404).json({ message: 'User not found' });
 
-    const prev = user.userPreferences?.toObject ? user.userPreferences.toObject() : (user.userPreferences || {});
-    user.userPreferences = {
-      theme: ['light', 'dark', 'system'].includes(b.theme) ? b.theme : (prev.theme || 'system'),
-      timezone: typeof b.timezone === 'string' && b.timezone.trim() ? b.timezone.trim().slice(0, 64) : (prev.timezone || 'UTC'),
-      dateFormat: ['MMM d, yyyy', 'dd/MM/yyyy', 'yyyy-MM-dd'].includes(b.dateFormat) ? b.dateFormat : (prev.dateFormat || 'MMM d, yyyy'),
-      timeFormat: ['12h', '24h'].includes(b.timeFormat) ? b.timeFormat : (prev.timeFormat || '12h'),
-      reducedMotion: ['system', 'reduce', 'no-preference'].includes(b.reducedMotion) ? b.reducedMotion : (prev.reducedMotion || 'system'),
-      fontSize: ['default', 'large'].includes(b.fontSize) ? b.fontSize : (prev.fontSize || 'default'),
-      highContrast: typeof b.highContrast === 'boolean' ? b.highContrast : Boolean(prev.highContrast),
+    const nextUserPreferences = {
+      theme: ['light', 'dark', 'system'].includes(b.theme) ? b.theme : (prev.userPreferences?.theme || 'system'),
+      timezone: typeof b.timezone === 'string' && b.timezone.trim() ? b.timezone.trim().slice(0, 64) : (prev.userPreferences?.timezone || 'UTC'),
+      dateFormat: ['MMM d, yyyy', 'dd/MM/yyyy', 'yyyy-MM-dd'].includes(b.dateFormat) ? b.dateFormat : (prev.userPreferences?.dateFormat || 'MMM d, yyyy'),
+      timeFormat: ['12h', '24h'].includes(b.timeFormat) ? b.timeFormat : (prev.userPreferences?.timeFormat || '12h'),
+      reducedMotion: ['system', 'reduce', 'no-preference'].includes(b.reducedMotion) ? b.reducedMotion : (prev.userPreferences?.reducedMotion || 'system'),
+      fontSize: ['default', 'large'].includes(b.fontSize) ? b.fontSize : (prev.userPreferences?.fontSize || 'default'),
+      highContrast: typeof b.highContrast === 'boolean' ? b.highContrast : Boolean(prev.userPreferences?.highContrast),
     };
+    const updateDoc = { userPreferences: nextUserPreferences };
     if (b.locale && ['en', 'te'].includes(b.locale)) {
-      user.locale = b.locale;
+      updateDoc.locale = b.locale;
     }
-    await user.save();
-    res.json({ userPreferences: user.userPreferences, locale: user.locale });
+    const updated = await User.findByIdAndUpdate(
+      req.user.id,
+      { $set: updateDoc },
+      { returnDocument: 'after' }
+    ).select('userPreferences locale').lean();
+    res.json({ userPreferences: updated.userPreferences, locale: updated.locale });
   } catch (err) {
     res.status(500).json({ message: 'Failed to update preferences', error: err.message });
   }
@@ -1193,7 +1487,7 @@ router.get('/:id/profile', authMiddleware.optionalAuth, async (req, res) => {
       return res.status(400).json({ message: 'Invalid user ID' });
     }
     const targetUser = await User.findById(req.params.id).select(
-      'username full_name email avatar_url university department degree academicYear semester section graduation_year bio location learningStreak badges totalQuizPoints skills skillsProfilePublic role interestTags institutionVerified privacySettings lastActiveAt blocked_users blockedUsers banned deletedAt deactivatedAt'
+      'username full_name email avatar_url university department degree academicYear semester section batch graduation_year bio location learningStreak badges totalQuizPoints skills nonTechnicalSkills preferredTechnologies careerInterests domainsOfInterest careerGoal skillsProfilePublic role interestTags institutionVerified privacySettings lastActiveAt blocked_users blockedUsers banned deletedAt deactivatedAt'
     );
     if (!targetUser || targetUser.deletedAt || targetUser.banned || targetUser.deactivatedAt) {
       return res.status(404).json({ message: 'User not found' });
@@ -1371,6 +1665,7 @@ router.get('/:id/profile', authMiddleware.optionalAuth, async (req, res) => {
       academicYear: showDeptYear ? targetUser.academicYear || '' : '',
       semester: showDeptYear ? targetUser.semester || '' : '',
       section: showDeptYear ? targetUser.section || '' : '',
+      batch: showDeptYear ? targetUser.batch || '' : '',
       graduation_year: showDeptYear ? targetUser.graduation_year || null : null,
       bio: targetUser.bio || '',
       location: targetUser.location || '',
@@ -1378,6 +1673,11 @@ router.get('/:id/profile', authMiddleware.optionalAuth, async (req, res) => {
       badges: showLearningProgress ? (targetUser.badges || []) : [],
       totalQuizPoints: showLearningProgress ? (targetUser.totalQuizPoints || 0) : null,
       skills: showSkillsProfile ? (targetUser.skills || []) : [],
+      nonTechnicalSkills: showSkillsProfile ? (targetUser.nonTechnicalSkills || []) : [],
+      preferredTechnologies: showSkillsProfile ? (targetUser.preferredTechnologies || []) : [],
+      careerInterests: showSkillsProfile ? (targetUser.careerInterests || []) : [],
+      domainsOfInterest: showSkillsProfile ? (targetUser.domainsOfInterest || []) : [],
+      careerGoal: showSkillsProfile ? (targetUser.careerGoal || {}) : {},
       skillsProfilePublic: targetUser.skillsProfilePublic,
       interestTags: targetUser.interestTags || [],
       studyGroups: visibleGroups,

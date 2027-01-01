@@ -196,6 +196,10 @@ const UserSchema = new mongoose.Schema({
   totalQuizPoints: { type: Number, default: 0 },
   blockedUsers: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
   interestTags: [{ type: String, trim: true }],
+  nonTechnicalSkills: [{ type: String, trim: true }],
+  preferredTechnologies: [{ type: String, trim: true }],
+  careerInterests: [{ type: String, trim: true }],
+  domainsOfInterest: [{ type: String, trim: true }],
   skillsProfilePublic: {
     type: Boolean,
     default: false

@@ -439,4 +439,142 @@ describe('Phase 9: Onboarding, Preferences, Privacy, Sessions, Support & Lifecyc
     });
     expect(lifecycleEvents).toBeGreaterThanOrEqual(2);
   });
+
+  test('Phase 9A: validates profile/onboarding inputs, deduplicates tags, computes completion, and reuses tags in discovery', async () => {
+    const badOnboarding = await request(app)
+      .put('/api/users/me/onboarding')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({
+        profileUpdates: {
+          full_name: 'A',
+          username: 'bad name!',
+          graduation_year: 1900,
+          avatar_url: 'javascript:alert(1)',
+        },
+      });
+    expect(badOnboarding.status).toBe(400);
+    expect(badOnboarding.body.errors.length).toBeGreaterThanOrEqual(3);
+
+    const badProfile = await request(app)
+      .put('/api/users/me')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ username: 'x' });
+    expect(badProfile.status).toBe(400);
+
+    const dedupRes = await request(app)
+      .put('/api/users/me')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({
+        batch: '2023-2027',
+        skills: ['TypeScript', 'typescript', 'React'],
+        nonTechnicalSkills: ['Leadership', 'leadership', 'Technical Writing'],
+        preferredTechnologies: ['Docker', 'DOCKER', 'GraphQL'],
+        careerInterests: ['Backend Engineering', 'backend engineering'],
+        domainsOfInterest: ['FinTech', 'FINTECH'],
+        careerGoal: { targetRole: 'Full-Stack Engineer' },
+      });
+    expect(dedupRes.status).toBe(200);
+    expect(dedupRes.body.user.skills.map((s) => s.skillName)).toEqual(['TypeScript', 'React']);
+    expect(dedupRes.body.user.nonTechnicalSkills).toEqual(['Leadership', 'Technical Writing']);
+    expect(dedupRes.body.user.preferredTechnologies).toEqual(['Docker', 'GraphQL']);
+    expect(dedupRes.body.user.careerInterests).toEqual(['Backend Engineering']);
+    expect(dedupRes.body.user.domainsOfInterest).toEqual(['FinTech']);
+    expect(dedupRes.body.user.batch).toBe('2023-2027');
+
+    // Optional fields missing (bio/avatar empty) must still allow 100% core completion when core sections filled
+    const compRes = await request(app)
+      .get('/api/users/me/completion')
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(compRes.status).toBe(200);
+    expect(compRes.body.completion.percentage).toBe(100);
+    expect(compRes.body.institutionVerified).toBe(false);
+
+    // Discovery reuses preferredTechnologies / domainsOfInterest
+    const discByTech = await request(app)
+      .get('/api/users/discover?q=GraphQL')
+      .set('Authorization', `Bearer ${tokenMod}`);
+    expect(discByTech.status).toBe(200);
+    expect((discByTech.body.users || []).some((u) => String(u._id) === String(studentA._id))).toBe(true);
+  });
+
+  test('Phase 9B: enforces password strength, revokes other sessions on password change, protects restricted fields, and prevents OAuth lockout', async () => {
+    // Attempt privilege escalation on PUT /api/users/me
+    const privEsc = await request(app)
+      .put('/api/users/me')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ role: 'admin', adminRole: 'super', institutionVerified: true, location: 'Hyderabad' });
+    expect(privEsc.status).toBe(200);
+    const freshA = await User.findById(studentA._id).lean();
+    expect(freshA.role).toBe('student');
+    expect(freshA.adminRole).toBeNull();
+    expect(freshA.institutionVerified).toBe(false);
+
+    // Log in two sessions for studentA
+    const s1 = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'phase9_a@studenthub.test', password: 'Password!123' });
+    const s2 = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'phase9_a@studenthub.test', password: 'Password!123' });
+    expect(s1.status).toBe(200);
+    expect(s2.status).toBe(200);
+
+    // Weak password rejected
+    const weakPw = await request(app)
+      .post('/api/settings/change-password')
+      .set('Authorization', `Bearer ${s1.body.token}`)
+      .send({ currentPassword: 'Password!123', newPassword: 'onlyletters' });
+    expect(weakPw.status).toBe(400);
+
+    // Wrong current password rejected
+    const wrongCur = await request(app)
+      .post('/api/settings/change-password')
+      .set('Authorization', `Bearer ${s1.body.token}`)
+      .send({ currentPassword: 'Wrong!123', newPassword: 'NewPassword!456' });
+    expect(wrongCur.status).toBe(400);
+
+    // Valid password change revokes s2 immediately while s1 remains active
+    const okPw = await request(app)
+      .post('/api/settings/change-password')
+      .set('Authorization', `Bearer ${s1.body.token}`)
+      .send({ currentPassword: 'Password!123', newPassword: 'NewPassword!456' });
+    expect(okPw.status).toBe(200);
+
+    const s2Check = await request(app)
+      .get('/api/users/me/preferences')
+      .set('Authorization', `Bearer ${s2.body.token}`);
+    expect(s2Check.status).toBe(401);
+
+    const s1Check = await request(app)
+      .get('/api/users/me/preferences')
+      .set('Authorization', `Bearer ${s1.body.token}`);
+    expect(s1Check.status).toBe(200);
+
+    // Verify OAuth unlink lockout protection for social-only account
+    const oauthUser = await User.create({
+      email: 'phase9_oauth@studenthub.test',
+      username: 'phase9_oauth_user',
+      full_name: 'OAuth Only',
+      authProvider: 'google',
+      googleId: 'google_12345',
+      role: 'student',
+    });
+    const oauthTok = signSessionToken(oauthUser, 'sid_oauth_1');
+
+    const soleUnlink = await request(app)
+      .post('/api/settings/providers/google/unlink')
+      .set('Authorization', `Bearer ${oauthTok}`)
+      .send({});
+    expect(soleUnlink.status).toBe(400);
+
+    // Link a second provider (github) then unlink google succeeds cleanly
+    await User.updateOne({ _id: oauthUser._id }, { $set: { githubId: 'github_678' } });
+    const allowedUnlink = await request(app)
+      .post('/api/settings/providers/google/unlink')
+      .set('Authorization', `Bearer ${oauthTok}`)
+      .send({});
+    expect(allowedUnlink.status).toBe(200);
+    expect(allowedUnlink.body.connectedProviders.google).toBe(false);
+    expect(allowedUnlink.body.connectedProviders.github).toBe(true);
+  });
 });
