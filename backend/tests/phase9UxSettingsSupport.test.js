@@ -1143,4 +1143,128 @@ describe('Phase 9: Onboarding, Preferences, Privacy, Sessions, Support & Lifecyc
     }).lean();
     expect(fbAudits.length).toBeGreaterThanOrEqual(3);
   });
+
+  test('Phase 9F: Account deletion request with 14-day recovery cancellation, admin RBAC processing, anonymization & discover isolation', async () => {
+    const hashedPw = await bcrypt.hash('Password!123', 10);
+    const reqUser = await User.create({
+      email: 'phase9f_req@studenthub.test',
+      password: hashedPw,
+      username: 'phase9f_req',
+      full_name: 'Deletion Requester',
+      role: 'student',
+      department: 'CSE',
+    });
+    const platAdmin = await User.create({
+      email: 'phase9f_admin@studenthub.test',
+      password: hashedPw,
+      username: 'phase9f_admin',
+      full_name: 'Platform Admin 9F',
+      role: 'user',
+      governanceRole: 'platform_admin',
+      isVerified: true,
+    });
+
+    const loginReq = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'phase9f_req@studenthub.test', password: 'Password!123' });
+    expect(loginReq.status).toBe(200);
+    const reqTok = loginReq.body.token;
+    const adminTok = signSessionToken(platAdmin, 'sid_9f_admin');
+
+    // Initial lifecycle status is active
+    const initLife = await request(app)
+      .get('/api/settings/account-lifecycle')
+      .set('Authorization', `Bearer ${reqTok}`);
+    expect(initLife.status).toBe(200);
+    expect(initLife.body.accountStatus).toBe('active');
+
+    // Wrong password rejected on deletion request
+    const badDelReq = await request(app)
+      .post('/api/settings/deletion-request')
+      .set('Authorization', `Bearer ${reqTok}`)
+      .send({ email: 'phase9f_req@studenthub.test', currentPassword: 'WrongPassword!' });
+    expect(badDelReq.status).toBe(400);
+
+    // Valid deletion request creates 14-day schedule
+    const goodDelReq = await request(app)
+      .post('/api/settings/deletion-request')
+      .set('Authorization', `Bearer ${reqTok}`)
+      .send({
+        email: 'phase9f_req@studenthub.test',
+        currentPassword: 'Password!123',
+        reason: 'Graduating this term',
+      });
+    expect(goodDelReq.status).toBe(201);
+    expect(goodDelReq.body.deletionRequestStatus).toBe('pending');
+    expect(goodDelReq.body.deletionScheduledFor).toBeTruthy();
+
+    // Duplicate deletion request blocked with 409
+    const dupDelReq = await request(app)
+      .post('/api/settings/deletion-request')
+      .set('Authorization', `Bearer ${reqTok}`)
+      .send({ email: 'phase9f_req@studenthub.test', currentPassword: 'Password!123' });
+    expect(dupDelReq.status).toBe(409);
+
+    // Student cancels deletion request cleanly during grace period
+    const cancelRes = await request(app)
+      .post('/api/settings/deletion-request/cancel')
+      .set('Authorization', `Bearer ${reqTok}`);
+    expect(cancelRes.status).toBe(200);
+    expect(cancelRes.body.deletionRequestStatus).toBe('cancelled');
+
+    // Student re-requests deletion -> Admin processes & anonymizes
+    const reReq = await request(app)
+      .post('/api/settings/deletion-request')
+      .set('Authorization', `Bearer ${reqTok}`)
+      .send({
+        email: 'phase9f_req@studenthub.test',
+        currentPassword: 'Password!123',
+        reason: 'Proceeding with closure',
+      });
+    expect(reReq.status).toBe(201);
+
+    // Non-admin student blocked from admin deletion queue (403)
+    const deniedList = await request(app)
+      .get('/api/admin/governance/deletion-requests')
+      .set('Authorization', `Bearer ${reqTok}`);
+    expect(deniedList.status).toBe(403);
+
+    // Platform Admin views pending request & processes approve_anonymize
+    const adminList = await request(app)
+      .get('/api/admin/governance/deletion-requests?status=pending')
+      .set('Authorization', `Bearer ${adminTok}`);
+    expect(adminList.status).toBe(200);
+    expect(adminList.body.requests.some((r) => String(r._id) === String(reqUser._id))).toBe(true);
+
+    const processRes = await request(app)
+      .post(`/api/admin/governance/deletion-requests/${reqUser._id}/process`)
+      .set('Authorization', `Bearer ${adminTok}`)
+      .send({ decision: 'approve_anonymize', note: 'Processed per student request' });
+    expect(processRes.status).toBe(200);
+
+    const finalUser = await User.findById(reqUser._id).lean();
+    expect(finalUser.deletedAt).toBeTruthy();
+    expect(finalUser.deletionRequestStatus).toBe('completed');
+    expect(finalUser.username).toMatch(/^DeletedUser_/);
+    expect(finalUser.email).toMatch(/@deleted\.local$/);
+
+    // Anonymized user cannot sign in and is excluded from discover
+    const blockedLogin = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'phase9f_req@studenthub.test', password: 'Password!123' });
+    expect([401, 403]).toContain(blockedLogin.status);
+
+    const discoverRes = await request(app)
+      .get('/api/users/discover?q=DeletedUser')
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(discoverRes.status).toBe(200);
+    expect((discoverRes.body.users || []).some((u) => String(u._id) === String(reqUser._id))).toBe(false);
+
+    const delAudit = await GovernanceAuditLog.findOne({
+      actorId: platAdmin._id,
+      action: 'account_deletion_processed',
+      targetId: String(reqUser._id),
+    }).lean();
+    expect(delAudit).toBeTruthy();
+  });
 });

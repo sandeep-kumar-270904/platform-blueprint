@@ -38,6 +38,8 @@ const InstitutionalConfig = require('../models/InstitutionalConfig');
 const PlatformAnnouncement = require('../models/PlatformAnnouncement');
 
 const User = require('../models/User');
+const UserSession = require('../models/UserSession');
+const AuthEvent = require('../models/AuthEvent');
 const Note = require('../models/Note');
 const StudyGroup = require('../models/StudyGroup');
 const LearningResource = require('../models/LearningResource');
@@ -1606,6 +1608,131 @@ router.patch('/users/:id/capabilities', requirePermission('manage_users'), async
     res.json({ updated: true, capabilities: after });
   } catch (err) {
     res.status(500).json({ message: 'Failed to update capabilities', error: err.message });
+  }
+});
+
+// Account Deletion Request Administration (Phase 9F)
+router.get('/deletion-requests', requirePermission('manage_users'), async (req, res) => {
+  try {
+    const status = String(req.query.status || 'pending');
+    const filter = {};
+    if (status === 'all') {
+      filter.deletionRequestStatus = { $in: ['pending', 'cancelled', 'completed'] };
+    } else {
+      filter.deletionRequestStatus = status;
+    }
+    if (req.governance.role === 'department_admin') {
+      filter.department = req.governance.user.department || '__none__';
+    }
+
+    const requests = await User.find(filter)
+      .sort({ deletionRequestedAt: -1 })
+      .limit(50)
+      .select(
+        'full_name username email department academicYear deletionRequestStatus deletionRequestedAt deletionScheduledFor deletionRequestReason deletionProcessedAt deletedAt'
+      )
+      .lean();
+
+    res.json({ requests, total: requests.length });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to load account deletion requests', error: err.message });
+  }
+});
+
+router.post('/deletion-requests/:userId/process', requirePermission('manage_users'), async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.userId)) {
+      return res.status(400).json({ message: 'Invalid user ID' });
+    }
+    const { decision, note = '' } = req.body || {};
+    if (!['approve_anonymize', 'reject'].includes(decision)) {
+      return res.status(400).json({ message: 'Decision must be approve_anonymize or reject.' });
+    }
+    if (String(req.params.userId) === String(req.governance.userId)) {
+      return res.status(400).json({ message: 'Administrators cannot process their own deletion request here.' });
+    }
+
+    const target = await User.findById(req.params.userId);
+    if (!target) return res.status(404).json({ message: 'User not found' });
+
+    if (!checkDepartmentScope(req.governance, target.department)) {
+      return res.status(403).json({ message: 'Department admins can only process requests within their own department.' });
+    }
+    if (target.deletionRequestStatus !== 'pending') {
+      return res.status(400).json({ message: 'Only pending deletion requests can be processed.' });
+    }
+
+    if (decision === 'approve_anonymize') {
+      const now = new Date();
+      target.deletedAt = now;
+      target.deactivatedAt = null;
+      target.deletionRequestStatus = 'completed';
+      target.deletionProcessedBy = req.governance.userId;
+      target.deletionProcessedAt = now;
+      target.username = `DeletedUser_${target._id}`;
+      target.full_name = 'Deleted User';
+      target.bio = '';
+      target.location = '';
+      target.avatar_url = null;
+      target.email = `${target._id}@deleted.local`;
+      target.pendingEmail = null;
+      target.authProvider = 'deleted';
+      target.password = null;
+      target.googleId = null;
+      target.githubId = null;
+      target.linkedinId = null;
+      target.skills = [];
+      target.refreshToken = null;
+      await target.save();
+
+      await UserSession.updateMany(
+        { userId: target._id, isRevoked: false },
+        { $set: { isRevoked: true, revokedAt: now } }
+      );
+      await AuthEvent.create({
+        userId: target._id,
+        eventType: 'account_deleted',
+        ipAddress: req.headers['x-forwarded-for'] || req.socket.remoteAddress,
+        userAgent: req.headers['user-agent'],
+        metadata: { processedBy: req.governance.userId, note: String(note || '').slice(0, 300) },
+      }).catch(() => {});
+
+      await recordAuditLog({
+        actorId: req.governance.userId,
+        actorEmail: req.governance.user.email,
+        actorRole: req.governance.role,
+        action: 'account_deletion_processed',
+        category: 'user',
+        targetType: 'user',
+        targetId: String(target._id),
+        targetLabel: `Anonymized ${target.username}`,
+        metadata: { note: String(note || '').slice(0, 300) },
+        req,
+      });
+    } else {
+      target.deletionRequestStatus = 'cancelled';
+      target.deletionScheduledFor = null;
+      target.deletionProcessedBy = req.governance.userId;
+      target.deletionProcessedAt = new Date();
+      await target.save();
+
+      await recordAuditLog({
+        actorId: req.governance.userId,
+        actorEmail: req.governance.user.email,
+        actorRole: req.governance.role,
+        action: 'account_deletion_rejected',
+        category: 'user',
+        targetType: 'user',
+        targetId: String(target._id),
+        targetLabel: target.email,
+        metadata: { note: String(note || '').slice(0, 300) },
+        req,
+      });
+    }
+
+    res.json({ processed: true, decision, userId: String(target._id) });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to process account deletion request', error: err.message });
   }
 });
 

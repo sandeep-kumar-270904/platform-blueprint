@@ -13,6 +13,7 @@ const jwt = require('jsonwebtoken');
 const emailService = require('../services/emailService');
 const AuthEvent = require('../models/AuthEvent');
 const UserSession = require('../models/UserSession');
+const { recordAuditLog } = require('../models/GovernanceAuditLog');
 const auth = require('../middleware/auth');
 const { getJwtRefreshSecret } = require('../config/secrets');
 
@@ -242,12 +243,21 @@ router.post('/delete-account', auth, async (req, res) => {
     // Soft delete & anonymize: preserve shared content integrity ("Deleted User") while removing PII
     user.deletedAt = new Date();
     user.deactivatedAt = null;
+    user.deletionRequestStatus = 'completed';
+    user.deletionProcessedAt = user.deletedAt;
     user.username = `DeletedUser_${user._id}`;
     user.full_name = 'Deleted User';
     user.bio = '';
     user.location = '';
     user.avatar_url = null;
     user.email = `${user._id}@deleted.local`;
+    user.pendingEmail = null;
+    user.authProvider = 'deleted';
+    user.password = null;
+    user.googleId = null;
+    user.githubId = null;
+    user.linkedinId = null;
+    user.skills = [];
     user.refreshToken = null;
     await user.save();
 
@@ -266,9 +276,159 @@ router.post('/delete-account', auth, async (req, res) => {
       userAgent: req.headers['user-agent'],
     });
 
+    await recordAuditLog({
+      actorId: user._id,
+      actorEmail: `${user._id}@deleted.local`,
+      actorRole: user.role || 'student',
+      action: 'account_self_deleted',
+      category: 'user',
+      targetType: 'user',
+      targetId: String(user._id),
+      targetLabel: 'Self-service account anonymization',
+      req,
+    }).catch(() => {});
+
     res.json({ message: 'Account scheduled for permanent deletion and personal data anonymized.' });
   } catch (err) {
     res.status(500).json({ message: 'Server error', error: err.message });
+  }
+});
+
+// GET /api/settings/account-lifecycle - Current deactivation & deletion request status
+router.get('/account-lifecycle', auth, async (req, res) => {
+  try {
+    const user = await User.findById(req.user.id)
+      .select(
+        'deactivatedAt deactivationReason deletedAt deletionRequestStatus deletionRequestedAt deletionScheduledFor deletionRequestReason'
+      )
+      .lean();
+    if (!user) return res.status(404).json({ message: 'User not found' });
+
+    const accountStatus = user.deletedAt
+      ? 'deleted'
+      : user.deletionRequestStatus === 'pending'
+        ? 'deletion_requested'
+        : user.deactivatedAt
+          ? 'deactivated'
+          : 'active';
+
+    res.json({
+      accountStatus,
+      deactivatedAt: user.deactivatedAt || null,
+      deactivationReason: user.deactivationReason || '',
+      deletionRequestStatus: user.deletionRequestStatus || 'none',
+      deletionRequestedAt: user.deletionRequestedAt || null,
+      deletionScheduledFor: user.deletionScheduledFor || null,
+      deletionRequestReason: user.deletionRequestReason || '',
+    });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to load account lifecycle status', error: err.message });
+  }
+});
+
+// POST /api/settings/deletion-request - Request permanent deletion with 14-day cancellation period
+router.post('/deletion-request', auth, async (req, res) => {
+  try {
+    const { email, currentPassword, reason = '' } = req.body || {};
+    const user = await User.findById(req.user.id);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+
+    if (user.deletionRequestStatus === 'pending') {
+      return res.status(409).json({ message: 'An account deletion request is already pending.' });
+    }
+    if (!email || String(email).trim().toLowerCase() !== String(user.email || '').toLowerCase()) {
+      return res.status(400).json({ message: 'Confirmation email does not match.' });
+    }
+    if (user.authProvider === 'local' && user.password) {
+      if (!currentPassword) {
+        return res.status(400).json({ message: 'Current password is required for re-authentication.' });
+      }
+      const isMatch = await bcrypt.compare(String(currentPassword), user.password);
+      if (!isMatch) {
+        return res.status(400).json({ message: 'Incorrect current password.' });
+      }
+    }
+
+    const now = new Date();
+    const scheduledFor = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000);
+    user.deletionRequestStatus = 'pending';
+    user.deletionRequestedAt = now;
+    user.deletionScheduledFor = scheduledFor;
+    user.deletionRequestReason = String(reason || '').trim().slice(0, 500);
+    await user.save();
+
+    await AuthEvent.create({
+      userId: user._id,
+      eventType: 'account_deletion_requested',
+      ipAddress: req.headers['x-forwarded-for'] || req.socket.remoteAddress,
+      userAgent: req.headers['user-agent'],
+      metadata: { scheduledFor },
+    }).catch(() => {});
+
+    await recordAuditLog({
+      actorId: user._id,
+      actorEmail: user.email,
+      actorRole: user.role || 'student',
+      action: 'account_deletion_requested',
+      category: 'user',
+      targetType: 'user',
+      targetId: String(user._id),
+      targetLabel: user.email,
+      metadata: { scheduledFor },
+      req,
+    }).catch(() => {});
+
+    res.status(201).json({
+      message: 'Account deletion scheduled. You can cancel within the 14-day recovery window.',
+      deletionRequestStatus: user.deletionRequestStatus,
+      deletionRequestedAt: user.deletionRequestedAt,
+      deletionScheduledFor: user.deletionScheduledFor,
+      deletionRequestReason: user.deletionRequestReason,
+    });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to submit account deletion request', error: err.message });
+  }
+});
+
+// POST /api/settings/deletion-request/cancel - Cancel pending deletion request during grace period
+router.post('/deletion-request/cancel', auth, async (req, res) => {
+  try {
+    const user = await User.findById(req.user.id);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+
+    if (user.deletionRequestStatus !== 'pending') {
+      return res.status(400).json({ message: 'No pending deletion request to cancel.' });
+    }
+
+    user.deletionRequestStatus = 'cancelled';
+    user.deletionScheduledFor = null;
+    await user.save();
+
+    await AuthEvent.create({
+      userId: user._id,
+      eventType: 'account_deletion_cancelled',
+      ipAddress: req.headers['x-forwarded-for'] || req.socket.remoteAddress,
+      userAgent: req.headers['user-agent'],
+    }).catch(() => {});
+
+    await recordAuditLog({
+      actorId: user._id,
+      actorEmail: user.email,
+      actorRole: user.role || 'student',
+      action: 'account_deletion_cancelled',
+      category: 'user',
+      targetType: 'user',
+      targetId: String(user._id),
+      targetLabel: user.email,
+      req,
+    }).catch(() => {});
+
+    res.json({
+      message: 'Scheduled account deletion request cancelled.',
+      deletionRequestStatus: user.deletionRequestStatus,
+    });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to cancel deletion request', error: err.message });
   }
 });
 

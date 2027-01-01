@@ -15,6 +15,8 @@ const AuthEventSchema = new mongoose.Schema({
       'sessions_revoked_all',
       'account_deactivated',
       'account_reactivated',
+      'account_deletion_requested',
+      'account_deletion_cancelled',
       'account_deleted',
       'account_linked',
       'oauth_unlinked',

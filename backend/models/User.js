@@ -342,6 +342,17 @@ const UserSchema = new mongoose.Schema({
     type: Date,
     default: null
   },
+  deletionRequestStatus: {
+    type: String,
+    enum: ['none', 'pending', 'cancelled', 'completed'],
+    default: 'none',
+    index: true
+  },
+  deletionRequestedAt: { type: Date, default: null },
+  deletionScheduledFor: { type: Date, default: null },
+  deletionRequestReason: { type: String, trim: true, maxlength: 500, default: '' },
+  deletionProcessedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+  deletionProcessedAt: { type: Date, default: null },
   careerVisibility: {
     openToWork: { type: Boolean, default: false },
     visibleToRecruiters: { type: Boolean, default: false },
