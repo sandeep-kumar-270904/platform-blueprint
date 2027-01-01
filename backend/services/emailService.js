@@ -113,7 +113,7 @@ const createTransporter = () => {
   });
 };
 
-const sendEmailBase = async (to, subject, htmlContent, retries = 1) => {
+const sendEmailBase = async (to, subject, htmlContent, retries = 1, attempt = 0) => {
   if (!to || typeof to !== 'string' || !to.includes('@')) {
     return;
   }
@@ -158,19 +158,29 @@ const sendEmailBase = async (to, subject, htmlContent, retries = 1) => {
           html: htmlContent,
           text: plainText,
         }),
+        signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined,
       });
       if (!res.ok) {
         const bodyErr = await res.text().catch(() => '');
-        throw new Error(`Resend HTTP ${res.status}: ${bodyErr.slice(0, 180)}`);
+        const httpErr = new Error(`Resend HTTP ${res.status}: ${bodyErr.slice(0, 180)}`);
+        httpErr.statusCode = res.status;
+        if (res.status >= 400 && res.status < 500 && res.status !== 429) {
+          httpErr.isPermanent = true;
+        }
+        throw httpErr;
       }
       return;
     } catch (error) {
-      if (retries > 0) {
-        await new Promise((r) => setTimeout(r, 1000));
-        return sendEmailBase(to, safeSubject, htmlContent, retries - 1);
+      if (!error.isPermanent && retries > 0) {
+        const backoffMs = Math.min(5000, 1000 * Math.pow(2, attempt));
+        await new Promise((r) => setTimeout(r, backoffMs));
+        return sendEmailBase(to, safeSubject, htmlContent, retries - 1, attempt + 1);
       }
       console.error('Resend email dispatch failed:', error.message);
-      throw new Error('Something went wrong sending that email — try again in a moment');
+      const outErr = new Error('Something went wrong sending that email — try again in a moment');
+      outErr.statusCode = error.statusCode || 502;
+      outErr.isPermanent = Boolean(error.isPermanent);
+      throw outErr;
     }
   }
 
@@ -191,13 +201,18 @@ const sendEmailBase = async (to, subject, htmlContent, retries = 1) => {
     await transporter.sendMail(mailOptions);
     return;
   } catch (error) {
-    if (retries > 0) {
-      console.warn(`Email failed to send. Retrying... (${retries} left)`);
-      await new Promise((res) => setTimeout(res, 1000));
-      return sendEmailBase(to, safeSubject, htmlContent, retries - 1);
+    const msg = String(error?.message || '');
+    const isPermanent = Boolean(error?.responseCode && error.responseCode >= 500 && error.responseCode < 600) || /invalid|rejected|bad recipient/i.test(msg);
+    if (!isPermanent && retries > 0) {
+      const backoffMs = Math.min(5000, 1000 * Math.pow(2, attempt));
+      console.warn(`Email failed to send. Retrying in ${backoffMs}ms... (${retries} left)`);
+      await new Promise((res) => setTimeout(res, backoffMs));
+      return sendEmailBase(to, safeSubject, htmlContent, retries - 1, attempt + 1);
     }
-    console.error('Failed to send email:', error.message || error);
-    throw new Error('Something went wrong sending that email — try again in a moment');
+    console.error('Failed to send email:', msg);
+    const outErr = new Error('Something went wrong sending that email — try again in a moment');
+    outErr.isPermanent = isPermanent;
+    throw outErr;
   }
 };
 

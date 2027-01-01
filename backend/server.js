@@ -997,18 +997,6 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('leave_classroom', (payload = {}) => {
-    const classroomId = typeof payload === 'string' ? payload : payload?.classroomId;
-    if (!isValidObjectId(classroomId)) return;
-    socket.leave(`classroom_${classroomId}`);
-    if (socket.joinedClassrooms) socket.joinedClassrooms.delete(classroomId);
-    const roomUsers = activeClassroomConnections.get(classroomId);
-    if (roomUsers instanceof Map && roomUsers.get(verifiedUserId) === socket.id) {
-      roomUsers.delete(verifiedUserId);
-      if (roomUsers.size === 0) activeClassroomConnections.delete(classroomId);
-    }
-  });
-
   socket.on('join_forum_thread', (threadId) => {
     if (!isValidObjectId(threadId)) return socket.emit('socket_error', { message: 'Invalid thread identifier' });
     socket.join(`forum_thread_${threadId}`);
@@ -1651,6 +1639,7 @@ const shutdown = (signal) => {
   logger.info(`Received ${signal || 'shutdown'} signal, draining HTTP and Socket.IO connections...`);
   try {
     stopAnnouncementCron();
+    require('./services/cronService').stop();
   } catch {
     // ignore
   }

@@ -2,10 +2,20 @@ const cron = require('node-cron');
 const MentorBooking = require('../models/MentorBooking');
 const { AMASession } = require('../models/AMA');
 const Notification = require('../models/Notification');
+const { registerJob, trackJobRun } = require('./jobTracker');
+const { redactSensitiveText } = require('../utils/logger');
 
 class CronService {
+  constructor() {
+    this.tasks = [];
+    this.initialized = false;
+  }
+
   init(io) {
+    if (this.initialized) return;
+    this.initialized = true;
     console.log('⏳ Initializing Cron Service...');
+    registerJob('email_delivery_queue', 'every 1m');
 
     const newsFetcherService = require('./newsFetcherService');
     
@@ -13,38 +23,37 @@ class CronService {
     newsFetcherService.fetchNews(io);
 
     // Run every 15 minutes to fetch external tech/AI news
-    cron.schedule('*/15 * * * *', async () => {
+    this.tasks.push(cron.schedule('*/15 * * * *', async () => {
       await newsFetcherService.fetchNews(io);
-    });
+    }));
 
-    // Run every minute for testing, or typically every 5 mins in production
-    // For Phase 3, we run every 5 mins.
-    cron.schedule('*/5 * * * *', async () => {
+    // Run every 5 mins for reminders and event lifecycle
+    this.tasks.push(cron.schedule('*/5 * * * *', async () => {
       this.checkSessionReminders();
       this.checkLiveSessionReminders();
       this.checkRepairReminders();
       this.processEventLifecycle();
-    });
+    }));
 
-    // Run every minute to transition AMA statuses and check expired holds
-    cron.schedule('* * * * *', async () => {
+    // Run every minute to transition AMA statuses, expired holds, and queued email delivery
+    this.tasks.push(cron.schedule('* * * * *', async () => {
       this.transitionAMAStatuses();
       this.checkExpiredHolds();
       this.checkNoShows();
       this.checkAbandonedQuizAttempts();
       this.processPendingEmails();
-    });
+    }));
 
     // Run every hour to check job application deadlines and team deadlines
-    cron.schedule('0 * * * *', async () => {
+    this.tasks.push(cron.schedule('0 * * * *', async () => {
       this.checkJobDeadlines();
       this.checkClassQuizDeadlines();
       this.checkTeamDeadlines();
       this.checkPendingApplicantDigests();
-    });
+    }));
 
     // Run every day at midnight for daily job alerts, scholarship deadlines, and API syncs
-    cron.schedule('0 0 * * *', async () => {
+    this.tasks.push(cron.schedule('0 0 * * *', async () => {
       this.checkDailyJobAlerts();
       this.checkScholarshipDeadlines();
       this.computeCompetitionSignals();
@@ -65,34 +74,43 @@ class CronService {
       } catch (err) {
         console.error('Error running API Sync Job:', err);
       }
-    });
+    }));
 
     // Run every Sunday at 9 AM for weekly scholarship digest
-    cron.schedule('0 9 * * 0', async () => {
+    this.tasks.push(cron.schedule('0 9 * * 0', async () => {
       this.sendWeeklyScholarshipDigest();
-    });
+    }));
 
     // Run every Sunday at 10 AM for weekly community digest
-    cron.schedule('0 10 * * 0', async () => {
+    this.tasks.push(cron.schedule('0 10 * * 0', async () => {
       this.sendWeeklyCommunityDigest();
-    });
+    }));
     // Run every day at 8 AM for daily news digest
-    cron.schedule('0 8 * * *', async () => {
+    this.tasks.push(cron.schedule('0 8 * * *', async () => {
       this.sendNewsDigest('daily');
-    });
+    }));
 
     // Run every Sunday at 8 AM for weekly news digest
-    cron.schedule('0 8 * * 0', async () => {
+    this.tasks.push(cron.schedule('0 8 * * 0', async () => {
       this.sendNewsDigest('weekly');
-    });
-
+    }));
 
     // Run every hour to check ingestion health and compute placement analytics
-    cron.schedule('0 * * * *', async () => {
+    this.tasks.push(cron.schedule('0 * * * *', async () => {
       this.checkNewsIngestionHealth();
       this.computePlacementAnalytics();
       this.syncExternalEvents(); // New addition: sync external events
-    });
+    }));
+  }
+
+  stop() {
+    for (const task of this.tasks) {
+      if (task && typeof task.stop === 'function') {
+        task.stop();
+      }
+    }
+    this.tasks = [];
+    this.initialized = false;
   }
 
   async syncExternalEvents() {
@@ -1544,174 +1562,190 @@ const NewsDigestLog = require('../models/NewsDigestLog');
 
   async processPendingEmails() {
     try {
-      const emailService = require('./emailService');
-      const User = require('../models/User');
-      
-      const now = new Date();
-      const lockTime = new Date(now.getTime() + 5 * 60 * 1000); // 5-minute processing lock
+      return await trackJobRun('email_delivery_queue', async () => {
+        const emailService = require('./emailService');
+        const User = require('../models/User');
 
-      // 1. Find candidate IDs to prevent full table scans in updateMany
-      const candidates = await Notification.find({
-        deliveryChannels: 'email',
-        emailStatus: { $in: ['pending', 'processing'] },
-        $or: [
-          { emailLockedUntil: { $exists: false } },
-          { emailLockedUntil: null },
-          { emailLockedUntil: { $lte: now } }
-        ]
-      })
-      .sort({ createdAt: 1 })
-      .limit(50)
-      .select('_id')
-      .lean();
+        const now = new Date();
+        // Add sub-second random jitter so concurrent workers never compute an identical lock timestamp
+        const lockTime = new Date(now.getTime() + 5 * 60 * 1000 + Math.floor(Math.random() * 900) + 100);
 
-      if (!candidates.length) return;
-
-      const candidateIds = candidates.map(c => c._id);
-
-      // 2. Atomically lock candidates
-      const updateResult = await Notification.updateMany(
-        {
-          _id: { $in: candidateIds },
+        // 1. Find candidate IDs to prevent full table scans in updateMany
+        const candidates = await Notification.find({
+          deliveryChannels: 'email',
+          emailStatus: { $in: ['pending', 'processing'] },
+          emailAttempts: { $lt: 3 },
           $or: [
             { emailLockedUntil: { $exists: false } },
             { emailLockedUntil: null },
             { emailLockedUntil: { $lte: now } }
           ]
-        },
-        {
-          $set: { 
-             emailStatus: 'processing',
-             emailLockedUntil: lockTime
+        })
+        .sort({ createdAt: 1 })
+        .limit(50)
+        .select('_id')
+        .lean();
+
+        if (!candidates.length) return { processed: 0 };
+
+        const candidateIds = candidates.map(c => c._id);
+
+        // 2. Atomically lock candidates
+        const updateResult = await Notification.updateMany(
+          {
+            _id: { $in: candidateIds },
+            emailStatus: { $in: ['pending', 'processing'] },
+            $or: [
+              { emailLockedUntil: { $exists: false } },
+              { emailLockedUntil: null },
+              { emailLockedUntil: { $lte: now } }
+            ]
           },
-          $inc: { emailAttempts: 1 }
-        }
-      );
+          {
+            $set: {
+              emailStatus: 'processing',
+              emailLockedUntil: lockTime
+            },
+            $inc: { emailAttempts: 1 }
+          }
+        );
 
-      if (updateResult.modifiedCount === 0) return; // Another worker got them all
+        if (updateResult.modifiedCount === 0) return { processed: 0 };
 
-      // 3. Fetch only the notifications we successfully locked
-      const pendingNotifications = await Notification.find({
-        _id: { $in: candidateIds },
-        emailStatus: 'processing',
-        emailLockedUntil: lockTime
-      }).lean();
+        // 3. Fetch only the notifications claimed with our exact lock timestamp
+        const pendingNotifications = await Notification.find({
+          _id: { $in: candidateIds },
+          emailStatus: 'processing',
+          emailLockedUntil: lockTime
+        }).lean();
 
-      console.log(`[Cron] Processing ${pendingNotifications.length} atomic-locked emails...`);
+        console.log(`[Cron] Processing ${pendingNotifications.length} atomic-locked emails...`);
 
-      for (const notification of pendingNotifications) {
-        try {
-          let recipientEmail = notification.targetEmail;
-          let userObj = null;
+        for (const notification of pendingNotifications) {
+          try {
+            let recipientEmail = notification.targetEmail;
+            let userObj = null;
 
-          if (notification.userId) {
-            userObj = await User.findById(notification.userId).select('email full_name').lean();
-            if (userObj && userObj.email) {
-              recipientEmail = userObj.email;
+            if (notification.userId) {
+              userObj = await User.findById(notification.userId).select('email full_name').lean();
+              if (userObj && userObj.email) {
+                recipientEmail = userObj.email;
+              }
+            }
+
+            if (!recipientEmail) {
+              await Notification.updateOne({ _id: notification._id }, {
+                $set: {
+                  emailStatus: 'failed',
+                  emailSent: false,
+                  emailFailureReason: 'No valid user or target email',
+                  emailLockedUntil: null
+                }
+              });
+              continue;
+            }
+
+            const user = userObj || { email: recipientEmail };
+            let actionUrl = notification.actionUrl || notification.link || '/';
+
+            switch (notification.type) {
+              case 'alumni_connection_request': {
+                const purpose = notification.metadata?.purpose || 'a connection';
+                const message = notification.metadata?.message || 'I would love to connect.';
+                const studentName = notification.actors?.[0]?.name || 'A student';
+                await emailService.sendConnectionRequestReceivedEmail(user.email, studentName, purpose, message, actionUrl);
+                break;
+              }
+              case 'alumni_connection_response': {
+                const alumniName = notification.actors?.[0]?.name || 'An alumni';
+                if (notification.message && notification.message.toLowerCase().includes('declined')) {
+                  await emailService.sendConnectionRequestDeclinedEmail(user.email, alumniName, actionUrl);
+                } else {
+                  await emailService.sendConnectionRequestAcceptedEmail(user.email, alumniName, actionUrl);
+                }
+                break;
+              }
+              case 'booking_confirmed': {
+                const participant = notification.actors?.[0]?.name || 'a member';
+                const dateObj = notification.metadata?.date ? new Date(notification.metadata.date) : new Date();
+                const bookDetails = { date: dateObj.toLocaleDateString(), time: dateObj.toLocaleTimeString() };
+                await emailService.sendSessionBookedEmail(user.email, participant, bookDetails, actionUrl);
+                break;
+              }
+              case 'session_reminder':
+              case 'booking_requested': {
+                const remindDateObj = notification.metadata?.date ? new Date(notification.metadata.date) : new Date();
+                const remindDetails = { date: remindDateObj.toLocaleDateString(), time: remindDateObj.toLocaleTimeString() };
+                await emailService.sendSessionReminderEmail(user.email, remindDetails, actionUrl);
+                break;
+              }
+              case 'booking_cancelled': {
+                const cancelParticipant = notification.actors?.[0]?.name || 'a member';
+                await emailService.sendSessionCancelledEmail(user.email, cancelParticipant, actionUrl);
+                break;
+              }
+              case 'alumni_invitation': {
+                const collegeName = notification.metadata?.collegeName || 'your college';
+                const adminName = notification.actors?.[0]?.name || 'An Administrator';
+                await emailService.sendAlumniInvitation(user.email, actionUrl, collegeName, adminName);
+                break;
+              }
+              default:
+                await emailService.sendGenericNotificationEmail(user.email, {
+                  title: notification.title || 'New Notification from StudentHub',
+                  message: notification.message,
+                  actionUrl
+                });
+                break;
+            }
+
+            await Notification.updateOne({ _id: notification._id }, {
+              $set: {
+                emailStatus: 'sent',
+                emailSent: true,
+                emailSentAt: new Date(),
+                emailLockedUntil: null,
+                emailFailureReason: null
+              }
+            });
+          } catch (err) {
+            const safeErrorMessage = redactSensitiveText(err?.message || 'Unknown error').slice(0, 240);
+            console.error(`[Cron] Error sending email for notification ${notification._id}: ${safeErrorMessage}`);
+
+            const isPermanent =
+              Boolean(err?.isPermanent) ||
+              safeErrorMessage.includes('Invalid') ||
+              safeErrorMessage.includes('No recipient') ||
+              safeErrorMessage.includes('400') ||
+              safeErrorMessage.includes('401') ||
+              safeErrorMessage.includes('404');
+
+            if (isPermanent || (notification.emailAttempts || 1) >= 3) {
+              await Notification.updateOne({ _id: notification._id }, {
+                $set: {
+                  emailStatus: 'failed',
+                  emailFailureReason: safeErrorMessage,
+                  emailLockedUntil: null
+                }
+              });
+            } else {
+              // Exponential backoff (attempt 1 -> 1m, attempt 2 -> 2m)
+              const backoffMs = Math.min(30 * 60 * 1000, 60 * 1000 * Math.pow(2, Math.max(0, (notification.emailAttempts || 1) - 1)));
+              await Notification.updateOne({ _id: notification._id }, {
+                $set: {
+                  emailStatus: 'pending',
+                  emailFailureReason: safeErrorMessage,
+                  emailLockedUntil: new Date(Date.now() + backoffMs)
+                }
+              });
             }
           }
-
-          if (!recipientEmail) {
-             await Notification.updateOne({ _id: notification._id }, { 
-               $set: { 
-                 emailStatus: 'failed', 
-                 emailSent: false, 
-                 emailFailureReason: 'No valid user or target email',
-                 emailLockedUntil: null 
-               } 
-             });
-             continue;
-          }
-
-          // Backwards compatibility for the switch block
-          const user = userObj || { email: recipientEmail };
-
-          let actionUrl = notification.actionUrl || notification.link || '/';
-
-          switch (notification.type) {
-            case 'alumni_connection_request':
-              const purpose = notification.metadata?.purpose || 'a connection';
-              const message = notification.metadata?.message || 'I would love to connect.';
-              const studentName = notification.actors?.[0]?.name || 'A student';
-              await emailService.sendConnectionRequestReceivedEmail(user.email, studentName, purpose, message, actionUrl);
-              break;
-            case 'alumni_connection_response':
-              const alumniName = notification.actors?.[0]?.name || 'An alumni';
-              if (notification.message && notification.message.toLowerCase().includes('declined')) {
-                await emailService.sendConnectionRequestDeclinedEmail(user.email, alumniName, actionUrl);
-              } else {
-                await emailService.sendConnectionRequestAcceptedEmail(user.email, alumniName, actionUrl);
-              }
-              break;
-            case 'booking_confirmed':
-              const participant = notification.actors?.[0]?.name || 'a member';
-              const dateObj = notification.metadata?.date ? new Date(notification.metadata.date) : new Date();
-              const bookDetails = { date: dateObj.toLocaleDateString(), time: dateObj.toLocaleTimeString() };
-              await emailService.sendSessionBookedEmail(user.email, participant, bookDetails, actionUrl);
-              break;
-            case 'session_reminder':
-            case 'booking_requested':
-              const remindDateObj = notification.metadata?.date ? new Date(notification.metadata.date) : new Date();
-              const remindDetails = { date: remindDateObj.toLocaleDateString(), time: remindDateObj.toLocaleTimeString() };
-              await emailService.sendSessionReminderEmail(user.email, remindDetails, actionUrl);
-              break;
-            case 'booking_cancelled':
-              const cancelParticipant = notification.actors?.[0]?.name || 'a member';
-              await emailService.sendSessionCancelledEmail(user.email, cancelParticipant, actionUrl);
-              break;
-            case 'alumni_invitation':
-              const collegeName = notification.metadata?.collegeName || 'your college';
-              const adminName = notification.actors?.[0]?.name || 'An Administrator';
-              await emailService.sendAlumniInvitation(user.email, actionUrl, collegeName, adminName);
-              break;
-            default:
-              await emailService.sendGenericNotificationEmail(user.email, {
-                title: notification.title || 'New Notification from StudentHub',
-                message: notification.message,
-                actionUrl
-              });
-              break;
-          }
-
-          // Mark successful delivery
-          await Notification.updateOne({ _id: notification._id }, { 
-            $set: { 
-              emailStatus: 'sent', 
-              emailSent: true, 
-              emailSentAt: new Date(),
-              emailLockedUntil: null
-            } 
-          });
-
-        } catch (err) {
-          console.error(`[Cron] Error sending email for notification ${notification._id}:`, err);
-          
-          const errorMessage = err.message || 'Unknown error';
-          const isPermanent = errorMessage.includes('Invalid') || errorMessage.includes('No recipient') || errorMessage.includes('400') || errorMessage.includes('401') || errorMessage.includes('404');
-          
-          if (isPermanent || notification.emailAttempts >= 3) {
-            await Notification.updateOne({ _id: notification._id }, { 
-              $set: { 
-                emailStatus: 'failed', 
-                emailFailureReason: errorMessage,
-                emailLockedUntil: null 
-              } 
-            });
-          } else {
-            // Temporary failure, set back to pending so it can retry later
-            await Notification.updateOne({ _id: notification._id }, { 
-              $set: { 
-                emailStatus: 'pending', 
-                emailFailureReason: errorMessage,
-                emailLockedUntil: null 
-              } 
-            });
-          }
         }
-      }
-
+        return { processed: pendingNotifications.length };
+      }, 'every 1m');
     } catch (error) {
-      console.error('[Cron] Error in processPendingEmails:', error);
+      console.error('[Cron] Error in processPendingEmails:', redactSensitiveText(error?.message || 'unknown'));
+      return { processed: 0, error: true };
     }
   }
 }

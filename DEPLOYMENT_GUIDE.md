@@ -47,7 +47,8 @@ StudentHub consists of a React 18 + Vite PWA frontend (`src/`) and a stateful Ex
    - `BACKEND_URL=https://api.yourdomain.com`
    - Enabled third-party credentials (`EMAIL_*`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PLUS`, `STRIPE_PRICE_PRO`, `GEMINI_API_KEY`, OAuth client secrets)
 4. Attach a **Persistent Disk** mounted to `/opt/render/project/src/uploads` (and `private_uploads`) so uploaded resumes, avatars, and private verification IDs survive deploys.
-5. Configure external webhooks to point at HTTPS backend endpoints:
+5. **Socket.IO Multi-Instance Note:** StudentHub runs as a single stateful Express + Socket.IO Render instance cleanly out of the box. If scaling horizontally above `1` backend instance, configure sticky sessions on the load balancer and attach `@socket.io/redis-adapter` (not currently installed because current scale is single-instance), and set `DISABLE_CRONS=true` on extra workerless instances so scheduled jobs execute only once.
+6. Configure external webhooks to point at HTTPS backend endpoints:
    - Stripe: `https://api.yourdomain.com/api/webhooks/stripe`
    - Daily.co: `https://api.yourdomain.com/api/webhooks/daily`
    - AssemblyAI: `https://api.yourdomain.com/api/webhooks/assemblyai`

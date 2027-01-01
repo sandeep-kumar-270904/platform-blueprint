@@ -188,7 +188,8 @@ async function geocodeLocation(locationString) {
       },
       headers: {
         'User-Agent': 'StudentHub/1.0 (contact@studenthub.com)' // required by Nominatim terms
-      }
+      },
+      timeout: 8000
     });
     if (response.data && response.data.length > 0) {
       return {
