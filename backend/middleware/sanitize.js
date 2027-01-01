@@ -34,6 +34,8 @@ const sanitizeString = (value) => {
   return stripDangerousMarkupFallback(value);
 };
 
+const FORBIDDEN_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 const sanitize = (obj) => {
   if (typeof obj === 'string') {
     return sanitizeString(obj);
@@ -44,9 +46,12 @@ const sanitize = (obj) => {
   if (obj !== null && typeof obj === 'object') {
     const newObj = {};
     for (const key in obj) {
-      if (Object.prototype.hasOwnProperty.call(obj, key)) {
-        newObj[key] = sanitize(obj[key]);
+      if (!Object.prototype.hasOwnProperty.call(obj, key)) continue;
+      // Block NoSQL operator injection ($gt, $ne, $where, etc.), dotted operators, and prototype pollution keys
+      if (FORBIDDEN_OBJECT_KEYS.has(key) || key.startsWith('$') || key.includes('.')) {
+        continue;
       }
+      newObj[key] = sanitize(obj[key]);
     }
     return newObj;
   }
@@ -54,9 +59,31 @@ const sanitize = (obj) => {
 };
 
 const sanitizeMiddleware = (req, _res, next) => {
-  if (req.body) req.body = sanitize(req.body);
-  if (req.query) req.query = sanitize(req.query);
-  if (req.params) req.params = sanitize(req.params);
+  if (req.body && !Buffer.isBuffer(req.body)) {
+    req.body = sanitize(req.body);
+  }
+  if (req.query) {
+    const sanitizedQuery = sanitize(req.query);
+    try {
+      Object.defineProperty(req, 'query', {
+        value: sanitizedQuery,
+        configurable: true,
+        enumerable: true,
+        writable: true,
+      });
+    } catch {
+      // Fallback for mocked request objects
+      req.query = sanitizedQuery;
+    }
+  }
+  if (req.params) {
+    const sanitizedParams = sanitize(req.params);
+    try {
+      req.params = sanitizedParams;
+    } catch {
+      // ignore if read-only in custom harnesses
+    }
+  }
   next();
 };
 

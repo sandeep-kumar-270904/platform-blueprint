@@ -163,6 +163,31 @@ export interface GovernanceHealthResponse {
     status: string;
     requirements: string;
   };
+  runtimeMetrics?: {
+    startedAt: string;
+    totalRequests: number;
+    clientErrors4xx: number;
+    serverErrors5xx: number;
+    recentServerErrors: Array<{
+      timestamp: string;
+      requestId: string | null;
+      method: string;
+      path: string;
+      statusCode: number;
+      message: string;
+    }>;
+  };
+  backgroundJobs?: Array<{
+    name: string;
+    schedule: string;
+    status: string;
+    lastRunAt: string | null;
+    lastSuccessAt: string | null;
+    lastDurationMs: number | null;
+    runCount: number;
+    errorCount: number;
+    lastError: string | null;
+  }>;
   checks: HealthCheckItem[];
 }
 

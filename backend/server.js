@@ -25,6 +25,8 @@ const ClassroomParticipant = require('./models/ClassroomParticipant');
 const RoommateConnection = require('./models/RoommateConnection');
 const RoommateGroup = require('./models/RoommateGroup');
 const BrainstormSession = require('./models/BrainstormSession');
+const { requestContextMiddleware } = require('./middleware/requestContext');
+const { errorHandler } = require('./middleware/errorHandler');
 const { getSessionSecret, validateDeploymentSecrets } = require('./config/secrets');
 const { validateStartupEnv, isCronDisabled } = require('./config/env');
 const { corsOriginValidator } = require('./config/cors');
@@ -64,12 +66,16 @@ app.use((req, res, next) => {
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=(self)');
   res.setHeader('X-XSS-Protection', '0');
+  if (process.env.NODE_ENV === 'production') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
   res.setHeader(
     'Content-Security-Policy',
     "default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://meet.jit.si; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' https: http: data: blob:; media-src 'self' https: http: blob:; connect-src 'self' https: http: wss: ws:; frame-src 'self' https://drive.google.com https://docs.google.com https://meet.jit.si https://challenges.cloudflare.com https://checkout.stripe.com https://www.youtube.com; object-src 'none'; base-uri 'self'; frame-ancestors 'self'"
   );
   next();
 });
+app.use(requestContextMiddleware);
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: {
@@ -549,8 +555,8 @@ app.use(cors({
   credentials: true
 }));
 
-// Request Logging using Morgan + Winston
-app.use(morgan('combined', { stream: { write: message => logger.info(message.trim()) } }));
+// Request Logging using Morgan + Winston (tokens/secrets redacted)
+app.use(morgan('combined', { stream: { write: message => logger.info(logger.redactSensitiveText(message.trim())) } }));
 
 // Webhooks must be parsed as raw body for signature verification
 const webhooksRoutes = require('./routes/webhooks');
@@ -1670,23 +1676,8 @@ if (process.env.NODE_ENV === 'production') {
   });
 }
 
-// Global Error Handler (Item 6 & 7)
-app.use((err, req, res, next) => {
-  // Determine if it's a client error or internal server error
-  const statusCode = err.statusCode || 500;
-  
-  if (statusCode >= 500) {
-    logger.error(`${err.message} - ${req.originalUrl} - ${req.method} - ${req.ip}`, { stack: err.stack });
-  } else {
-    logger.warn(`${err.message} - ${req.originalUrl} - ${req.method} - ${req.ip}`);
-  }
-  
-  if (process.env.NODE_ENV === 'production') {
-    res.status(statusCode).json({ message: statusCode >= 500 ? 'Internal Server Error' : err.message });
-  } else {
-    res.status(statusCode).json({ message: err.message, stack: err.stack });
-  }
-});
+// Global Normalized Error Handler
+app.use(errorHandler);
 
 const PORT = Number(process.env.PORT) || 5000;
 

@@ -4,6 +4,16 @@ const winston = require('winston');
 
 const { combine, timestamp, printf, errors, json } = winston.format;
 
+function redactSensitiveText(input) {
+  if (input === null || input === undefined) return '';
+  return String(input)
+    .replace(/(Bearer\s+)[A-Za-z0-9._-]+/gi, '$1[REDACTED]')
+    .replace(/(mongodb(?:\+srv)?:\/\/)([^:@\s]+):([^@\s]+)@/gi, '$1[REDACTED]:[REDACTED]@')
+    .replace(/\bAIza[0-9A-Za-z_-]{32,}\b/g, '[REDACTED_GOOGLE_KEY]')
+    .replace(/\b(?:sk|rk|pk)_(?:live|test)_[0-9A-Za-z]{16,}\b/g, '[REDACTED_STRIPE_KEY]')
+    .replace(/([A-Za-z0-9._%+-])([A-Za-z0-9._%+-]*)@([A-Za-z0-9.-]+\.[A-Za-z]{2,})/g, '$1***@$3');
+}
+
 const logsDir = path.join(__dirname, '..', 'logs');
 try {
   fs.mkdirSync(logsDir, { recursive: true });
@@ -53,4 +63,5 @@ if (process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'staging')
   }));
 }
 
+logger.redactSensitiveText = redactSensitiveText;
 module.exports = logger;

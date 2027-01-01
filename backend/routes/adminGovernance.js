@@ -2,6 +2,9 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const mongoose = require('mongoose');
+const { getJobTelemetry } = require('../services/jobTracker');
+const { getRuntimeRequestMetrics } = require('../middleware/requestContext');
+
 const router = express.Router();
 
 const authMiddleware = require('../middleware/auth');
@@ -1066,6 +1069,8 @@ router.get('/health', requireAnyPermission('view_platform_health', 'view_admin_d
         status: process.env.SENTRY_DSN || process.env.PROMETHEUS_ENDPOINT ? 'healthy' : 'not_configured',
         requirements: 'Set SENTRY_DSN or external uptime/Prometheus exporter to stream multi-region latency and APM traces.',
       },
+      runtimeMetrics: getRuntimeRequestMetrics(),
+      backgroundJobs: getJobTelemetry(),
       checks,
     });
   } catch (err) {

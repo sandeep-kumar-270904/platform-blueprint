@@ -933,6 +933,62 @@ export const GovernanceOperationsPanel: React.FC<{
         </Card>
       )}
 
+      {health && (health.runtimeMetrics || (health.backgroundJobs && health.backgroundJobs.length > 0)) && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {health.runtimeMetrics && (
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium">API Traffic &amp; Error Telemetry (Current Process)</CardTitle>
+                <CardDescription>
+                  Since {new Date(health.runtimeMetrics.startedAt).toLocaleString()} · {health.runtimeMetrics.totalRequests} requests ·{" "}
+                  {health.runtimeMetrics.clientErrors4xx} 4xx · {health.runtimeMetrics.serverErrors5xx} 5xx
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="text-xs space-y-1.5">
+                {health.runtimeMetrics.recentServerErrors.length === 0 ? (
+                  <p className="text-muted-foreground">No 5xx server exceptions recorded in the current runtime process.</p>
+                ) : (
+                  health.runtimeMetrics.recentServerErrors.slice(0, 5).map((err, idx) => (
+                    <div key={`${err.requestId || idx}`} className="flex items-center justify-between gap-2 border-b pb-1 last:border-b-0">
+                      <span className="truncate font-mono">{err.method} {err.path} — {err.message}</span>
+                      <Badge variant="destructive" className="shrink-0">{err.statusCode}</Badge>
+                    </div>
+                  ))
+                )}
+              </CardContent>
+            </Card>
+          )}
+          {health.backgroundJobs && (
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium">Background Workers ({health.backgroundJobs.length})</CardTitle>
+                <CardDescription>Live execution status &amp; failure counters tracked per worker.</CardDescription>
+              </CardHeader>
+              <CardContent className="text-xs space-y-1.5">
+                {health.backgroundJobs.length === 0 ? (
+                  <p className="text-muted-foreground">No tracked workers registered in this process.</p>
+                ) : (
+                  health.backgroundJobs.map((job) => (
+                    <div key={job.name} className="flex items-center justify-between gap-2 border-b pb-1 last:border-b-0">
+                      <div className="min-w-0">
+                        <div className="font-medium truncate">{job.name} <span className="text-muted-foreground font-normal">({job.schedule})</span></div>
+                        <div className="text-[11px] text-muted-foreground">
+                          Runs: {job.runCount} · Errors: {job.errorCount}
+                          {job.lastDurationMs !== null ? ` · ${job.lastDurationMs}ms` : ""}
+                        </div>
+                      </div>
+                      <Badge variant={job.status === "error" ? "destructive" : job.status === "healthy" ? "secondary" : "outline"}>
+                        {job.status}
+                      </Badge>
+                    </div>
+                  ))
+                )}
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      )}
+
       {/* AI Oversight */}
       {hasPermission("view_ai_admin") && aiOverview && (
         <Card>

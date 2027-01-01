@@ -26,6 +26,7 @@ This guide is designed so you can **explain StudentHub clearly** (in demos, inte
 | **AI Assistant & Vault** | Context-aware Gemini / OpenAI-compatible chat, 14+ academic & career tools, document/PDF intelligence, and AES-256-GCM encrypted key vault (`/ai`). | `AIProviderConfig`, `AIUsageRecord`, `aiAssistant.js`, `aiUsageService.js` |
 | **Governance & RBAC Admin** | 10-role / 23-permission RBAC governance, department-scoped admin isolation, user & institutional config, unified reporting/moderation center, targeted announcements with cron scheduler, immutable `GovernanceAuditLog`, live platform health, support/feedback management, deletion queue, and scoped global search (`/admin`). | `rbac.js`, `adminGovernance.js`, `GovernanceAuditLog`, `PlatformAnnouncement`, `announcementCron.js` |
 | **Onboarding, Settings & Support** | 7-stage onboarding (`/onboarding`), central account/profile/privacy/security/preferences workspace (`/settings/*`), timezone-aware quiet hours & dashboard widget personalization, Help Center CMS (`/help`, `/help/:slug`), Support Tickets (`/support`, `/support/:id`), Product Feedback (`/feedback`), and 14-day self-service account deletion/cancellation (`/settings/account`). | `OnboardingFlow.tsx`, `SettingsLayout.tsx`, `HelpArticle`, `SupportTicket`, `ProductFeedback`, `settings.js`, `support.js`, `productFeedback.js` |
+| **Production Reliability & Security (Phase 10)** | Centralized startup env/URI validation, `/health` & `/health/ready` `503` drain probes, NoSQL `$`/prototype-key stripping in Express 5 `req.query`/`req.body`, correlation `X-Request-Id` & normalized errors, PII-redacting logger, tracked background worker telemetry, and admin runtime/worker monitoring cards. | `env.js`, `sanitize.js`, `requestContext.js`, `errorHandler.js`, `jobTracker.js`, `GovernanceCampusCommsOpsPanel.tsx` |
 | **People & Connections** | Student discovery, connection requests, mutual friends, 1:1 direct messages, and tokenized friend/group/community/classroom invites. | `Connection`, `DirectMessage`, `Invite` |
 
 ### Key Architecture Decisions You Should Highlight
@@ -60,7 +61,7 @@ platform-blueprint/
 │   ├── models/                 # Mongoose schemas (including GovernanceAuditLog, HelpArticle, SupportTicket, ProductFeedback, ...)
 │   ├── routes/                 # Express route modules (server.js mounts all /api/* routes)
 │   ├── services/               # Domain services (RBAC, notifications, invites, email, Gemini, payments)
-│   └── tests/                  # Jest + Supertest + MongoMemoryServer suites (30 suites, 145 tests)
+│   └── tests/                  # Jest + Supertest + MongoMemoryServer suites (31 suites, 151 tests)
 ├── docs/                       # Architecture, DB, API, security, and audit runbooks
 ├── .github/workflows/ci.yml    # Automated lint, typecheck, test, syntax, and build CI gate
 ├── DEPLOYMENT_GUIDE.md         # Vercel + Render + MongoDB Atlas checklist
@@ -95,7 +96,7 @@ What `npm run verify` runs in order:
 3. `npm test` — `vitest run` (runs all `26` frontend test files / `118` tests)
 4. `npm run check:backend` — validates JS syntax (`node --check`) on every `.js` file under `backend/`
 5. `npm run build` — compiles production Vite bundle + PWA service worker (`dist/` + `dist/sw.js`)
-6. `cd backend && npm test` — runs all `30` backend Jest integration & security suites (`145` tests) against `MongoMemoryServer` (using `--experimental-vm-modules` for `mongodb@7.10.1` compatibility)
+6. `cd backend && npm test` — runs all `31` backend Jest integration & security suites (`151` tests) against `MongoMemoryServer` (using `--experimental-vm-modules` for `mongodb@7.10.1` compatibility)
 
 ---
 

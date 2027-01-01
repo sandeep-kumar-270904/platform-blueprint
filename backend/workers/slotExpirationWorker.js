@@ -1,52 +1,59 @@
+const mongoose = require('mongoose');
 const RepairSlotHold = require('../models/RepairSlotHold');
 const RepairRequest = require('../models/RepairRequest');
 const notificationService = require('../services/notificationService');
+const { registerJob, trackJobRun } = require('../services/jobTracker');
+
+let slotWorkerTimer = null;
 
 const runSlotExpirationCheck = async () => {
+  if (mongoose.connection.readyState !== 1) return;
   try {
-    const now = new Date();
-    // Find expired holds that are still 'held'
-    const expiredHolds = await RepairSlotHold.find({
-      status: 'held',
-      expiresAt: { $lt: now }
-    });
+    await trackJobRun('slot_expiration', async () => {
+      const now = new Date();
+      // Find expired holds that are still 'held'
+      const expiredHolds = await RepairSlotHold.find({
+        status: 'held',
+        expiresAt: { $lt: now }
+      });
 
-    if (expiredHolds.length === 0) return;
+      if (expiredHolds.length === 0) return;
 
-    for (const hold of expiredHolds) {
-      // Release the hold
-      hold.status = 'released';
-      await hold.save();
+      for (const hold of expiredHolds) {
+        // Release the hold
+        hold.status = 'released';
+        await hold.save();
 
-      // Update the request to remove slot guarantee
-      if (hold.requestId) {
-        const req = await RepairRequest.findById(hold.requestId);
-        if (req && req.status === 'pending') {
-          // Keep it pending, but clear the slot details
-          // req.preferredDate and req.preferredTime can be kept as preferences, 
-          // but we can add a flag or note that the slot expired.
-          // For now, we just notify the user.
-          await notificationService.createNotification({
-            userId: req.userId,
-            message: `Your held slot for request on ${hold.date} has expired. Your request is still pending but the slot is no longer guaranteed.`,
-            type: 'repair_slot_expired',
-            relatedContentId: req._id,
-            actionUrl: `/repair-and-maintenance` // or specific request page
-          });
+        // Update the request to remove slot guarantee
+        if (hold.requestId) {
+          const req = await RepairRequest.findById(hold.requestId);
+          if (req && req.status === 'pending') {
+            await notificationService.createNotification({
+              userId: req.userId,
+              message: `Your held slot for request on ${hold.date} has expired. Your request is still pending but the slot is no longer guaranteed.`,
+              type: 'repair_slot_expired',
+              relatedContentId: req._id,
+              actionUrl: `/dashboard/repair-requests`
+            });
+          }
         }
       }
-    }
-    
-    console.log(`[Slot Worker] Expired ${expiredHolds.length} slot holds.`);
+
+      console.log(`[Slot Worker] Expired ${expiredHolds.length} slot holds.`);
+    }, 'every 1m');
   } catch (err) {
-    console.error('[Slot Worker] Error running slot expiration check:', err);
+    console.error('[Slot Worker] Error running slot expiration check:', err?.message || err);
   }
 };
 
 const startSlotExpirationWorker = () => {
-  // Run every 1 minute
-  setInterval(runSlotExpirationCheck, 60 * 1000);
+  if (slotWorkerTimer) return;
+  registerJob('slot_expiration', 'every 1m');
+  slotWorkerTimer = setInterval(runSlotExpirationCheck, 60 * 1000);
+  if (typeof slotWorkerTimer.unref === 'function') {
+    slotWorkerTimer.unref();
+  }
   console.log('[Slot Worker] Started slot expiration background worker.');
 };
 
-module.exports = { startSlotExpirationWorker };
+module.exports = { startSlotExpirationWorker, runSlotExpirationCheck };

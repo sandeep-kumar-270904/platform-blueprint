@@ -1,4 +1,6 @@
+const mongoose = require('mongoose');
 const { processScheduledAnnouncements } = require('../services/announcementDispatchService');
+const { registerJob, trackJobRun } = require('../services/jobTracker');
 
 let announcementTimer = null;
 
@@ -9,8 +11,10 @@ function startAnnouncementCron(io = null) {
   if (announcementTimer) return;
   if (process.env.NODE_ENV === 'test') return;
 
+  registerJob('scheduled_announcements', 'every 1m');
   announcementTimer = setInterval(() => {
-    processScheduledAnnouncements(io).catch((err) => {
+    if (mongoose.connection.readyState !== 1) return;
+    trackJobRun('scheduled_announcements', () => processScheduledAnnouncements(io), 'every 1m').catch((err) => {
       console.error('[AnnouncementCron] Scheduled announcement dispatch error:', err.message);
     });
   }, 60 * 1000);

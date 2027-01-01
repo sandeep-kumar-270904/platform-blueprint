@@ -1,17 +1,20 @@
+const mongoose = require('mongoose');
 const QuoteRequest = require('../models/QuoteRequest');
 const QuoteResponse = require('../models/QuoteResponse');
 const notificationService = require('../services/notificationService');
+const { registerJob, trackJobRun } = require('../services/jobTracker');
 
 // Run every 5 minutes
 const EXPIRATION_INTERVAL_MS = 5 * 60 * 1000;
 // 24 hours expiration window
 const EXPIRATION_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-const startQuoteExpirationWorker = () => {
-  console.log('Starting Quote Expiration Worker...');
+let quoteWorkerTimer = null;
 
-  setInterval(async () => {
-    try {
+const runQuoteExpirationSweep = async () => {
+  if (mongoose.connection.readyState !== 1) return;
+  try {
+    await trackJobRun('quote_expiration', async () => {
       const expirationThreshold = new Date(Date.now() - EXPIRATION_WINDOW_MS);
 
       // Find Open quote requests older than the threshold
@@ -39,7 +42,7 @@ const startQuoteExpirationWorker = () => {
           await response.save();
 
           // Notify provider that their pending quote expired
-          if (response.providerId.userId) {
+          if (response.providerId?.userId) {
             await notificationService.notifyUser(response.providerId.userId, {
               title: 'Quote Request Expired',
               message: `The user did not make a decision in time for the ${quoteRequest.category} request. Your quote has expired.`,
@@ -55,10 +58,20 @@ const startQuoteExpirationWorker = () => {
           type: 'repair_update'
         });
       }
-    } catch (error) {
-      console.error('[Quote Expiration Worker] Error processing expirations:', error);
-    }
-  }, EXPIRATION_INTERVAL_MS);
+    }, 'every 5m');
+  } catch (error) {
+    console.error('[Quote Expiration Worker] Error processing expirations:', error?.message || error);
+  }
 };
 
-module.exports = { startQuoteExpirationWorker };
+const startQuoteExpirationWorker = () => {
+  if (quoteWorkerTimer) return;
+  console.log('Starting Quote Expiration Worker...');
+  registerJob('quote_expiration', 'every 5m');
+  quoteWorkerTimer = setInterval(runQuoteExpirationSweep, EXPIRATION_INTERVAL_MS);
+  if (typeof quoteWorkerTimer.unref === 'function') {
+    quoteWorkerTimer.unref();
+  }
+};
+
+module.exports = { startQuoteExpirationWorker, runQuoteExpirationSweep };
