@@ -1,4 +1,5 @@
 import React, { useState, useRef } from "react";
+import { API_ORIGIN } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -77,7 +78,7 @@ export const RoommateProfileQuiz: React.FC<RoommateProfileQuizProps> = ({ onComp
     setLoading(true);
     try {
       const token = localStorage.getItem('token');
-      const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+      const API_URL = API_ORIGIN;
 
       let uploadedProfilePhotoUrl = initialData?.profilePhoto;
       let uploadedGalleryUrls = initialData?.galleryPhotos || [];
@@ -85,15 +86,16 @@ export const RoommateProfileQuiz: React.FC<RoommateProfileQuizProps> = ({ onComp
       // Upload profile photo
       if (profilePhoto) {
         const photoFormData = new FormData();
-        photoFormData.append('image', profilePhoto);
-        const uploadRes = await fetch(`${API_URL}/api/upload`, {
+        photoFormData.append('file', profilePhoto);
+        const uploadRes = await fetch(`${API_URL}/api/uploads`, {
           method: 'POST',
-          headers: { 'Authorization': `Bearer ${token}` },
+          headers: token ? { 'Authorization': `Bearer ${token}` } : {},
+          credentials: 'include',
           body: photoFormData
         });
         if (uploadRes.ok) {
           const data = await uploadRes.json();
-          uploadedProfilePhotoUrl = data.imageUrl;
+          uploadedProfilePhotoUrl = data.url || data.imageUrl;
         }
       }
 
@@ -102,15 +104,17 @@ export const RoommateProfileQuiz: React.FC<RoommateProfileQuizProps> = ({ onComp
         const newGalleryUrls = [];
         for (const file of galleryPhotos) {
           const gFormData = new FormData();
-          gFormData.append('image', file);
-          const gRes = await fetch(`${API_URL}/api/upload`, {
+          gFormData.append('file', file);
+          const gRes = await fetch(`${API_URL}/api/uploads`, {
             method: 'POST',
-            headers: { 'Authorization': `Bearer ${token}` },
+            headers: token ? { 'Authorization': `Bearer ${token}` } : {},
+            credentials: 'include',
             body: gFormData
           });
           if (gRes.ok) {
             const data = await gRes.json();
-            newGalleryUrls.push(data.imageUrl);
+            const uploadedUrl = data.url || data.imageUrl;
+            if (uploadedUrl) newGalleryUrls.push(uploadedUrl);
           }
         }
         uploadedGalleryUrls = [...uploadedGalleryUrls, ...newGalleryUrls];

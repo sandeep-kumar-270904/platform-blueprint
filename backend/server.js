@@ -691,6 +691,7 @@ app.use('/api/placement-referrals', placementReferrals);
 app.use('/api/placement-onboarding', placementOnboarding);
 app.use('/api/aptitude', aptitudeRoutes);
 app.use('/api/quizzes', quizzesRoutes);
+app.use('/api/classes', require('./routes/classes'));
 app.use('/api/salary', salaryRoutes);
 app.use('/api/community-feed', communityFeedRoutes);
 app.use('/api/gd', gdRoutes);

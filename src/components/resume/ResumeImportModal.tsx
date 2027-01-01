@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { API_ORIGIN } from '@/lib/api';
 import { Card, CardHeader, CardTitle, CardContent, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/useAuth';
@@ -12,14 +13,16 @@ export default function ResumeImportModal({ onImport, onClose }: { onImport: (da
     if (!e.target.files?.length) return;
     setLoading(true);
     const formData = new FormData();
-    formData.append('resume', e.target.files[0]);
+    formData.append('file', e.target.files[0]);
 
     try {
-      const res = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/import`, {
+      const res = await fetch(`${API_ORIGIN}/api/resumes/import/file`, {
         method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` },
+        headers: token ? { 'Authorization': `Bearer ${token}` } : {},
+        credentials: 'include',
         body: formData
       });
+      if (!res.ok) throw new Error('Failed to import resume');
       const data = await res.json();
       if (data.confidenceFlags) setConfidenceFlags(data.confidenceFlags);
       onImport(data);
