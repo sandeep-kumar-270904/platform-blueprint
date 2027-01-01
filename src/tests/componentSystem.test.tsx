@@ -230,7 +230,7 @@ describe("StudentHub Phase 3 Reusable Component System", () => {
   it("renders Tabs, Feedback states (Empty/Error/Success), StatCard, ProgressIndicator, ProfileCard, and NavigationItem", () => {
     const onRetry = vi.fn();
     render(
-      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter>
         <TooltipProvider>
           <Tabs defaultValue="first">
             <TabsList>

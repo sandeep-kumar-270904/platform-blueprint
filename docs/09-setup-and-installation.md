@@ -33,7 +33,7 @@ JWT_SECRET=super_secret_jwt_signing_key_at_least_32_characters_long_12345
 JWT_EXPIRES_IN=7d
 
 # Google Gemini AI
-GEMINI_API_KEY=AIzaSyYourGoogleGeminiApiKeyHere
+GEMINI_API_KEY=<your_google_gemini_api_key>
 
 # Email Notifications (SMTP / Nodemailer)
 SMTP_HOST=smtp.gmail.com

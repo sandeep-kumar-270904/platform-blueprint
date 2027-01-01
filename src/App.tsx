@@ -257,7 +257,7 @@ const App = () => {
         <Toaster />
         <Sonner />
         <GlobalSocketListener />
-        <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <BrowserRouter>
           <a href="#main-content" className="skip-to-content">Skip to main content</a>
           <AnnouncementBanner />
           <MaintenanceModeWrapper>

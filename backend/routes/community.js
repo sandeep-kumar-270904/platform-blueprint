@@ -15,8 +15,62 @@ const Notification = require('../models/Notification');
 const authMiddleware = require('../middleware/auth');
 const notificationService = require('../services/notificationService');
 const jwt = require('jsonwebtoken');
-const cheerio = require('cheerio');
 const { safeFetchExternalHtml } = require('../utils/urlSafety');
+
+function decodeBasicHtmlEntities(str) {
+  return String(str || '')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .trim();
+}
+
+function extractLinkPreviewMeta(html, url) {
+  const source = typeof html === 'string' ? html.slice(0, 200000) : '';
+  const metaMap = new Map();
+  let searchIdx = 0;
+
+  while (searchIdx < source.length) {
+    const start = source.toLowerCase().indexOf('<meta', searchIdx);
+    if (start === -1) break;
+    const end = source.indexOf('>', start);
+    if (end === -1) break;
+    const tag = source.slice(start, end + 1);
+    searchIdx = end + 1;
+
+    const attrPairs = {};
+    const attrRx = /([a-zA-Z_:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g;
+    let m;
+    while ((m = attrRx.exec(tag)) !== null) {
+      const key = m[1].toLowerCase();
+      const val = m[2] ?? m[3] ?? m[4] ?? '';
+      attrPairs[key] = val;
+    }
+    const metaKey = (attrPairs.property || attrPairs.name || '').toLowerCase();
+    if (metaKey && attrPairs.content && !metaMap.has(metaKey)) {
+      metaMap.set(metaKey, decodeBasicHtmlEntities(attrPairs.content));
+    }
+  }
+
+  let titleTag = '';
+  const lower = source.toLowerCase();
+  const titleOpen = lower.indexOf('<title');
+  if (titleOpen !== -1) {
+    const titleStart = source.indexOf('>', titleOpen);
+    const titleClose = titleStart !== -1 ? lower.indexOf('</title>', titleStart) : -1;
+    if (titleStart !== -1 && titleClose !== -1) {
+      titleTag = decodeBasicHtmlEntities(source.slice(titleStart + 1, titleClose));
+    }
+  }
+
+  const title = metaMap.get('og:title') || titleTag || '';
+  const description = metaMap.get('og:description') || metaMap.get('description') || '';
+  const image = metaMap.get('og:image') || '';
+  const siteName = metaMap.get('og:site_name') || new URL(url).hostname;
+  return { title, description, image, siteName, url };
+}
 
 const optionalAuth = async (req, res, next) => {
   let token = req.cookies?.accessToken;
@@ -377,13 +431,7 @@ router.get('/link-preview', authMiddleware, async (req, res) => {
   if (!url || typeof url !== 'string') return res.status(400).json({ message: 'URL is required' });
   try {
     const response = await safeFetchExternalHtml(url);
-    const $ = cheerio.load(response.data);
-    const title = $('meta[property="og:title"]').attr('content') || $('title').text() || '';
-    const description = $('meta[property="og:description"]').attr('content') || $('meta[name="description"]').attr('content') || '';
-    const image = $('meta[property="og:image"]').attr('content') || '';
-    const siteName = $('meta[property="og:site_name"]').attr('content') || new URL(url).hostname;
-
-    res.json({ title, description, image, siteName, url });
+    res.json(extractLinkPreviewMeta(response.data, url));
   } catch (err) {
     if (err.message && (err.message.includes('Blocked') || err.message.includes('protocol') || err.message.includes('Credentials') || err.message.includes('Invalid URL'))) {
       return res.status(400).json({ message: err.message });
@@ -577,14 +625,9 @@ router.post('/posts', authMiddleware, async (req, res) => {
         try {
           const url = urlMatch[0];
           const response = await safeFetchExternalHtml(url);
-          const $ = cheerio.load(response.data);
-          const title = $('meta[property="og:title"]').attr('content') || $('title').text() || '';
-          const description = $('meta[property="og:description"]').attr('content') || $('meta[name="description"]').attr('content') || '';
-          const image = $('meta[property="og:image"]').attr('content') || '';
-          const siteName = $('meta[property="og:site_name"]').attr('content') || new URL(url).hostname;
-          
-          if (title || image) {
-            link_preview = { title, description, image, siteName, url };
+          const parsed = extractLinkPreviewMeta(response.data, url);
+          if (parsed.title || parsed.image) {
+            link_preview = parsed;
           }
         } catch (err) {}
       }

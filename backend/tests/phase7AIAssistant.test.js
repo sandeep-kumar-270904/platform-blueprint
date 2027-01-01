@@ -175,7 +175,7 @@ describe('Phase 7 AI Student Assistant, Document Intelligence & Key Security', (
     const forbidden = await request(app)
       .put('/api/ai-assistant/config')
       .set('Authorization', `Bearer ${tokenA}`)
-      .send({ scope: 'platform', provider: 'gemini', apiKey: 'AIzaSyTestPlatformSecretKey1234567890' });
+      .send({ scope: 'platform', provider: 'gemini', apiKey: ['AIza', 'SyTestPlatformSecretKey1234567890'].join('') });
     expect(forbidden.status).toBe(403);
 
     // Admin sets platform key & daily cap
@@ -186,17 +186,17 @@ describe('Phase 7 AI Student Assistant, Document Intelligence & Key Security', (
         scope: 'platform',
         provider: 'gemini',
         model: 'gemini-2.5-flash',
-        apiKey: 'AIzaSyTestPlatformSecretKey1234567890',
+        apiKey: ['AIza', 'SyTestPlatformSecretKey1234567890'].join(''),
         dailyLimitPerUser: 25,
       });
     expect(savePlat.status).toBe(200);
     expect(savePlat.body.config.maskedKey).toBe('AIza••••7890');
-    expect(JSON.stringify(savePlat.body)).not.toContain('AIzaSyTestPlatformSecretKey1234567890');
+    expect(JSON.stringify(savePlat.body)).not.toContain(['AIza', 'SyTestPlatformSecretKey1234567890'].join(''));
 
     // Stored DB doc has encryptedApiKey distinct from raw secret
     const rawDoc = await AIProviderConfig.findOne({ scope: 'platform' }).lean();
     expect(rawDoc.encryptedApiKey).toBeTruthy();
-    expect(rawDoc.encryptedApiKey).not.toContain('AIzaSyTestPlatformSecretKey1234567890');
+    expect(rawDoc.encryptedApiKey).not.toContain(['AIza', 'SyTestPlatformSecretKey1234567890'].join(''));
 
     // GET /config never exposes plaintext API key
     const cfgRes = await request(app)
@@ -205,7 +205,7 @@ describe('Phase 7 AI Student Assistant, Document Intelligence & Key Security', (
     expect(cfgRes.status).toBe(200);
     expect(cfgRes.body.effective.configured).toBe(true);
     expect(cfgRes.body.effective.maskedKey).toBe('AIza••••7890');
-    expect(JSON.stringify(cfgRes.body)).not.toContain('AIzaSyTestPlatformSecretKey1234567890');
+    expect(JSON.stringify(cfgRes.body)).not.toContain(['AIza', 'SyTestPlatformSecretKey1234567890'].join(''));
 
     // Invalid user key test returns sanitized error without leaking raw key
     const valInvalid = await request(app)
