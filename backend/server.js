@@ -658,6 +658,7 @@ const globalLimiter = rateLimit({
 // Apply rate limiting to all API routes
 app.use('/api/', globalLimiter);
 app.use('/api/auth', authLimiter, authRoutes);
+app.use('/api/monitoring', require('./routes/monitoring'));
 app.use('/api/settings', authLimiter, settingsRoutes);
 app.use('/api/notes', require('./routes/notes'));
 app.use('/api/classrooms', require('./routes/classrooms'));

@@ -168,19 +168,57 @@ export interface GovernanceHealthResponse {
     totalRequests: number;
     clientErrors4xx: number;
     serverErrors5xx: number;
+    clientExceptionsTotal?: number;
     recentServerErrors: Array<{
-      timestamp: string;
+      timestamp?: string;
+      firstSeenAt?: string;
+      lastSeenAt?: string;
+      count?: number;
       requestId: string | null;
       method: string;
       path: string;
       statusCode: number;
       message: string;
     }>;
+    recentClientErrors?: Array<{
+      route: string;
+      name: string;
+      message: string;
+      componentHint?: string | null;
+      count?: number;
+      lastSeenAt?: string;
+    }>;
   };
+  databaseTelemetry?: {
+    readyState: number;
+    maxPoolSize: number;
+    connectionErrors: number;
+    disconnectEvents: number;
+    slowQueryThresholdMs: number;
+    recentSlowQueries: Array<{
+      collection: string;
+      operation: string;
+      durationMs: number;
+      recordedAt: string;
+    }>;
+  } | null;
+  activeAlerts?: Array<{
+    id: string;
+    severity: string;
+    title: string;
+    detail: string;
+    runbookRef?: string;
+  }>;
+  failedEmailBreakdown?: Array<{
+    reason: string;
+    count: number;
+    maxAttempts: number;
+  }>;
   backgroundJobs?: Array<{
     name: string;
     schedule: string;
     status: string;
+    isStuck?: boolean;
     lastRunAt: string | null;
     lastSuccessAt: string | null;
     lastDurationMs: number | null;

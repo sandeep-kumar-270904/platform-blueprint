@@ -1,6 +1,7 @@
 const { redactSensitiveText } = require('../utils/logger');
 
 const jobRegistry = new Map();
+const STUCK_RUNNING_THRESHOLD_MS = 10 * 60 * 1000;
 
 function ensureJob(name, schedule = 'periodic') {
   if (!jobRegistry.has(name)) {
@@ -49,7 +50,18 @@ async function trackJobRun(name, fn, schedule = 'periodic') {
 }
 
 function getJobTelemetry() {
-  return Array.from(jobRegistry.values()).map((j) => ({ ...j }));
+  const nowMs = Date.now();
+  return Array.from(jobRegistry.values()).map((j) => {
+    const lastRunMs = j.lastRunAt ? new Date(j.lastRunAt).getTime() : null;
+    const isStuck =
+      j.status === 'running' &&
+      lastRunMs !== null &&
+      nowMs - lastRunMs > STUCK_RUNNING_THRESHOLD_MS;
+    return {
+      ...j,
+      isStuck,
+    };
+  });
 }
 
 function clearJobTelemetryForTests() {

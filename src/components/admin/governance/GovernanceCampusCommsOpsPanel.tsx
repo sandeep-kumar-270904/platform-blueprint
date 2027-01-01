@@ -933,27 +933,65 @@ export const GovernanceOperationsPanel: React.FC<{
         </Card>
       )}
 
-      {health && (health.runtimeMetrics || (health.backgroundJobs && health.backgroundJobs.length > 0)) && (
+      {health && health.activeAlerts && health.activeAlerts.length > 0 && (
+        <Card className="border-destructive/50 bg-destructive/5">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-semibold text-destructive">
+              Active Operational Alerts ({health.activeAlerts.length})
+            </CardTitle>
+            <CardDescription>Threshold alerts evaluated from live database, API, email, AI &amp; background job telemetry.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2 text-xs">
+            {health.activeAlerts.map((alert) => (
+              <div key={alert.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b pb-1.5 last:border-b-0">
+                <div>
+                  <span className="font-semibold">{alert.title}</span>
+                  <p className="text-muted-foreground">{alert.detail}</p>
+                </div>
+                <Badge variant="destructive" className="shrink-0 w-fit">{alert.severity}</Badge>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
+      {health && (health.runtimeMetrics || health.databaseTelemetry || (health.backgroundJobs && health.backgroundJobs.length > 0)) && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {health.runtimeMetrics && (
             <Card>
               <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium">API Traffic &amp; Error Telemetry (Current Process)</CardTitle>
+                <CardTitle className="text-sm font-medium">API &amp; Client Exception Telemetry (Current Process)</CardTitle>
                 <CardDescription>
                   Since {new Date(health.runtimeMetrics.startedAt).toLocaleString()} · {health.runtimeMetrics.totalRequests} requests ·{" "}
-                  {health.runtimeMetrics.clientErrors4xx} 4xx · {health.runtimeMetrics.serverErrors5xx} 5xx
+                  {health.runtimeMetrics.clientErrors4xx} 4xx · {health.runtimeMetrics.serverErrors5xx} 5xx ·{" "}
+                  {health.runtimeMetrics.clientExceptionsTotal ?? 0} browser crashes
                 </CardDescription>
               </CardHeader>
-              <CardContent className="text-xs space-y-1.5">
-                {health.runtimeMetrics.recentServerErrors.length === 0 ? (
-                  <p className="text-muted-foreground">No 5xx server exceptions recorded in the current runtime process.</p>
+              <CardContent className="text-xs space-y-2">
+                {health.runtimeMetrics.recentServerErrors.length === 0 && (!health.runtimeMetrics.recentClientErrors || health.runtimeMetrics.recentClientErrors.length === 0) ? (
+                  <p className="text-muted-foreground">No 5xx server or browser exceptions recorded in the current runtime process.</p>
                 ) : (
-                  health.runtimeMetrics.recentServerErrors.slice(0, 5).map((err, idx) => (
-                    <div key={`${err.requestId || idx}`} className="flex items-center justify-between gap-2 border-b pb-1 last:border-b-0">
-                      <span className="truncate font-mono">{err.method} {err.path} — {err.message}</span>
-                      <Badge variant="destructive" className="shrink-0">{err.statusCode}</Badge>
-                    </div>
-                  ))
+                  <>
+                    {health.runtimeMetrics.recentServerErrors.slice(0, 5).map((err, idx) => (
+                      <div key={`srv-${err.requestId || idx}`} className="flex items-center justify-between gap-2 border-b pb-1 last:border-b-0">
+                        <span className="truncate font-mono">
+                          {err.method} {err.path} — {err.message}
+                        </span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          {err.count && err.count > 1 && <Badge variant="outline">x{err.count}</Badge>}
+                          <Badge variant="destructive">{err.statusCode}</Badge>
+                        </div>
+                      </div>
+                    ))}
+                    {health.runtimeMetrics.recentClientErrors?.slice(0, 3).map((cerr, idx) => (
+                      <div key={`cli-${idx}`} className="flex items-center justify-between gap-2 border-b pb-1 last:border-b-0">
+                        <span className="truncate font-mono">
+                          [UI] {cerr.route} ({cerr.name}) — {cerr.message}
+                        </span>
+                        <Badge variant="outline" className="shrink-0">x{cerr.count ?? 1}</Badge>
+                      </div>
+                    ))}
+                  </>
                 )}
               </CardContent>
             </Card>
@@ -961,10 +999,14 @@ export const GovernanceOperationsPanel: React.FC<{
           {health.backgroundJobs && (
             <Card>
               <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium">Background Workers ({health.backgroundJobs.length})</CardTitle>
-                <CardDescription>Live execution status &amp; failure counters tracked per worker.</CardDescription>
+                <CardTitle className="text-sm font-medium">Background Workers &amp; Queue Diagnostics</CardTitle>
+                <CardDescription>
+                  {health.databaseTelemetry
+                    ? `DB Pool max=${health.databaseTelemetry.maxPoolSize} · Conn errs=${health.databaseTelemetry.connectionErrors} · Slow queries=${health.databaseTelemetry.recentSlowQueries.length}`
+                    : "Live execution status & failure counters tracked per worker."}
+                </CardDescription>
               </CardHeader>
-              <CardContent className="text-xs space-y-1.5">
+              <CardContent className="text-xs space-y-2">
                 {health.backgroundJobs.length === 0 ? (
                   <p className="text-muted-foreground">No tracked workers registered in this process.</p>
                 ) : (
@@ -977,11 +1019,22 @@ export const GovernanceOperationsPanel: React.FC<{
                           {job.lastDurationMs !== null ? ` · ${job.lastDurationMs}ms` : ""}
                         </div>
                       </div>
-                      <Badge variant={job.status === "error" ? "destructive" : job.status === "healthy" ? "secondary" : "outline"}>
-                        {job.status}
+                      <Badge variant={job.status === "error" || job.isStuck ? "destructive" : job.status === "healthy" ? "secondary" : "outline"}>
+                        {job.isStuck ? "stuck" : job.status}
                       </Badge>
                     </div>
                   ))
+                )}
+                {health.failedEmailBreakdown && health.failedEmailBreakdown.length > 0 && (
+                  <div className="pt-2 border-t space-y-1">
+                    <div className="font-medium text-muted-foreground">24h Failed Email Reasons (Redacted):</div>
+                    {health.failedEmailBreakdown.map((item, i) => (
+                      <div key={i} className="flex items-center justify-between gap-2">
+                        <span className="truncate">{item.reason}</span>
+                        <Badge variant="outline" className="shrink-0">x{item.count}</Badge>
+                      </div>
+                    ))}
+                  </div>
                 )}
               </CardContent>
             </Card>

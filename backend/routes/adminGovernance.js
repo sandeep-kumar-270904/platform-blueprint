@@ -5,6 +5,22 @@ const mongoose = require('mongoose');
 const { getJobTelemetry } = require('../services/jobTracker');
 const { getRuntimeRequestMetrics } = require('../middleware/requestContext');
 const connectDB = require('../db');
+const logger = require('../utils/logger');
+
+const alertCooldowns = new Map();
+const ALERT_COOLDOWN_MS = 15 * 60 * 1000;
+
+function emitAlertWithCooldown(alert) {
+  const now = Date.now();
+  const lastAt = alertCooldowns.get(alert.id) || 0;
+  if (now - lastAt < ALERT_COOLDOWN_MS) return;
+  alertCooldowns.set(alert.id, now);
+  if (alert.severity === 'SEV-1') {
+    logger.error(`[OPERATIONAL ALERT][${alert.severity}] ${alert.title}: ${alert.detail}`, { alertId: alert.id });
+  } else {
+    logger.warn(`[OPERATIONAL ALERT][${alert.severity}] ${alert.title}: ${alert.detail}`, { alertId: alert.id });
+  }
+}
 
 const router = express.Router();
 
@@ -968,6 +984,7 @@ router.get('/health', requireAnyPermission('view_platform_health', 'view_admin_d
       scheduledPendingCount,
       failedAnnouncementsCount,
       auditErrors24h,
+      failedEmailReasonsRaw,
     ] = await Promise.all([
       Notification.countDocuments({ createdAt: { $gte: last24h } }),
       Notification.countDocuments({ createdAt: { $gte: last24h }, emailFailureReason: { $exists: true, $ne: null } }),
@@ -977,7 +994,19 @@ router.get('/health', requireAnyPermission('view_platform_health', 'view_admin_d
       PlatformAnnouncement.countDocuments({ status: 'scheduled' }),
       PlatformAnnouncement.countDocuments({ status: { $in: ['failed', 'partial_failure'] } }),
       GovernanceAuditLog.countDocuments({ createdAt: { $gte: last24h }, outcome: 'error' }),
+      Notification.aggregate([
+        { $match: { createdAt: { $gte: last24h }, emailFailureReason: { $exists: true, $nin: [null, ''] } } },
+        { $group: { _id: '$emailFailureReason', count: { $sum: 1 }, maxAttempts: { $max: '$emailAttempts' } } },
+        { $sort: { count: -1 } },
+        { $limit: 5 },
+      ]),
     ]);
+
+    const failedEmailBreakdown = (failedEmailReasonsRaw || []).map((row) => ({
+      reason: logger.redactSensitiveText(row._id || 'Unknown error').slice(0, 140),
+      count: row.count || 0,
+      maxAttempts: row.maxAttempts || 0,
+    }));
 
     const emailErrorRatePct = notifs24h > 0 ? Number(((notifFailures24h / notifs24h) * 100).toFixed(1)) : 0;
     const aiErrorRatePct = aiTotal24h > 0 ? Number(((aiFailures24h / aiTotal24h) * 100).toFixed(1)) : 0;
@@ -1055,6 +1084,60 @@ router.get('/health', requireAnyPermission('view_platform_health', 'view_admin_d
       },
     ];
 
+    const runtimeMetrics = getRuntimeRequestMetrics();
+    const databaseTelemetry = connectDB.getDatabaseTelemetry ? connectDB.getDatabaseTelemetry() : null;
+    const backgroundJobs = getJobTelemetry();
+
+    const activeAlerts = [];
+    if (dbStatus !== 'healthy') {
+      activeAlerts.push({
+        id: 'db_unhealthy',
+        severity: 'SEV-1',
+        title: 'Primary MongoDB Connectivity Degraded',
+        detail: `Database status=${dbStatus} (readyState=${mongoose.connection.readyState})`,
+        runbookRef: 'INCIDENT_RESPONSE_RUNBOOK.md#1-database-outage',
+      });
+    }
+    if (runtimeMetrics.serverErrors5xx >= 10) {
+      activeAlerts.push({
+        id: 'api_5xx_spike',
+        severity: 'SEV-1',
+        title: 'Elevated Backend 5xx Exception Volume',
+        detail: `${runtimeMetrics.serverErrors5xx} server errors recorded in current runtime process`,
+        runbookRef: 'INCIDENT_RESPONSE_RUNBOOK.md#7-unexpected-error-spikes',
+      });
+    }
+    if (emailErrorRatePct > 20 && notifFailures24h >= 5) {
+      activeAlerts.push({
+        id: 'email_failure_rate',
+        severity: 'SEV-2',
+        title: 'Notification Email Failure Rate Exceeded 20%',
+        detail: `${notifFailures24h}/${notifs24h} failures (${emailErrorRatePct}%) over last 24h`,
+        runbookRef: 'INCIDENT_RESPONSE_RUNBOOK.md#4-email-provider-failure',
+      });
+    }
+    const problemJobs = backgroundJobs.filter((j) => j.status === 'error' || j.isStuck);
+    if (problemJobs.length > 0) {
+      activeAlerts.push({
+        id: 'background_worker_degraded',
+        severity: 'SEV-2',
+        title: 'Background Worker Failure or Stall Detected',
+        detail: `${problemJobs.map((j) => `${j.name} (${j.isStuck ? 'stuck' : 'error'})`).join(', ')}`,
+        runbookRef: 'INCIDENT_RESPONSE_RUNBOOK.md#2-backend-outage',
+      });
+    }
+    if (aiConfigured && aiErrorRatePct > 50 && aiTotal24h >= 5) {
+      activeAlerts.push({
+        id: 'ai_provider_degraded',
+        severity: 'SEV-2',
+        title: 'AI Provider Error Rate Elevated',
+        detail: `${aiFailures24h}/${aiTotal24h} failures (${aiErrorRatePct}%) in 24h`,
+        runbookRef: 'INCIDENT_RESPONSE_RUNBOOK.md#5-ai-provider-outage',
+      });
+    }
+
+    activeAlerts.forEach(emitAlertWithCooldown);
+
     res.json({
       checkedAt: new Date().toISOString(),
       overallStatus: checks.some((c) => c.status === 'degraded' || c.status === 'disconnected' || c.status === 'unavailable')
@@ -1070,9 +1153,11 @@ router.get('/health', requireAnyPermission('view_platform_health', 'view_admin_d
         status: process.env.SENTRY_DSN || process.env.PROMETHEUS_ENDPOINT ? 'healthy' : 'not_configured',
         requirements: 'Set SENTRY_DSN or external uptime/Prometheus exporter to stream multi-region latency and APM traces.',
       },
-      runtimeMetrics: getRuntimeRequestMetrics(),
-      databaseTelemetry: connectDB.getDatabaseTelemetry ? connectDB.getDatabaseTelemetry() : null,
-      backgroundJobs: getJobTelemetry(),
+      activeAlerts,
+      failedEmailBreakdown,
+      runtimeMetrics,
+      databaseTelemetry,
+      backgroundJobs,
       checks,
     });
   } catch (err) {

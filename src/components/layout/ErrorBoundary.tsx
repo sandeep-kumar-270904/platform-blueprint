@@ -1,5 +1,6 @@
 import React, { Component, ErrorInfo, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { API_ORIGIN } from "@/lib/api";
 import { RefreshCcw, AlertTriangle } from "lucide-react";
 
 interface Props {
@@ -28,6 +29,23 @@ export class ErrorBoundary extends Component<Props, State> {
       msg.includes("Failed to fetch dynamically imported module") ||
       msg.includes("Importing a module script failed") ||
       msg.includes("ChunkLoadError");
+    if (typeof window !== "undefined") {
+      try {
+        fetch(`${API_ORIGIN}/api/monitoring/client-error`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          keepalive: true,
+          body: JSON.stringify({
+            route: window.location?.pathname || "/",
+            name: error?.name || "Error",
+            message: String(msg || "Unexpected error").slice(0, 180),
+            componentHint: String(errorInfo?.componentStack || "").trim().split("\n")[0]?.slice(0, 80) || null,
+          }),
+        }).catch(() => {});
+      } catch {
+        // Never allow telemetry failures to interfere with fallback UI
+      }
+    }
     if (isChunkError && typeof window !== "undefined") {
       try {
         const lastReload = Number(sessionStorage.getItem("sh_chunk_reload_at") || "0");
