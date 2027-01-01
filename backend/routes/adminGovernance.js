@@ -56,6 +56,12 @@ const AIProviderConfig = require('../models/AIProviderConfig');
 const AIUsageRecord = require('../models/AIUsageRecord');
 const SupportTicket = require('../models/SupportTicket');
 const ProductFeedback = require('../models/ProductFeedback');
+const {
+  FEEDBACK_CATEGORIES,
+  FEEDBACK_MODULES,
+  FEEDBACK_STATUSES,
+  FEEDBACK_PRIORITIES,
+} = require('../models/ProductFeedback');
 const Report = require('../models/Report');
 const JobReport = require('../models/JobReport');
 const QuizReport = require('../models/QuizReport');
@@ -3964,30 +3970,188 @@ router.delete('/help-articles/:id', requirePermission('moderate_reports'), async
   }
 });
 
+router.get('/feedback/analytics', requirePermission('moderate_reports'), async (req, res) => {
+  try {
+    const category = String(req.query.category || 'all');
+    const moduleFilter = String(req.query.module || 'all');
+    const days = Math.min(365, Math.max(1, parseInt(String(req.query.days || '30'), 10) || 30));
+    const sinceDate = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+
+    const matchFilter = { createdAt: { $gte: sinceDate } };
+    if (category !== 'all' && FEEDBACK_CATEGORIES.includes(category)) matchFilter.category = category;
+    if (moduleFilter !== 'all' && FEEDBACK_MODULES.includes(moduleFilter)) matchFilter.module = moduleFilter;
+
+    const nonDupMatch = { ...matchFilter, status: { $ne: 'duplicate' } };
+
+    const [
+      totalSubmissions,
+      duplicateCount,
+      byCategoryRaw,
+      byModuleRaw,
+      byStatusRaw,
+      byPriorityRaw,
+      ratingAgg,
+      commonIssuesRaw,
+      trendRaw,
+    ] = await Promise.all([
+      ProductFeedback.countDocuments(matchFilter),
+      ProductFeedback.countDocuments({ ...matchFilter, status: 'duplicate' }),
+      ProductFeedback.aggregate([
+        { $match: matchFilter },
+        {
+          $group: {
+            _id: '$category',
+            count: { $sum: 1 },
+            uniqueCount: { $sum: { $cond: [{ $ne: ['$status', 'duplicate'] }, 1, 0] } },
+          },
+        },
+        { $sort: { count: -1 } },
+      ]),
+      ProductFeedback.aggregate([
+        { $match: matchFilter },
+        {
+          $group: {
+            _id: { $ifNull: ['$module', 'other'] },
+            count: { $sum: 1 },
+            uniqueCount: { $sum: { $cond: [{ $ne: ['$status', 'duplicate'] }, 1, 0] } },
+          },
+        },
+        { $sort: { count: -1 } },
+      ]),
+      ProductFeedback.aggregate([
+        { $match: matchFilter },
+        { $group: { _id: '$status', count: { $sum: 1 } } },
+        { $sort: { count: -1 } },
+      ]),
+      ProductFeedback.aggregate([
+        { $match: nonDupMatch },
+        { $group: { _id: { $ifNull: ['$priority', 'medium'] }, count: { $sum: 1 } } },
+        { $sort: { count: -1 } },
+      ]),
+      ProductFeedback.aggregate([
+        { $match: { ...nonDupMatch, rating: { $ne: null } } },
+        { $group: { _id: null, avgRating: { $avg: '$rating' }, ratedCount: { $sum: 1 } } },
+      ]),
+      ProductFeedback.aggregate([
+        { $match: { ...matchFilter, category: { $in: ['bug_report', 'ui_feedback', 'platform_experience'] } } },
+        {
+          $group: {
+            _id: { module: { $ifNull: ['$module', 'other'] }, category: '$category' },
+            count: { $sum: 1 },
+            uniqueCount: { $sum: { $cond: [{ $ne: ['$status', 'duplicate'] }, 1, 0] } },
+            duplicateCount: { $sum: { $cond: [{ $eq: ['$status', 'duplicate'] }, 1, 0] } },
+            sampleTitle: { $first: '$title' },
+          },
+        },
+        { $sort: { uniqueCount: -1, count: -1 } },
+        { $limit: 8 },
+      ]),
+      ProductFeedback.aggregate([
+        { $match: matchFilter },
+        {
+          $group: {
+            _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } },
+            count: { $sum: 1 },
+            uniqueCount: { $sum: { $cond: [{ $ne: ['$status', 'duplicate'] }, 1, 0] } },
+          },
+        },
+        { $sort: { _id: 1 } },
+      ]),
+    ]);
+
+    res.json({
+      windowDays: days,
+      totalSubmissions,
+      uniqueIssuesCount: Math.max(0, totalSubmissions - duplicateCount),
+      duplicateCount,
+      averageRating: ratingAgg[0]?.ratedCount ? Number(ratingAgg[0].avgRating.toFixed(2)) : null,
+      ratedCount: ratingAgg[0]?.ratedCount || 0,
+      byCategory: byCategoryRaw,
+      byModule: byModuleRaw,
+      byStatus: byStatusRaw,
+      byPriority: byPriorityRaw,
+      commonIssues: commonIssuesRaw.map((c) => ({
+        module: c._id.module,
+        category: c._id.category,
+        count: c.count,
+        uniqueCount: c.uniqueCount,
+        duplicateCount: c.duplicateCount,
+        sampleTitle: c.sampleTitle,
+      })),
+      trend: trendRaw.map((t) => ({ date: t._id, count: t.count, uniqueCount: t.uniqueCount })),
+    });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to compute feedback analytics', error: err.message });
+  }
+});
+
 router.get('/feedback', requirePermission('moderate_reports'), async (req, res) => {
   try {
     const status = String(req.query.status || 'all');
     const category = String(req.query.category || 'all');
+    const moduleFilter = String(req.query.module || 'all');
+    const priority = String(req.query.priority || 'all');
+    const queue = String(req.query.queue || 'all');
+    const q = String(req.query.q || '').trim().slice(0, 80);
     const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
     const limit = Math.min(50, Math.max(1, parseInt(String(req.query.limit || '20'), 10) || 20));
 
     const filter = {};
-    if (status !== 'all') filter.status = status;
-    if (category !== 'all') filter.category = category;
+    if (status !== 'all' && status !== '') filter.status = status;
+    if (category !== 'all' && category !== '') filter.category = category;
+    if (moduleFilter !== 'all' && moduleFilter !== '') filter.module = moduleFilter;
+    if (priority !== 'all' && priority !== '') filter.priority = priority;
+    if (queue === 'mine') filter.assignedTo = req.governance.userId;
+    else if (queue === 'unassigned') filter.assignedTo = null;
+    if (q) {
+      const rx = buildSafeRegex(q, 'i');
+      filter.$or = [{ feedbackRef: rx }, { title: rx }, { description: rx }, { pageContext: rx }];
+    }
 
-    const [items, total] = await Promise.all([
+    const [items, total, staffAgents] = await Promise.all([
       ProductFeedback.find(filter)
         .sort({ createdAt: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
         .populate('userId', 'full_name username email department')
+        .populate('assignedTo', 'full_name username governanceRole')
+        .populate('duplicateOf', 'feedbackRef title status')
         .lean(),
       ProductFeedback.countDocuments(filter),
+      User.find({
+        banned: { $ne: true },
+        deletedAt: null,
+        $or: [
+          { governanceRole: { $in: ['support_staff', 'content_moderator', 'community_moderator', 'platform_admin', 'super_admin'] } },
+          { role: 'admin' },
+          { adminRole: { $in: ['super', 'moderator'] } },
+        ],
+      })
+        .select('full_name username email governanceRole role')
+        .limit(50)
+        .lean(),
     ]);
 
-    res.json({ feedback: items, total, page, pages: Math.max(1, Math.ceil(total / limit)) });
+    res.json({ feedback: items, total, page, pages: Math.max(1, Math.ceil(total / limit)), staffAgents });
   } catch (err) {
     res.status(500).json({ message: 'Failed to load product feedback queue', error: err.message });
+  }
+});
+
+router.get('/feedback/:id', requirePermission('moderate_reports'), async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid feedback ID' });
+    }
+    const doc = await ProductFeedback.findById(req.params.id)
+      .populate('userId', 'full_name username email department')
+      .populate('assignedTo', 'full_name username governanceRole')
+      .populate('duplicateOf', 'feedbackRef title status')
+      .lean();
+    if (!doc) return res.status(404).json({ message: 'Feedback item not found' });
+    res.json({ feedback: doc });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to load product feedback detail', error: err.message });
   }
 });
 
@@ -3996,34 +4160,175 @@ router.patch('/feedback/:id', requirePermission('moderate_reports'), async (req,
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
       return res.status(400).json({ message: 'Invalid feedback ID' });
     }
-    const { status, adminNote } = req.body || {};
+    const {
+      status,
+      priority,
+      module: nextModule,
+      assignedTo,
+      duplicateOf,
+      adminNote,
+      publicReply,
+      internalNote,
+      statusNote,
+    } = req.body || {};
+
     const doc = await ProductFeedback.findById(req.params.id);
     if (!doc) return res.status(404).json({ message: 'Feedback item not found' });
 
-    if (status && ['submitted', 'under_review', 'planned', 'completed', 'declined'].includes(status)) {
+    const prevStatus = doc.status;
+    const prevAssignedTo = doc.assignedTo ? String(doc.assignedTo) : null;
+    const prevAdminNote = doc.adminNote || '';
+
+    if (status !== undefined) {
+      if (!FEEDBACK_STATUSES.includes(status)) {
+        return res.status(400).json({ message: 'Invalid feedback status.' });
+      }
       doc.status = status;
+      if (status !== prevStatus) {
+        doc.statusHistory.push({
+          fromStatus: prevStatus,
+          toStatus: status,
+          actorId: req.governance.userId,
+          actorName: req.governance.user.full_name || req.governance.user.username || 'Admin Staff',
+          actorRole: req.governance.role,
+          note: String(statusNote || adminNote || '').trim().slice(0, 500),
+        });
+      }
     }
+
+    if (priority && FEEDBACK_PRIORITIES.includes(priority)) {
+      doc.priority = priority;
+    }
+
+    if (nextModule && FEEDBACK_MODULES.includes(nextModule)) {
+      doc.module = nextModule;
+    }
+
+    if (assignedTo !== undefined) {
+      if (!assignedTo) {
+        doc.assignedTo = null;
+      } else {
+        if (!mongoose.Types.ObjectId.isValid(assignedTo)) {
+          return res.status(400).json({ message: 'Invalid assignee user ID.' });
+        }
+        const assignee = await User.findById(assignedTo)
+          .select('role adminRole governanceRole customPermissions banned deletedAt')
+          .lean();
+        if (!assignee || !isAdminAccessUser(assignee) || !hasPermission(assignee, 'moderate_reports')) {
+          return res.status(400).json({ message: 'Assignee must be an active authorized staff or admin user.' });
+        }
+        doc.assignedTo = assignee._id;
+      }
+    }
+
+    if (duplicateOf !== undefined) {
+      if (!duplicateOf) {
+        doc.duplicateOf = null;
+      } else {
+        if (!mongoose.Types.ObjectId.isValid(duplicateOf) || String(duplicateOf) === String(doc._id)) {
+          return res.status(400).json({ message: 'Invalid duplicate reference ID.' });
+        }
+        const parentDoc = await ProductFeedback.findById(duplicateOf).select('_id').lean();
+        if (!parentDoc) {
+          return res.status(404).json({ message: 'Referenced original feedback item not found.' });
+        }
+        doc.duplicateOf = parentDoc._id;
+        if (!status) {
+          doc.status = 'duplicate';
+          if (prevStatus !== 'duplicate') {
+            doc.statusHistory.push({
+              fromStatus: prevStatus,
+              toStatus: 'duplicate',
+              actorId: req.governance.userId,
+              actorName: req.governance.user.full_name || req.governance.user.username || 'Admin Staff',
+              actorRole: req.governance.role,
+              note: `Linked as duplicate of ${parentDoc._id}`,
+            });
+          }
+        }
+      }
+    }
+
     if (typeof adminNote === 'string') {
       doc.adminNote = adminNote.trim().slice(0, 1500);
     }
+
+    const cleanPublicReply = typeof publicReply === 'string' ? publicReply.trim().slice(0, 4000) : '';
+    if (cleanPublicReply) {
+      doc.followUps.push({
+        authorId: req.governance.userId,
+        authorName: req.governance.user.full_name || req.governance.user.username || 'Admin Staff',
+        authorRole: req.governance.role,
+        isAdminResponse: true,
+        message: cleanPublicReply,
+      });
+    }
+
+    const cleanInternalNote = typeof internalNote === 'string' ? internalNote.trim().slice(0, 4000) : '';
+    if (cleanInternalNote) {
+      doc.internalNotes.push({
+        authorId: req.governance.userId,
+        authorName: req.governance.user.full_name || req.governance.user.username || 'Admin Staff',
+        authorRole: req.governance.role,
+        note: cleanInternalNote,
+      });
+    }
+
     doc.reviewedBy = req.governance.userId;
     doc.reviewedAt = new Date();
     await doc.save();
+
+    const auditAction =
+      doc.status === 'duplicate' && prevStatus !== 'duplicate'
+        ? 'product_feedback_marked_duplicate'
+        : cleanInternalNote && !cleanPublicReply && doc.status === prevStatus
+          ? 'product_feedback_internal_note'
+          : assignedTo !== undefined && String(doc.assignedTo || '') !== String(prevAssignedTo || '')
+            ? 'product_feedback_assigned'
+            : 'product_feedback_reviewed';
 
     await recordAuditLog({
       actorId: req.governance.userId,
       actorEmail: req.governance.user.email,
       actorRole: req.governance.role,
-      action: 'product_feedback_reviewed',
+      action: auditAction,
       category: 'report',
       targetType: 'product_feedback',
       targetId: String(doc._id),
-      targetLabel: doc.title,
-      metadata: { status: doc.status },
+      targetLabel: `${doc.feedbackRef || doc._id}: ${doc.title}`,
+      metadata: {
+        prevStatus,
+        nextStatus: doc.status,
+        priority: doc.priority,
+        assignedTo: doc.assignedTo ? String(doc.assignedTo) : null,
+        duplicateOf: doc.duplicateOf ? String(doc.duplicateOf) : null,
+        internalNoteAdded: Boolean(cleanInternalNote),
+        publicReplyAdded: Boolean(cleanPublicReply),
+      },
       req,
     });
 
-    res.json({ feedback: doc });
+    // Notify student ONLY on public status change, adminNote change, or publicReply (never internalNotes)
+    const studentVisibleChange =
+      doc.status !== prevStatus || Boolean(cleanPublicReply) || (typeof adminNote === 'string' && doc.adminNote !== prevAdminNote);
+    if (doc.userId && studentVisibleChange) {
+      await notificationService.createNotification({
+        userId: doc.userId,
+        actorId: req.governance.userId,
+        type: 'product_feedback_updated',
+        dedupKey: `feedback-admin-update:${doc._id}:${doc.status}:${Date.now()}`,
+        relatedContentId: doc._id,
+        message: `Your feedback "${doc.title}" was updated (${doc.status.replace(/_/g, ' ')}).`,
+        actionUrl: `/support?tab=feedback&fid=${doc._id}`,
+      }).catch(() => {});
+    }
+
+    const updated = await ProductFeedback.findById(doc._id)
+      .populate('userId', 'full_name username email department')
+      .populate('assignedTo', 'full_name username governanceRole')
+      .populate('duplicateOf', 'feedbackRef title status')
+      .lean();
+    res.json({ feedback: updated });
   } catch (err) {
     res.status(500).json({ message: 'Failed to update product feedback', error: err.message });
   }

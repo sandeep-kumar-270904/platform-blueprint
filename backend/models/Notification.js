@@ -193,6 +193,8 @@ const notificationSchema = new mongoose.Schema({
       'report_lifecycle_updated',
       'support_ticket_created',
       'support_ticket_updated',
+      'product_feedback_submitted',
+      'product_feedback_updated',
       'account_security_alert'
     ],
     required: true

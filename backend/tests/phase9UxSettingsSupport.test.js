@@ -923,4 +923,224 @@ describe('Phase 9: Onboarding, Preferences, Privacy, Sessions, Support & Lifecyc
     expect(cleanTicket.attachments.length).toBe(1);
     await HelpArticle.deleteMany({ slug: draftSlug });
   });
+
+  test('Phase 9E: Product feedback categories/modules, evidence attachments, ownership, duplicate handling, private internal notes, RBAC & real analytics', async () => {
+    const hashedPw = await bcrypt.hash('Password!123', 10);
+    const feedbackStaff = await User.create({
+      email: 'phase9e_staff@studenthub.test',
+      password: hashedPw,
+      username: 'phase9e_staff',
+      full_name: 'Feedback Coordinator',
+      role: 'user',
+      governanceRole: 'support_staff',
+      isVerified: true,
+    });
+    const eventMgr = await User.create({
+      email: 'phase9e_evmgr@studenthub.test',
+      password: hashedPw,
+      username: 'phase9e_evmgr',
+      full_name: 'Event Coordinator 9E',
+      role: 'user',
+      governanceRole: 'event_manager',
+      isVerified: true,
+    });
+    const tokenFbStaff = signSessionToken(feedbackStaff, 'sid_9e_staff');
+    const tokenEvMgr = signSessionToken(eventMgr, 'sid_9e_evmgr');
+
+    // 1. Validation & Spoofed userId blocked
+    const spoofedFb = await request(app)
+      .post('/api/product-feedback')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({
+        userId: studentB._id.toString(),
+        category: 'platform_experience',
+        module: 'dashboard',
+        title: 'Spoofed user feedback',
+        description: 'Should fail immediately with 403.',
+      });
+    expect(spoofedFb.status).toBe(403);
+
+    const badFb = await request(app)
+      .post('/api/product-feedback')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ category: 'bug_report', title: 'No', description: 'Too short' });
+    expect(badFb.status).toBe(400);
+
+    // 2. Attachment upload & magic-byte validation
+    const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
+    const fbUploadOk = await request(app)
+      .post('/api/product-feedback/attachments')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .attach('file', pngBytes, 'ui-bug.png');
+    expect(fbUploadOk.status).toBe(201);
+    const docId = fbUploadOk.body.attachment.docId;
+
+    const fakeExe = Buffer.from([0x4d, 0x5a, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]);
+    const fbUploadBad = await request(app)
+      .post('/api/product-feedback/attachments')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .attach('file', fakeExe, 'evil.png');
+    expect(fbUploadBad.status).toBe(400);
+
+    // Student B cannot steal Student A's docId
+    const hijackFbAtt = await request(app)
+      .post('/api/product-feedback')
+      .set('Authorization', `Bearer ${tokenB}`)
+      .send({
+        category: 'bug_report',
+        module: 'learning_workspace',
+        title: 'Hijacked attachment feedback',
+        description: 'Trying to reuse someone else uploaded attachment docId.',
+        attachments: [{ docId, label: 'Stolen', url: '/x' }],
+      });
+    expect(hijackFbAtt.status).toBe(403);
+
+    // 3. Submit primary & duplicate-candidate feedback across platform_experience & bug_report
+    const fb1Res = await request(app)
+      .post('/api/product-feedback')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({
+        category: 'platform_experience',
+        module: 'virtual_classrooms',
+        title: 'Whiteboard zoom smoothness on tablet',
+        description: 'Pinch-to-zoom inside virtual classroom whiteboard stutters slightly.',
+        rating: 4,
+        pageContext: '/classroom/live',
+        attachments: [fbUploadOk.body.attachment],
+      });
+    expect(fb1Res.status).toBe(201);
+    expect(fb1Res.body.feedback.feedbackRef).toMatch(/^FB-\d{4}-/);
+    expect(fb1Res.body.feedback.status).toBe('new');
+    const fb1Id = fb1Res.body.feedback._id;
+
+    const fb2Res = await request(app)
+      .post('/api/product-feedback')
+      .set('Authorization', `Bearer ${tokenB}`)
+      .send({
+        category: 'bug_report',
+        module: 'virtual_classrooms',
+        title: 'Tablet zoom lags inside classroom board',
+        description: 'Duplicate observation of whiteboard zoom stutter on iPad.',
+        rating: 3,
+      });
+    expect(fb2Res.status).toBe(201);
+    const fb2Id = fb2Res.body.feedback._id;
+
+    // 4. Student isolation & attachment access control
+    const forbiddenDetail = await request(app)
+      .get(`/api/product-feedback/${fb1Id}`)
+      .set('Authorization', `Bearer ${tokenB}`);
+    expect(forbiddenDetail.status).toBe(403);
+
+    const dlA = await request(app)
+      .get(`/api/product-feedback/attachments/${docId}/download`)
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(dlA.status).toBe(200);
+    const dlStaff = await request(app)
+      .get(`/api/product-feedback/attachments/${docId}/download`)
+      .set('Authorization', `Bearer ${tokenFbStaff}`);
+    expect(dlStaff.status).toBe(200);
+    const dlB = await request(app)
+      .get(`/api/product-feedback/attachments/${docId}/download`)
+      .set('Authorization', `Bearer ${tokenB}`);
+    expect(dlB.status).toBe(403);
+
+    // 5. RBAC enforcement on Admin Feedback Queue & Analytics
+    const deniedQueue = await request(app)
+      .get('/api/admin/governance/feedback')
+      .set('Authorization', `Bearer ${tokenEvMgr}`);
+    expect(deniedQueue.status).toBe(403);
+
+    const deniedAnalytics = await request(app)
+      .get('/api/admin/governance/feedback/analytics')
+      .set('Authorization', `Bearer ${tokenEvMgr}`);
+    expect(deniedAnalytics.status).toBe(403);
+
+    await Notification.deleteMany({ userId: { $in: [studentA._id, feedbackStaff._id] } });
+
+    // Staff assigns & adds private internalNote -> MUST NOT expose to studentA or trigger notification
+    const assignNoteRes = await request(app)
+      .patch(`/api/admin/governance/feedback/${fb1Id}`)
+      .set('Authorization', `Bearer ${tokenFbStaff}`)
+      .send({
+        assignedTo: feedbackStaff._id.toString(),
+        priority: 'high',
+        internalNote: 'Reproduced on iOS Safari canvas 2d layer; keep triage internal.',
+      });
+    expect(assignNoteRes.status).toBe(200);
+    expect(assignNoteRes.body.feedback.internalNotes.length).toBe(1);
+
+    const notifAfterInternal = await Notification.countDocuments({
+      userId: studentA._id,
+      type: 'product_feedback_updated',
+    });
+    expect(notifAfterInternal).toBe(0);
+
+    const studentDetail = await request(app)
+      .get(`/api/product-feedback/${fb1Id}`)
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(studentDetail.status).toBe(200);
+    expect(studentDetail.body.feedback.internalNotes).toBeUndefined();
+
+    // Student adds follow-up -> notifies assigned feedbackStaff
+    await NotificationPreference.findOneAndUpdate(
+      { user_id: feedbackStaff._id },
+      { $set: { 'quiet_hours.enabled': false } },
+      { upsert: true }
+    );
+    const fuRes = await request(app)
+      .post(`/api/product-feedback/${fb1Id}/followups`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ message: 'Happens mainly when zoom exceeds 200%.' });
+    expect(fuRes.status).toBe(201);
+    expect(fuRes.body.feedback.followUps.length).toBe(1);
+
+    const staffFbNotifs = await Notification.countDocuments({
+      userId: feedbackStaff._id,
+      type: 'product_feedback_updated',
+    });
+    expect(staffFbNotifs).toBeGreaterThanOrEqual(1);
+
+    // Staff moves fb1 to planned with publicReply & marks fb2 as duplicate of fb1
+    const pubReplyRes = await request(app)
+      .patch(`/api/admin/governance/feedback/${fb1Id}`)
+      .set('Authorization', `Bearer ${tokenFbStaff}`)
+      .send({
+        status: 'in_progress',
+        adminNote: 'Canvas optimization is scheduled in the next classroom patch.',
+        publicReply: 'Thanks! We have reproduced and started optimizing zoom frame pacing.',
+      });
+    expect(pubReplyRes.status).toBe(200);
+    expect(pubReplyRes.body.feedback.statusHistory.length).toBeGreaterThanOrEqual(2);
+
+    const dupMarkRes = await request(app)
+      .patch(`/api/admin/governance/feedback/${fb2Id}`)
+      .set('Authorization', `Bearer ${tokenFbStaff}`)
+      .send({
+        status: 'duplicate',
+        duplicateOf: fb1Id,
+      });
+    expect(dupMarkRes.status).toBe(200);
+    expect(dupMarkRes.body.feedback.status).toBe('duplicate');
+    expect(String(dupMarkRes.body.feedback.duplicateOf._id)).toBe(String(fb1Id));
+
+    // 6. Real Analytics checks: virtual_classrooms filter separates unique vs duplicate accurately
+    const analyticsRes = await request(app)
+      .get('/api/admin/governance/feedback/analytics?module=virtual_classrooms')
+      .set('Authorization', `Bearer ${tokenFbStaff}`);
+    expect(analyticsRes.status).toBe(200);
+    expect(analyticsRes.body.totalSubmissions).toBeGreaterThanOrEqual(2);
+    expect(analyticsRes.body.duplicateCount).toBeGreaterThanOrEqual(1);
+    expect(analyticsRes.body.uniqueIssuesCount).toBe(
+      analyticsRes.body.totalSubmissions - analyticsRes.body.duplicateCount
+    );
+    expect(analyticsRes.body.byModule.some((m) => m._id === 'virtual_classrooms')).toBe(true);
+    expect(analyticsRes.body.trend.length).toBeGreaterThanOrEqual(1);
+
+    const fbAudits = await GovernanceAuditLog.find({
+      actorId: feedbackStaff._id,
+      targetType: 'product_feedback',
+    }).lean();
+    expect(fbAudits.length).toBeGreaterThanOrEqual(3);
+  });
 });

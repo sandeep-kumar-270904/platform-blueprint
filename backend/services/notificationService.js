@@ -249,7 +249,13 @@ const sendNotification = async (data) => {
           return null;
         }
       }
-      if ((type === 'support_ticket_created' || type === 'support_ticket_updated') && pref.toggles?.phase8?.support_ticket_updates === false) {
+      if (
+        (type === 'support_ticket_created' ||
+          type === 'support_ticket_updated' ||
+          type === 'product_feedback_submitted' ||
+          type === 'product_feedback_updated') &&
+        pref.toggles?.phase8?.support_ticket_updates === false
+      ) {
         return null;
       }
       if (type && type.startsWith('moderation_') && pref.toggles?.phase8?.moderation_updates === false) {
