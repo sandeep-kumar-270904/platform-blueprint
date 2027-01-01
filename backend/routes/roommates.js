@@ -326,7 +326,8 @@ router.get('/discover', auth, async (req, res) => {
     });
 
     if (search) {
-      const searchRegex = new RegExp(search, 'i');
+      const { buildSafeRegex } = require('../utils/regexSafety');
+      const searchRegex = buildSafeRegex(search, 'i');
       otherProfiles = otherProfiles.filter(p => {
         const userName = p.user?.name || p.user?.full_name || '';
         const userUniversity = p.user?.university || '';

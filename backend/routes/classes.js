@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const express = require('express');
 const router = express.Router();
 const ClassRoster = require('../models/ClassRoster');
@@ -17,11 +18,19 @@ const joinClassLimiter = rateLimit({
 // Create a class
 router.post('/', auth, async (req, res) => {
   try {
-    const roster = new ClassRoster({
-      ...req.body,
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+    if (!name || name.length > 160) {
+      return res.status(400).json({ error: 'Valid class name is required' });
+    }
+    const payload = {
+      name,
       teacherId: req.user.id,
       joinCode: crypto.randomBytes(4).toString('hex').toUpperCase()
-    });
+    };
+    if (req.body?.institutionId && mongoose.Types.ObjectId.isValid(req.body.institutionId)) {
+      payload.institutionId = req.body.institutionId;
+    }
+    const roster = new ClassRoster(payload);
     await roster.save();
     res.status(201).json(roster);
   } catch (e) {

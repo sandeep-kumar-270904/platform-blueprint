@@ -50,7 +50,7 @@ async function authenticateSocket(socket, next) {
       return next(new Error('Authentication required'));
     }
 
-    const decoded = jwt.verify(token, getJwtSecret());
+    const decoded = jwt.verify(token, getJwtSecret(), { algorithms: ['HS256'] });
     const userId = decoded.id || decoded._id;
     if (!userId || !mongoose.Types.ObjectId.isValid(userId)) {
       return next(new Error('Invalid authentication token'));

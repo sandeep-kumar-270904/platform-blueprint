@@ -12,6 +12,7 @@ const inviteService = require('../services/inviteService');
 const { isGroupOwnerOrAdmin } = inviteService;
 const notificationService = require('../services/notificationService');
 const { toIdString } = require('../services/socialPrivacyService');
+const { buildSafeRegex } = require('../utils/regexSafety');
 
 // Helper: Count active members
 const getActiveMemberCount = (group) => {
@@ -31,7 +32,7 @@ router.get('/', async (req, res) => {
       const User = require('../models/User');
       const requestingUser = await User.findById(excludeUserId);
       if (requestingUser && requestingUser.interestTags) {
-        userInterests = requestingUser.interestTags.map(t => new RegExp(t, 'i')); // case insensitive match
+        userInterests = requestingUser.interestTags.map(t => buildSafeRegex(t, 'i')); // case insensitive match
       }
     }
 
@@ -39,7 +40,7 @@ router.get('/', async (req, res) => {
     
     // Server-side Search
     if (search) {
-      const searchRegex = new RegExp(search, 'i');
+      const searchRegex = buildSafeRegex(search, 'i');
       matchStage.$or = [
         { name: searchRegex },
         { category: searchRegex },

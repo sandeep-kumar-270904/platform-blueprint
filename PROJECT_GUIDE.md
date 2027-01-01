@@ -61,7 +61,7 @@ platform-blueprint/
 │   ├── models/                 # Mongoose schemas (including GovernanceAuditLog, HelpArticle, SupportTicket, ProductFeedback, ...)
 │   ├── routes/                 # Express route modules (server.js mounts all /api/* routes)
 │   ├── services/               # Domain services (RBAC, notifications, invites, email, Gemini, payments)
-│   └── tests/                  # Jest + Supertest + MongoMemoryServer suites (33 suites, 159 tests)
+│   └── tests/                  # Jest + Supertest + MongoMemoryServer suites (34 suites, 163 tests)
 ├── docs/                       # Architecture, DB, API, security, and audit runbooks
 ├── .github/workflows/ci.yml    # Automated lint, typecheck, test, syntax, and build CI gate
 ├── DEPLOYMENT_GUIDE.md         # Vercel + Render + MongoDB Atlas checklist
@@ -96,7 +96,7 @@ What `npm run verify` runs in order:
 3. `npm test` — `vitest run` (runs all `26` frontend test files / `118` tests)
 4. `npm run check:backend` — validates JS syntax (`node --check`) on every `.js` file under `backend/`
 5. `npm run build` — compiles production Vite bundle + PWA service worker (`dist/` + `dist/sw.js`)
-6. `cd backend && npm test` — runs all `33` backend Jest integration & security suites (`159` tests) against `MongoMemoryServer` (using `--experimental-vm-modules` for `mongodb@7.10.1` compatibility)
+6. `cd backend && npm test` — runs all `34` backend Jest integration & security suites (`163` tests) against `MongoMemoryServer` (using `--experimental-vm-modules` for `mongodb@7.10.1` compatibility)
 
 ---
 

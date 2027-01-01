@@ -265,7 +265,8 @@ router.post('/', auth, isNotBanned, sanitize, listingCreationLimiter, async (req
         if (alert.criteria.minBeds && newRoom.availableBeds < alert.criteria.minBeds) isMatch = false;
         if (alert.criteria.roomType && alert.criteria.roomType !== 'All' && newRoom.roomType !== alert.criteria.roomType) isMatch = false;
         if (alert.criteria.location) {
-          const locRegex = new RegExp(alert.criteria.location, 'i');
+          const { buildSafeRegex } = require('../utils/regexSafety');
+          const locRegex = buildSafeRegex(alert.criteria.location, 'i');
           if (!locRegex.test(newRoom.location)) isMatch = false;
         }
       }

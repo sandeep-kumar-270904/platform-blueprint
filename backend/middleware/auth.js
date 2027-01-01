@@ -22,7 +22,7 @@ const authMiddleware = async function (req, res, next) {
   }
 
   try {
-    const decoded = jwt.verify(token, getJwtSecret());
+    const decoded = jwt.verify(token, getJwtSecret(), { algorithms: ['HS256'] });
 
     const user = await User.findById(decoded.id || decoded._id);
     if (!user) {
@@ -77,7 +77,7 @@ module.exports.optionalAuth = async function (req, res, next) {
   }
 
   try {
-    const decoded = jwt.verify(token, getJwtSecret());
+    const decoded = jwt.verify(token, getJwtSecret(), { algorithms: ['HS256'] });
     const user = await User.findById(decoded.id || decoded._id);
     if (user && !user.banned && !user.deletedAt && !user.deactivatedAt) {
       if (decoded.sid) {

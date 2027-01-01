@@ -12,11 +12,24 @@ const User = require('../models/User');
 
 const { computeMatchesForUser } = require('../services/skillMatchService');
 const notificationService = require('../services/notificationService');
+const { buildSafeRegex } = require('../utils/regexSafety');
+
+const ALLOWED_SKILL_OFFER_FIELDS = ['skillName', 'category', 'description', 'proficiencyLevel', 'wantsToLearn', 'availability'];
+
+function pickAllowedOfferFields(body = {}, extra = []) {
+  const out = {};
+  for (const key of [...ALLOWED_SKILL_OFFER_FIELDS, ...extra]) {
+    if (Object.prototype.hasOwnProperty.call(body, key) && body[key] !== undefined) {
+      out[key] = body[key];
+    }
+  }
+  return out;
+}
 
 exports.createOffer = async (req, res) => {
   try {
     const offer = new SkillOffer({
-      ...req.body,
+      ...pickAllowedOfferFields(req.body || {}),
       user: req.user.id
     });
     await offer.save();
@@ -34,9 +47,10 @@ exports.getOffers = async (req, res) => {
     if (category) query.category = category;
     if (proficiencyLevel) query.proficiencyLevel = proficiencyLevel;
     if (search) {
+      const safeSearch = buildSafeRegex(search, 'i');
       query.$or = [
-        { skillName: { $regex: search, $options: 'i' } },
-        { description: { $regex: search, $options: 'i' } }
+        { skillName: safeSearch },
+        { description: safeSearch }
       ];
     }
 
@@ -83,7 +97,8 @@ exports.updateOffer = async (req, res) => {
       return res.status(403).json({ success: false, message: 'Not authorized to update this offer' });
     }
 
-    offer = await SkillOffer.findByIdAndUpdate(req.params.id, req.body, { returnDocument: 'after', runValidators: true });
+    const updates = pickAllowedOfferFields(req.body || {}, ['status']);
+    offer = await SkillOffer.findByIdAndUpdate(req.params.id, updates, { returnDocument: 'after', runValidators: true });
     res.status(200).json({ success: true, data: offer });
   } catch (error) {
     res.status(400).json({ success: false, message: error.message });
