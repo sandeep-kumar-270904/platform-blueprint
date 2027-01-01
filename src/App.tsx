@@ -191,17 +191,16 @@ import { MaintenanceModeWrapper } from "./components/layout/MaintenanceMode";
 import { ErrorBoundary } from "./components/layout/ErrorBoundary";
 import { CookieConsent } from "./components/layout/CookieConsent";
 import { CustomCursor } from "./components/ui/CustomCursor";
-import { CreatorDetailModal } from '@/components/creators/CreatorDetailModal';
-import { AlumniConnectionsHub } from './pages/AlumniConnectionsHub';
-import { AlumniDirectoryPage } from './pages/AlumniDirectoryPage';
-import { AlumniProfilePage } from './pages/AlumniProfilePage';
-import { ConnectionsNetworkPage } from './pages/ConnectionsNetworkPage';
-import { MessagingPage } from './pages/MessagingPage';
-import { AskAlumniPage } from './pages/AskAlumniPage';
-import { AlumniKnowledgePage } from './pages/AlumniKnowledgePage';
-import { AlumniOpportunitiesPage } from './pages/AlumniOpportunitiesPage';
-import { AlumniEventsPage } from './pages/AlumniEventsPage';
-import { ClaimAlumniProfile } from './pages/ClaimAlumniProfile';
+const AlumniConnectionsHub = lazy(() => import('./pages/AlumniConnectionsHub').then(m => ({ default: m.AlumniConnectionsHub })));
+const AlumniDirectoryPage = lazy(() => import('./pages/AlumniDirectoryPage').then(m => ({ default: m.AlumniDirectoryPage })));
+const AlumniProfilePage = lazy(() => import('./pages/AlumniProfilePage').then(m => ({ default: m.AlumniProfilePage })));
+const ConnectionsNetworkPage = lazy(() => import('./pages/ConnectionsNetworkPage').then(m => ({ default: m.ConnectionsNetworkPage })));
+const MessagingPage = lazy(() => import('./pages/MessagingPage').then(m => ({ default: m.MessagingPage })));
+const AskAlumniPage = lazy(() => import('./pages/AskAlumniPage').then(m => ({ default: m.AskAlumniPage })));
+const AlumniKnowledgePage = lazy(() => import('./pages/AlumniKnowledgePage').then(m => ({ default: m.AlumniKnowledgePage })));
+const AlumniOpportunitiesPage = lazy(() => import('./pages/AlumniOpportunitiesPage').then(m => ({ default: m.AlumniOpportunitiesPage })));
+const AlumniEventsPage = lazy(() => import('./pages/AlumniEventsPage').then(m => ({ default: m.AlumniEventsPage })));
+const ClaimAlumniProfile = lazy(() => import('./pages/ClaimAlumniProfile').then(m => ({ default: m.ClaimAlumniProfile })));
 import { Unauthorized } from "./pages/Unauthorized";
 const OnboardingFlow = lazy(() => import("./pages/OnboardingFlow"));
 const LearningResources = lazy(() => import("./pages/LearningResources").then(m => ({ default: m.LearningResources })));
@@ -220,6 +219,8 @@ const AIAssistantPage = lazy(() => import("./pages/AIAssistantPage"));
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
+      staleTime: 30 * 1000,
+      gcTime: 5 * 60 * 1000,
       retry: (failureCount, error: any) => {
         const status = error?.response?.status;
         // Skip retries on client 4xx or unreachable backend network errors

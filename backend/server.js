@@ -592,8 +592,8 @@ const uploadsDir = path.join(__dirname, 'uploads');
 if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir);
 }
-// Serve static files from uploads folder
-app.use('/uploads', express.static(uploadsDir));
+// Serve static files from uploads folder with clean cache lifetime
+app.use('/uploads', express.static(uploadsDir, { maxAge: '7d', etag: true }));
 
 // Attach io to req for routes to use
 app.use((req, res, next) => {
