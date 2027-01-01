@@ -4,8 +4,7 @@ const EventDiscussionSchema = new mongoose.Schema({
   eventId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Event',
-    required: true,
-    index: true
+    required: true
   },
   userId: {
     type: mongoose.Schema.Types.ObjectId,
@@ -23,5 +22,7 @@ const EventDiscussionSchema = new mongoose.Schema({
     default: Date.now
   }
 });
+
+EventDiscussionSchema.index({ eventId: 1, createdAt: -1 });
 
 module.exports = mongoose.model('EventDiscussion', EventDiscussionSchema);

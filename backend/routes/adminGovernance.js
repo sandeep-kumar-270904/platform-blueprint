@@ -4,6 +4,7 @@ const path = require('path');
 const mongoose = require('mongoose');
 const { getJobTelemetry } = require('../services/jobTracker');
 const { getRuntimeRequestMetrics } = require('../middleware/requestContext');
+const connectDB = require('../db');
 
 const router = express.Router();
 
@@ -1070,6 +1071,7 @@ router.get('/health', requireAnyPermission('view_platform_health', 'view_admin_d
         requirements: 'Set SENTRY_DSN or external uptime/Prometheus exporter to stream multi-region latency and APM traces.',
       },
       runtimeMetrics: getRuntimeRequestMetrics(),
+      databaseTelemetry: connectDB.getDatabaseTelemetry ? connectDB.getDatabaseTelemetry() : null,
       backgroundJobs: getJobTelemetry(),
       checks,
     });

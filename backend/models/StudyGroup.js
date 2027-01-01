@@ -82,4 +82,7 @@ const studyGroupSchema = new mongoose.Schema({
   }
 }, { timestamps: true });
 
+studyGroupSchema.index({ 'memberships.user': 1, 'memberships.status': 1 });
+studyGroupSchema.index({ last_activity: -1 });
+
 module.exports = mongoose.model('StudyGroup', studyGroupSchema);

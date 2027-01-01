@@ -16,7 +16,7 @@ const directMessageSchema = new mongoose.Schema({
   }]
 }, { timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' } });
 
-directMessageSchema.index({ participants: 1, updated_at: -1 });
+directMessageSchema.index({ participants: 1, 'lastMessage.sentAt': -1, updated_at: -1 });
 
 directMessageSchema.pre('validate', function () {
   if (Array.isArray(this.participants) && this.participants.length === 2) {

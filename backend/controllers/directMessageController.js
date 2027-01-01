@@ -32,7 +32,9 @@ async function computeUnreadMap(userId, conversationIds) {
 exports.getUnreadCount = async (req, res) => {
   try {
     const userId = req.user.id;
-    const convs = await DirectMessage.find({ participants: userId }).select('_id messages').lean();
+    const convs = await DirectMessage.find({ participants: userId })
+      .select('_id messages.sender messages.readBy')
+      .lean();
     const convIds = convs.map((c) => c._id);
     const unreadMap = await computeUnreadMap(userId, convIds);
 

@@ -306,11 +306,29 @@ router.get('/', authMiddleware.optionalAuth, async (req, res) => {
 
     const pageNum = Math.max(parseInt(String(page), 10) || 1, 1);
     const limitNum = Math.min(Math.max(parseInt(String(limit), 10) || 12, 1), 50);
+    const requiresComputedScan = Boolean(req.user?.id && (eligibleOnly === 'true' || sort === 'relevance'));
 
-    const rawJobs = await Job.find(query)
-      .populate('postedBy', 'full_name username avatar_url recruiterProfile')
-      .sort(sortObj)
-      .lean();
+    let rawJobs = [];
+    let dbTotalCount = null;
+    if (requiresComputedScan) {
+      rawJobs = await Job.find(query)
+        .populate('postedBy', 'full_name username avatar_url recruiterProfile')
+        .sort(sortObj)
+        .limit(500)
+        .lean();
+    } else {
+      const [pagedRows, totalDocs] = await Promise.all([
+        Job.find(query)
+          .populate('postedBy', 'full_name username avatar_url recruiterProfile')
+          .sort(sortObj)
+          .skip((pageNum - 1) * limitNum)
+          .limit(limitNum)
+          .lean(),
+        Job.countDocuments(query)
+      ]);
+      rawJobs = pagedRows;
+      dbTotalCount = totalDocs;
+    }
 
     let user = null;
     let careerProfile = null;
@@ -348,9 +366,11 @@ router.get('/', authMiddleware.optionalAuth, async (req, res) => {
       enriched.sort((a, b) => (b.eligibility?.matchScore || 0) - (a.eligibility?.matchScore || 0));
     }
 
-    const total = enriched.length;
+    const total = requiresComputedScan ? enriched.length : dbTotalCount;
     const totalPages = Math.max(Math.ceil(total / limitNum), 1);
-    const paged = enriched.slice((pageNum - 1) * limitNum, pageNum * limitNum);
+    const paged = requiresComputedScan
+      ? enriched.slice((pageNum - 1) * limitNum, pageNum * limitNum)
+      : enriched;
 
     res.json({
       jobs: paged,

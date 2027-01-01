@@ -11,12 +11,70 @@ if (fs.existsSync(envPath)) {
   dotenv.config({ path: envPath, quiet: true });
 }
 
+const SLOW_QUERY_THRESHOLD_MS = Number(process.env.DB_SLOW_QUERY_MS) || 250;
+const MAX_SLOW_QUERY_SAMPLES = 20;
+
+const dbTelemetry = {
+  maxPoolSize: 100,
+  connectionErrors: 0,
+  disconnectEvents: 0,
+  slowQueries: [],
+  slowQueryMonitorInstalled: false,
+};
+
+function recordSlowQuery(collectionName, operation, durationMs) {
+  dbTelemetry.slowQueries.unshift({
+    collection: String(collectionName || 'unknown'),
+    operation: String(operation || 'query'),
+    durationMs: Number(durationMs.toFixed(1)),
+    recordedAt: new Date().toISOString(),
+  });
+  if (dbTelemetry.slowQueries.length > MAX_SLOW_QUERY_SAMPLES) {
+    dbTelemetry.slowQueries.length = MAX_SLOW_QUERY_SAMPLES;
+  }
+  logger.warn('[DB Slow Query]', { collection: collectionName, operation, durationMs: Number(durationMs.toFixed(1)) });
+}
+
+function installSlowQueryMonitor() {
+  if (dbTelemetry.slowQueryMonitorInstalled) return;
+  dbTelemetry.slowQueryMonitorInstalled = true;
+  mongoose.plugin((schema) => {
+    for (const op of ['find', 'findOne', 'countDocuments', 'aggregate']) {
+      schema.pre(op, function () {
+        this._shQueryStartMs = performance.now();
+      });
+      schema.post(op, function () {
+        if (this._shQueryStartMs !== undefined) {
+          const elapsed = performance.now() - this._shQueryStartMs;
+          if (elapsed >= SLOW_QUERY_THRESHOLD_MS) {
+            const col = this.mongooseCollection?.collectionName || this.model?.collection?.name || 'unknown';
+            recordSlowQuery(col, op, elapsed);
+          }
+        }
+      });
+    }
+  });
+}
+
+function getDatabaseTelemetry() {
+  return {
+    readyState: mongoose.connection.readyState,
+    maxPoolSize: dbTelemetry.maxPoolSize,
+    connectionErrors: dbTelemetry.connectionErrors,
+    disconnectEvents: dbTelemetry.disconnectEvents,
+    slowQueryThresholdMs: SLOW_QUERY_THRESHOLD_MS,
+    recentSlowQueries: dbTelemetry.slowQueries.slice(0, 10),
+  };
+}
+
 const attachConnectionListeners = () => {
   mongoose.connection.on('error', err => {
+    dbTelemetry.connectionErrors += 1;
     logger.error('MongoDB connection error', { error: logger.redactSensitiveText(err?.message || 'unknown') });
   });
 
   mongoose.connection.on('disconnected', () => {
+    dbTelemetry.disconnectEvents += 1;
     logger.warn('MongoDB disconnected. Attempting to reconnect...');
   });
 };
@@ -29,6 +87,7 @@ const isPlaceholderMongoUri = (uri) => {
 };
 
 const connectDB = async () => {
+  installSlowQueryMonitor();
   try {
     let mongoUri = process.env.MONGO_URI;
     const isProd = process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'staging';
@@ -89,4 +148,6 @@ const connectDB = async () => {
   }
 };
 
+connectDB.getDatabaseTelemetry = getDatabaseTelemetry;
+connectDB.installSlowQueryMonitor = installSlowQueryMonitor;
 module.exports = connectDB;
