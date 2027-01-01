@@ -22,9 +22,17 @@ const {
   normalizePermissionKey,
   getDotPermissions,
   hasPermission,
+  isAdminAccessUser,
   canAssignRoleAndPermissions,
 } = require('../config/rbac');
 const { GovernanceAuditLog, recordAuditLog } = require('../models/GovernanceAuditLog');
+const HelpArticle = require('../models/HelpArticle');
+const {
+  HELP_CATEGORIES,
+  VALID_CATEGORY_IDS,
+  ensureDefaultHelpArticlesSeeded,
+} = require('../models/HelpArticle');
+const HelpArticleFeedback = require('../models/HelpArticleFeedback');
 const GovernanceReport = require('../models/GovernanceReport');
 const InstitutionalConfig = require('../models/InstitutionalConfig');
 const PlatformAnnouncement = require('../models/PlatformAnnouncement');
@@ -3505,14 +3513,23 @@ router.get('/audit-logs/:id', requirePermission('view_audit_logs'), async (req, 
 });
 
 // ---------------------------------------------------------------------------
-// 15. SUPPORT TICKETS & PRODUCT FEEDBACK ADMINISTRATION (PHASE 9)
+// 15. SUPPORT TICKETS, HELP CENTER & PRODUCT FEEDBACK ADMINISTRATION (PHASE 9)
 // ---------------------------------------------------------------------------
 
-router.get('/support-tickets', requireAnyPermission('moderate_reports', 'view_users'), async (req, res) => {
+const STAFF_SUPPORT_TRANSITIONS = {
+  open: ['open', 'in_progress', 'waiting_for_user', 'resolved', 'closed'],
+  in_progress: ['open', 'in_progress', 'waiting_for_user', 'resolved', 'closed'],
+  waiting_for_user: ['open', 'in_progress', 'waiting_for_user', 'resolved', 'closed'],
+  resolved: ['open', 'in_progress', 'resolved', 'closed'],
+  closed: ['closed'],
+};
+
+router.get('/support-tickets', requirePermission('moderate_reports'), async (req, res) => {
   try {
     const status = String(req.query.status || 'all');
     const category = String(req.query.category || 'all');
     const priority = String(req.query.priority || 'all');
+    const queue = String(req.query.queue || 'all');
     const q = String(req.query.q || '').trim().slice(0, 80);
     const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
     const limit = Math.min(50, Math.max(1, parseInt(String(req.query.limit || '20'), 10) || 20));
@@ -3521,29 +3538,69 @@ router.get('/support-tickets', requireAnyPermission('moderate_reports', 'view_us
     if (status !== 'all') filter.status = status;
     if (category !== 'all') filter.category = category;
     if (priority !== 'all') filter.priority = priority;
+    if (queue === 'mine') filter.assignedTo = req.governance.userId;
+    else if (queue === 'unassigned') filter.assignedTo = null;
+    else if (queue === 'escalated') filter.escalated = true;
+
     if (q) {
       const rx = buildSafeRegex(q, 'i');
       filter.$or = [{ ticketNumber: rx }, { subject: rx }, { description: rx }];
     }
 
-    const [tickets, total] = await Promise.all([
+    const [tickets, total, staffAgents] = await Promise.all([
       SupportTicket.find(filter)
-        .sort({ lastActivityAt: -1, createdAt: -1 })
+        .sort({ escalated: -1, lastActivityAt: -1, createdAt: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
         .populate('userId', 'full_name username email department')
         .populate('assignedTo', 'full_name username governanceRole')
+        .populate('escalatedBy', 'full_name username governanceRole')
         .lean(),
       SupportTicket.countDocuments(filter),
+      User.find({
+        banned: { $ne: true },
+        deletedAt: null,
+        $or: [
+          { governanceRole: { $in: ['support_staff', 'content_moderator', 'community_moderator', 'platform_admin', 'super_admin'] } },
+          { role: 'admin' },
+          { adminRole: { $in: ['super', 'moderator'] } },
+        ],
+      })
+        .select('full_name username email governanceRole role')
+        .limit(50)
+        .lean(),
     ]);
 
-    res.json({ tickets, total, page, pages: Math.max(1, Math.ceil(total / limit)) });
+    res.json({
+      tickets,
+      total,
+      page,
+      pages: Math.max(1, Math.ceil(total / limit)),
+      staffAgents,
+    });
   } catch (err) {
     res.status(500).json({ message: 'Failed to load support tickets queue', error: err.message });
   }
 });
 
-router.patch('/support-tickets/:id', requireAnyPermission('moderate_reports', 'view_users'), async (req, res) => {
+router.get('/support-tickets/:id', requirePermission('moderate_reports'), async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid support ticket ID' });
+    }
+    const ticket = await SupportTicket.findById(req.params.id)
+      .populate('userId', 'full_name username email department')
+      .populate('assignedTo', 'full_name username governanceRole')
+      .populate('escalatedBy', 'full_name username governanceRole')
+      .lean();
+    if (!ticket) return res.status(404).json({ message: 'Support ticket not found' });
+    res.json({ ticket });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to load support ticket details', error: err.message });
+  }
+});
+
+router.patch('/support-tickets/:id', requirePermission('moderate_reports'), async (req, res) => {
   try {
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
       return res.status(400).json({ message: 'Invalid support ticket ID' });
@@ -3551,62 +3608,175 @@ router.patch('/support-tickets/:id', requireAnyPermission('moderate_reports', 'v
     const ticket = await SupportTicket.findById(req.params.id);
     if (!ticket) return res.status(404).json({ message: 'Support ticket not found' });
 
-    const { status, priority, assignedTo, replyMessage } = req.body || {};
-    const prevStatus = ticket.status;
+    const {
+      status,
+      priority,
+      assignedTo,
+      replyMessage,
+      internalNote,
+      escalate,
+      escalationReason,
+      resolutionSummary,
+    } = req.body || {};
 
-    if (status && ['open', 'in_progress', 'waiting_for_user', 'resolved', 'closed'].includes(status)) {
+    const prevStatus = ticket.status;
+    const prevAssignedTo = ticket.assignedTo ? String(ticket.assignedTo) : null;
+
+    if (status !== undefined) {
+      if (!['open', 'in_progress', 'waiting_for_user', 'resolved', 'closed'].includes(status)) {
+        return res.status(400).json({ message: 'Invalid ticket status.' });
+      }
+      const allowedNext = STAFF_SUPPORT_TRANSITIONS[prevStatus] || [];
+      if (!allowedNext.includes(status)) {
+        return res.status(400).json({
+          message: `Cannot transition support ticket from "${prevStatus}" to "${status}".`,
+        });
+      }
       ticket.status = status;
-      if (status === 'resolved' && !ticket.resolvedAt) ticket.resolvedAt = new Date();
-      if (status === 'closed' && !ticket.closedAt) ticket.closedAt = new Date();
+      if (status === 'resolved') {
+        ticket.resolvedAt = ticket.resolvedAt || new Date();
+        ticket.resolvedBy = req.governance.userId;
+      }
+      if (status === 'closed') {
+        ticket.closedAt = ticket.closedAt || new Date();
+        ticket.closedBy = req.governance.userId;
+      }
     }
+
     if (priority && ['low', 'medium', 'high', 'urgent'].includes(priority)) {
       ticket.priority = priority;
     }
+
     if (assignedTo !== undefined) {
-      ticket.assignedTo = assignedTo && mongoose.Types.ObjectId.isValid(assignedTo) ? assignedTo : null;
+      if (!assignedTo) {
+        ticket.assignedTo = null;
+      } else {
+        if (!mongoose.Types.ObjectId.isValid(assignedTo)) {
+          return res.status(400).json({ message: 'Invalid assignee user ID.' });
+        }
+        const assignee = await User.findById(assignedTo)
+          .select('role adminRole governanceRole customPermissions banned deletedAt')
+          .lean();
+        if (!assignee || !isAdminAccessUser(assignee) || !hasPermission(assignee, 'moderate_reports')) {
+          return res.status(400).json({ message: 'Assignee must be an active authorized support staff or admin account.' });
+        }
+        ticket.assignedTo = assignee._id;
+      }
     }
-    if (replyMessage && String(replyMessage).trim()) {
+
+    if (typeof resolutionSummary === 'string' && resolutionSummary.trim()) {
+      ticket.resolutionSummary = resolutionSummary.trim().slice(0, 2000);
+    }
+
+    let escalatedNow = false;
+    if (escalate === true && !ticket.escalated) {
+      ticket.escalated = true;
+      ticket.escalatedAt = new Date();
+      ticket.escalatedBy = req.governance.userId;
+      ticket.escalationReason = String(escalationReason || '').trim().slice(0, 1000);
+      if (ticket.priority !== 'urgent') {
+        ticket.priority = 'urgent';
+      }
+      escalatedNow = true;
+    }
+
+    const cleanInternalNote = typeof internalNote === 'string' ? internalNote.trim().slice(0, 4000) : '';
+    if (cleanInternalNote) {
+      ticket.internalNotes.push({
+        authorId: req.governance.userId,
+        authorName: req.governance.user.full_name || req.governance.user.username || 'Support Staff',
+        authorRole: req.governance.role,
+        note: cleanInternalNote,
+      });
+    }
+
+    const cleanReply = typeof replyMessage === 'string' ? replyMessage.trim().slice(0, 4000) : '';
+    if (cleanReply) {
+      if (ticket.status === 'closed' && status !== 'closed') {
+        return res.status(400).json({ message: 'Cannot add a public reply to a closed ticket.' });
+      }
       ticket.replies.push({
         authorId: req.governance.userId,
         authorName: req.governance.user.full_name || req.governance.user.username || 'Support Staff',
         authorRole: req.governance.role,
         isStaffReply: true,
-        message: String(replyMessage).trim().slice(0, 4000),
+        message: cleanReply,
       });
       if (!status && ticket.status === 'open') {
         ticket.status = 'in_progress';
       }
     }
+
     ticket.lastActivityAt = new Date();
     await ticket.save();
+
+    const auditAction = escalatedNow
+      ? 'support_ticket_escalated'
+      : ticket.status !== prevStatus && ticket.status === 'resolved'
+        ? 'support_ticket_resolved'
+        : ticket.status !== prevStatus && ticket.status === 'closed'
+          ? 'support_ticket_closed'
+          : cleanInternalNote && !cleanReply && ticket.status === prevStatus
+            ? 'support_ticket_internal_note'
+            : assignedTo !== undefined && String(ticket.assignedTo || '') !== String(prevAssignedTo || '')
+              ? 'support_ticket_assigned'
+              : 'support_ticket_updated';
 
     await recordAuditLog({
       actorId: req.governance.userId,
       actorEmail: req.governance.user.email,
       actorRole: req.governance.role,
-      action: 'support_ticket_updated',
+      action: auditAction,
       category: 'report',
       targetType: 'support_ticket',
       targetId: String(ticket._id),
       targetLabel: `${ticket.ticketNumber}: ${ticket.subject}`,
-      metadata: { prevStatus, nextStatus: ticket.status, staffReply: Boolean(replyMessage) },
+      metadata: {
+        prevStatus,
+        nextStatus: ticket.status,
+        staffReply: Boolean(cleanReply),
+        internalNoteAdded: Boolean(cleanInternalNote),
+        escalated: ticket.escalated,
+        assignedTo: ticket.assignedTo ? String(ticket.assignedTo) : null,
+      },
       req,
     });
 
-    if (ticket.userId) {
-      notificationService.createNotification({
+    // Notify student ONLY on public reply or status change (never leak internal notes or internal-only assignment)
+    const statusChanged = ticket.status !== prevStatus;
+    if (ticket.userId && (cleanReply || statusChanged)) {
+      const latestReplyId = cleanReply ? ticket.replies[ticket.replies.length - 1]?._id : 'status';
+      await notificationService.createNotification({
         userId: ticket.userId,
         actorId: req.governance.userId,
         type: 'support_ticket_updated',
+        dedupKey: `support-staff-update:${ticket._id}:${ticket.status}:${latestReplyId}`,
         relatedContentId: ticket._id,
-        message: `Support ticket ${ticket.ticketNumber} was updated (${ticket.status.replace(/_/g, ' ')}).`,
-        actionUrl: '/support',
+        message: cleanReply
+          ? `Support replied on ${ticket.ticketNumber} (${ticket.status.replace(/_/g, ' ')}).`
+          : `Support ticket ${ticket.ticketNumber} status updated to ${ticket.status.replace(/_/g, ' ')}.`,
+        actionUrl: `/support/${ticket._id}`,
+      }).catch(() => {});
+    }
+
+    // Notify newly assigned staff agent if assigned by another staff member
+    const nextAssignedTo = ticket.assignedTo ? String(ticket.assignedTo) : null;
+    if (nextAssignedTo && nextAssignedTo !== prevAssignedTo && nextAssignedTo !== String(req.governance.userId)) {
+      await notificationService.createNotification({
+        userId: nextAssignedTo,
+        actorId: req.governance.userId,
+        type: 'support_ticket_updated',
+        dedupKey: `support-assigned:${ticket._id}:${nextAssignedTo}`,
+        relatedContentId: ticket._id,
+        message: `Support ticket ${ticket.ticketNumber} was assigned to you.`,
+        actionUrl: '/admin?section=support',
       }).catch(() => {});
     }
 
     const updated = await SupportTicket.findById(ticket._id)
       .populate('userId', 'full_name username email department')
       .populate('assignedTo', 'full_name username governanceRole')
+      .populate('escalatedBy', 'full_name username governanceRole')
       .lean();
     res.json({ ticket: updated });
   } catch (err) {
@@ -3614,7 +3784,187 @@ router.patch('/support-tickets/:id', requireAnyPermission('moderate_reports', 'v
   }
 });
 
-router.get('/feedback', requireAnyPermission('moderate_reports', 'view_users'), async (req, res) => {
+// Help Center Articles Administration
+router.get('/help-articles', requirePermission('moderate_reports'), async (_req, res) => {
+  try {
+    await ensureDefaultHelpArticlesSeeded();
+    const articles = await HelpArticle.find({})
+      .sort({ displayOrder: 1, updatedAt: -1 })
+      .lean();
+    const counts = await HelpArticleFeedback.find({
+      slug: { $in: articles.map((a) => a.slug) },
+    })
+      .select('slug helpfulCount notHelpfulCount')
+      .lean();
+    const countMap = new Map(counts.map((c) => [c.slug, c]));
+    res.json({
+      articles: articles.map((a) => ({
+        ...a,
+        helpfulCount: countMap.get(a.slug)?.helpfulCount || 0,
+        notHelpfulCount: countMap.get(a.slug)?.notHelpfulCount || 0,
+      })),
+      categories: HELP_CATEGORIES,
+    });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to load admin Help Center articles', error: err.message });
+  }
+});
+
+router.post('/help-articles', requirePermission('moderate_reports'), async (req, res) => {
+  try {
+    await ensureDefaultHelpArticlesSeeded();
+    const b = req.body || {};
+    const title = String(b.title || '').trim().slice(0, 180);
+    const summary = String(b.summary || '').trim().slice(0, 400);
+    const category = VALID_CATEGORY_IDS.includes(b.category) ? b.category : 'technical_issues';
+    const catMeta = HELP_CATEGORIES.find((c) => c.id === category);
+    const rawSlug = String(b.slug || title)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 120);
+
+    if (!title || !summary || !rawSlug) {
+      return res.status(400).json({ message: 'Title, summary, and valid slug are required.' });
+    }
+    const existing = await HelpArticle.findOne({ slug: rawSlug }).lean();
+    if (existing) {
+      return res.status(409).json({ message: `Help article with slug "${rawSlug}" already exists.` });
+    }
+
+    const bodyArr = Array.isArray(b.body)
+      ? b.body.map((p) => String(p || '').trim()).filter(Boolean).slice(0, 20)
+      : String(b.body || '')
+          .split(/\n{2,}/)
+          .map((p) => p.trim())
+          .filter(Boolean)
+          .slice(0, 20);
+
+    const status = ['draft', 'published', 'archived'].includes(b.status) ? b.status : 'draft';
+    const article = await HelpArticle.create({
+      slug: rawSlug,
+      category,
+      categoryLabel: catMeta ? catMeta.label : 'Technical Issues',
+      title,
+      summary,
+      body: bodyArr,
+      faqs: Array.isArray(b.faqs)
+        ? b.faqs
+            .filter((f) => f && f.q && f.a)
+            .map((f) => ({ q: String(f.q).trim().slice(0, 300), a: String(f.a).trim().slice(0, 1500) }))
+            .slice(0, 15)
+        : [],
+      routeHref: normalizeUrlOrEmpty(b.routeHref) || '/dashboard',
+      relatedSlugs: Array.isArray(b.relatedSlugs) ? b.relatedSlugs.map(String).slice(0, 6) : [],
+      status,
+      displayOrder: Number.isFinite(Number(b.displayOrder)) ? Number(b.displayOrder) : 100,
+      createdBy: req.governance.userId,
+      updatedBy: req.governance.userId,
+    });
+
+    await recordAuditLog({
+      actorId: req.governance.userId,
+      actorEmail: req.governance.user.email,
+      actorRole: req.governance.role,
+      action: 'help_article_created',
+      category: 'content',
+      targetType: 'help_article',
+      targetId: String(article._id),
+      targetLabel: `${article.slug} (${article.status})`,
+      req,
+    });
+
+    res.status(201).json({ article });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to create help article', error: err.message });
+  }
+});
+
+router.patch('/help-articles/:id', requirePermission('moderate_reports'), async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid help article ID' });
+    }
+    const article = await HelpArticle.findById(req.params.id);
+    if (!article) return res.status(404).json({ message: 'Help article not found' });
+
+    const b = req.body || {};
+    if (typeof b.title === 'string' && b.title.trim()) article.title = b.title.trim().slice(0, 180);
+    if (typeof b.summary === 'string' && b.summary.trim()) article.summary = b.summary.trim().slice(0, 400);
+    if (b.category && VALID_CATEGORY_IDS.includes(b.category)) {
+      article.category = b.category;
+      const catMeta = HELP_CATEGORIES.find((c) => c.id === b.category);
+      if (catMeta) article.categoryLabel = catMeta.label;
+    }
+    if (Array.isArray(b.body)) {
+      article.body = b.body.map((p) => String(p || '').trim()).filter(Boolean).slice(0, 20);
+    } else if (typeof b.body === 'string') {
+      article.body = b.body
+        .split(/\n{2,}/)
+        .map((p) => p.trim())
+        .filter(Boolean)
+        .slice(0, 20);
+    }
+    if (Array.isArray(b.faqs)) {
+      article.faqs = b.faqs
+        .filter((f) => f && f.q && f.a)
+        .map((f) => ({ q: String(f.q).trim().slice(0, 300), a: String(f.a).trim().slice(0, 1500) }))
+        .slice(0, 15);
+    }
+    if (typeof b.routeHref === 'string') {
+      article.routeHref = normalizeUrlOrEmpty(b.routeHref) || '/dashboard';
+    }
+    if (['draft', 'published', 'archived'].includes(b.status)) {
+      article.status = b.status;
+    }
+    article.updatedBy = req.governance.userId;
+    await article.save();
+
+    await recordAuditLog({
+      actorId: req.governance.userId,
+      actorEmail: req.governance.user.email,
+      actorRole: req.governance.role,
+      action: 'help_article_updated',
+      category: 'content',
+      targetType: 'help_article',
+      targetId: String(article._id),
+      targetLabel: `${article.slug} (${article.status})`,
+      req,
+    });
+
+    res.json({ article });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to update help article', error: err.message });
+  }
+});
+
+router.delete('/help-articles/:id', requirePermission('moderate_reports'), async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid help article ID' });
+    }
+    const article = await HelpArticle.findByIdAndDelete(req.params.id).lean();
+    if (!article) return res.status(404).json({ message: 'Help article not found' });
+
+    await recordAuditLog({
+      actorId: req.governance.userId,
+      actorEmail: req.governance.user.email,
+      actorRole: req.governance.role,
+      action: 'help_article_deleted',
+      category: 'content',
+      targetType: 'help_article',
+      targetId: String(article._id),
+      targetLabel: article.slug,
+      req,
+    });
+
+    res.json({ deleted: true, id: article._id });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to delete help article', error: err.message });
+  }
+});
+
+router.get('/feedback', requirePermission('moderate_reports'), async (req, res) => {
   try {
     const status = String(req.query.status || 'all');
     const category = String(req.query.category || 'all');
@@ -3641,7 +3991,7 @@ router.get('/feedback', requireAnyPermission('moderate_reports', 'view_users'), 
   }
 });
 
-router.patch('/feedback/:id', requireAnyPermission('moderate_reports', 'view_users'), async (req, res) => {
+router.patch('/feedback/:id', requirePermission('moderate_reports'), async (req, res) => {
   try {
     if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
       return res.status(400).json({ message: 'Invalid feedback ID' });

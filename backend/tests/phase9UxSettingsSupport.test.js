@@ -17,6 +17,8 @@ const UserSession = require('../models/UserSession');
 const Notification = require('../models/Notification');
 const NotificationPreference = require('../models/NotificationPreference');
 const AuthEvent = require('../models/AuthEvent');
+const SupportTicket = require('../models/SupportTicket');
+const HelpArticle = require('../models/HelpArticle');
 const { GovernanceAuditLog } = require('../models/GovernanceAuditLog');
 
 const authRoutes = require('../routes/auth');
@@ -657,5 +659,268 @@ describe('Phase 9: Onboarding, Preferences, Privacy, Sessions, Support & Lifecyc
     });
     expect(secNotif).toBeTruthy();
     expect(secNotif.metadata?.suppressedDuringQuietHours).toBeUndefined();
+  });
+
+  test('Phase 9D: Help Center draft isolation, support evidence uploads, duplicate/auth controls, private internal notes, escalation & staff RBAC', async () => {
+    const hashedPw = await bcrypt.hash('Password!123', 10);
+    const supportAgent = await User.create({
+      email: 'phase9d_agent@studenthub.test',
+      password: hashedPw,
+      username: 'phase9d_agent',
+      full_name: 'Support Specialist',
+      role: 'user',
+      governanceRole: 'support_staff',
+      isVerified: true,
+    });
+    const eventMgr = await User.create({
+      email: 'phase9d_evmgr@studenthub.test',
+      password: hashedPw,
+      username: 'phase9d_evmgr',
+      full_name: 'Event Coordinator',
+      role: 'user',
+      governanceRole: 'event_manager',
+      isVerified: true,
+    });
+
+    const tokenAgent = signSessionToken(supportAgent, 'sid_9d_agent');
+    const tokenEvMgr = signSessionToken(eventMgr, 'sid_9d_evmgr');
+
+    // 1. Help Center: 10 categories & draft article isolation
+    const catList = await request(app).get('/api/support/help-articles');
+    expect(catList.status).toBe(200);
+    expect(catList.body.categories.length).toBe(10);
+
+    // Non-support role rejected on admin help article management
+    const deniedArt = await request(app)
+      .post('/api/admin/governance/help-articles')
+      .set('Authorization', `Bearer ${tokenEvMgr}`)
+      .send({ title: 'Unauthorized Guide', category: 'technical_issues', summary: 'Should fail' });
+    expect(deniedArt.status).toBe(403);
+
+    // Support staff creates draft article -> NOT publicly exposed
+    const createDraft = await request(app)
+      .post('/api/admin/governance/help-articles')
+      .set('Authorization', `Bearer ${tokenAgent}`)
+      .send({
+        title: 'Internal Draft Troubleshooting Note',
+        category: 'technical_issues',
+        summary: 'Draft summary hidden from students',
+        body: 'Draft body only visible to staff',
+        status: 'draft',
+      });
+    expect(createDraft.status).toBe(201);
+    const draftSlug = createDraft.body.article.slug;
+
+    const publicSearchDraft = await request(app).get('/api/support/help-articles?q=Internal Draft Troubleshooting');
+    expect(publicSearchDraft.status).toBe(200);
+    expect(publicSearchDraft.body.articles.some((a) => a.slug === draftSlug)).toBe(false);
+
+    const publicDetailDraft = await request(app).get(`/api/support/help-articles/${draftSlug}`);
+    expect(publicDetailDraft.status).toBe(404);
+
+    // Publish draft -> becomes publicly searchable and readable
+    const pubArt = await request(app)
+      .patch(`/api/admin/governance/help-articles/${createDraft.body.article._id}`)
+      .set('Authorization', `Bearer ${tokenAgent}`)
+      .send({ status: 'published' });
+    expect(pubArt.status).toBe(200);
+
+    const publicDetailNow = await request(app).get(`/api/support/help-articles/${draftSlug}`);
+    expect(publicDetailNow.status).toBe(200);
+    expect(publicDetailNow.body.article.title).toBe('Internal Draft Troubleshooting Note');
+
+    // Clean up test article
+    const delArt = await request(app)
+      .delete(`/api/admin/governance/help-articles/${createDraft.body.article._id}`)
+      .set('Authorization', `Bearer ${tokenAgent}`);
+    expect(delArt.status).toBe(200);
+
+    // 2. Spoofed userId on ticket submission & short validation & duplicate prevention
+    const spoofedRes = await request(app)
+      .post('/api/support/tickets')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({
+        userId: studentB._id.toString(),
+        subject: 'Spoofed user ticket attempt',
+        description: 'Should be blocked with 403 immediately.',
+      });
+    expect(spoofedRes.status).toBe(403);
+
+    const shortRes = await request(app)
+      .post('/api/support/tickets')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ subject: 'Hi', description: 'Short' });
+    expect(shortRes.status).toBe(400);
+
+    // 3. Secure evidence attachment upload (PNG magic bytes pass; spoofed binary fails)
+    const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
+    const uploadOk = await request(app)
+      .post('/api/support/attachments')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .attach('file', pngBytes, 'screenshot.png');
+    expect(uploadOk.status).toBe(201);
+    const uploadedDocId = uploadOk.body.attachment.docId;
+    expect(uploadedDocId).toBeTruthy();
+
+    const fakeExeAsPng = Buffer.from([0x4d, 0x5a, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]); // MZ header with NUL
+    const uploadBad = await request(app)
+      .post('/api/support/attachments')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .attach('file', fakeExeAsPng, 'malicious.png');
+    expect(uploadBad.status).toBe(400);
+
+    // Student B cannot attach Student A's docId
+    const hijackAtt = await request(app)
+      .post('/api/support/tickets')
+      .set('Authorization', `Bearer ${tokenB}`)
+      .send({
+        subject: 'Hijack attachment test',
+        description: 'Attempting to attach someone else upload docId.',
+        attachments: [{ docId: uploadedDocId, label: 'Stolen', url: '/x' }],
+      });
+    expect(hijackAtt.status).toBe(403);
+
+    // Student A submits valid ticket with uploaded evidence
+    const tkCreate = await request(app)
+      .post('/api/support/tickets')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({
+        subject: 'Phase 9D Classroom screen-share error',
+        category: 'virtual_classrooms',
+        priority: 'high',
+        description: 'Screen share button shows permission error after joining lobby.',
+        attachments: [uploadOk.body.attachment],
+      });
+    expect(tkCreate.status).toBe(201);
+    const ticketId = tkCreate.body.ticket._id;
+
+    // Duplicate ticket submission within 10 minutes blocked (409)
+    const dupCreate = await request(app)
+      .post('/api/support/tickets')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({
+        subject: 'Phase 9D Classroom screen-share error',
+        category: 'virtual_classrooms',
+        description: 'Screen share button shows permission error again.',
+      });
+    expect(dupCreate.status).toBe(409);
+
+    // Attachment download isolation: Student A & support_staff allowed; Student B forbidden
+    const dlA = await request(app)
+      .get(`/api/support/attachments/${uploadedDocId}/download`)
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(dlA.status).toBe(200);
+    const dlAgent = await request(app)
+      .get(`/api/support/attachments/${uploadedDocId}/download`)
+      .set('Authorization', `Bearer ${tokenAgent}`);
+    expect(dlAgent.status).toBe(200);
+    const dlB = await request(app)
+      .get(`/api/support/attachments/${uploadedDocId}/download`)
+      .set('Authorization', `Bearer ${tokenB}`);
+    expect(dlB.status).toBe(403);
+
+    // 4. Support Staff RBAC + Private Internal Notes + Assignment + Escalation + Reply + Closed lifecycle
+    const deniedQueue = await request(app)
+      .get('/api/admin/governance/support-tickets')
+      .set('Authorization', `Bearer ${tokenEvMgr}`);
+    expect(deniedQueue.status).toBe(403);
+
+    // Clear prior notifications for studentA and supportAgent to verify exact Phase 9D notification dispatch
+    await Notification.deleteMany({ userId: { $in: [studentA._id, supportAgent._id] } });
+
+    // Agent adds private internal note + assigns to self (MUST NOT leak or notify student!)
+    const noteRes = await request(app)
+      .patch(`/api/admin/governance/support-tickets/${ticketId}`)
+      .set('Authorization', `Bearer ${tokenAgent}`)
+      .send({
+        assignedTo: supportAgent._id.toString(),
+        internalNote: 'Confirmed WebRTC permissions bug on Safari 17; keep internal.',
+      });
+    expect(noteRes.status).toBe(200);
+    expect(noteRes.body.ticket.internalNotes.length).toBe(1);
+
+    const studentNotifAfterInternal = await Notification.countDocuments({
+      userId: studentA._id,
+      type: 'support_ticket_updated',
+    });
+    expect(studentNotifAfterInternal).toBe(0);
+
+    // Student fetches ticket detail -> internalNotes is stripped!
+    const studentDetail = await request(app)
+      .get(`/api/support/tickets/${ticketId}`)
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(studentDetail.status).toBe(200);
+    expect(studentDetail.body.ticket.internalNotes).toBeUndefined();
+    expect(studentDetail.body.ticket.escalationReason).toBeUndefined();
+
+    // Agent escalates and replies publicly
+    const escalateRes = await request(app)
+      .patch(`/api/admin/governance/support-tickets/${ticketId}`)
+      .set('Authorization', `Bearer ${tokenAgent}`)
+      .send({
+        escalate: true,
+        escalationReason: 'Requires media server ICE configuration check',
+        replyMessage: 'We have escalated your classroom issue to engineering.',
+      });
+    expect(escalateRes.status).toBe(200);
+    expect(escalateRes.body.ticket.escalated).toBe(true);
+    expect(escalateRes.body.ticket.priority).toBe('urgent');
+    expect(escalateRes.body.ticket.status).toBe('in_progress');
+
+    // Queue filter checks ('mine' & 'escalated')
+    const mineQueue = await request(app)
+      .get('/api/admin/governance/support-tickets?queue=mine')
+      .set('Authorization', `Bearer ${tokenAgent}`);
+    expect(mineQueue.status).toBe(200);
+    expect(mineQueue.body.tickets.some((t) => String(t._id) === String(ticketId))).toBe(true);
+
+    // Student replies -> triggers notification to assigned support agent
+    await NotificationPreference.findOneAndUpdate(
+      { user_id: supportAgent._id },
+      { $set: { 'quiet_hours.enabled': false } },
+      { upsert: true }
+    );
+    const studentReply = await request(app)
+      .post(`/api/support/tickets/${ticketId}/replies`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ message: 'Happens on both Wi-Fi and mobile hotspot.' });
+    expect(studentReply.status).toBe(201);
+    expect(studentReply.body.ticket.internalNotes).toBeUndefined();
+    expect(studentReply.body.ticket.replies.length).toBe(2);
+
+    const agentNotifs = await Notification.find({ userId: supportAgent._id, type: 'support_ticket_updated' }).lean();
+    expect(agentNotifs.length).toBeGreaterThanOrEqual(1);
+
+    // Agent closes ticket -> further reopening or transition out of closed is blocked
+    const closeRes = await request(app)
+      .patch(`/api/admin/governance/support-tickets/${ticketId}`)
+      .set('Authorization', `Bearer ${tokenAgent}`)
+      .send({ status: 'closed', resolutionSummary: 'Resolved ICE relay timeout.' });
+    expect(closeRes.status).toBe(200);
+    expect(closeRes.body.ticket.status).toBe('closed');
+
+    const badTransition = await request(app)
+      .patch(`/api/admin/governance/support-tickets/${ticketId}`)
+      .set('Authorization', `Bearer ${tokenAgent}`)
+      .send({ status: 'open' });
+    expect(badTransition.status).toBe(400);
+
+    const closedReopen = await request(app)
+      .post(`/api/support/tickets/${ticketId}/reopen`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ reason: 'Try reopening closed ticket' });
+    expect(closedReopen.status).toBe(400);
+
+    // Audit records exist for assign/internal_note/escalate/close/help_article
+    const audits = await GovernanceAuditLog.find({
+      actorId: supportAgent._id,
+      action: { $in: ['support_ticket_escalated', 'support_ticket_closed', 'help_article_created', 'support_ticket_assigned', 'support_ticket_internal_note'] },
+    }).lean();
+    expect(audits.length).toBeGreaterThanOrEqual(4);
+
+    // Cleanup disk test upload cleanly
+    const cleanTicket = await SupportTicket.findById(ticketId).lean();
+    expect(cleanTicket.attachments.length).toBe(1);
+    await HelpArticle.deleteMany({ slug: draftSlug });
   });
 });
