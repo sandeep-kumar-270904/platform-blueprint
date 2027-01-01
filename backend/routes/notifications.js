@@ -1,4 +1,5 @@
 const express = require('express');
+const mongoose = require('mongoose');
 const router = express.Router();
 const Notification = require('../models/Notification');
 const auth = require('../middleware/auth');
@@ -6,16 +7,18 @@ const auth = require('../middleware/auth');
 // GET /api/notifications - Get logged-in user's notifications
 router.get('/', auth, async (req, res) => {
   try {
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 20;
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
     const skip = (page - 1) * limit;
 
-    const notifications = await Notification.find({ userId: req.user.id })
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limit);
-      
-    const total = await Notification.countDocuments({ userId: req.user.id });
+    const [notifications, total] = await Promise.all([
+      Notification.find({ userId: req.user.id })
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+      Notification.countDocuments({ userId: req.user.id })
+    ]);
     
     res.json({
       notifications,
@@ -40,11 +43,14 @@ router.get('/unread-count', auth, async (req, res) => {
 // PUT /api/notifications/:id/read - Mark one as read
 router.put('/:id/read', auth, async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid notification identifier' });
+    }
     const notification = await Notification.findOneAndUpdate(
       { _id: req.params.id, userId: req.user.id },
       { isRead: true },
       { returnDocument: 'after' }
-    );
+    ).lean();
     
     if (!notification) {
       return res.status(404).json({ message: 'Notification not found' });

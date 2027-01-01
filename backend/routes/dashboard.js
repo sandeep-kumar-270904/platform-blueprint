@@ -77,16 +77,16 @@ router.get('/summary', authMiddleware, async (req, res) => {
       return res.json(cachedData);
     }
 
-    // Parallel fetch with graceful degradation
+    // Parallel fetch with graceful degradation (selective field projections + lean reads)
     const results = await Promise.allSettled([
-      Note.find({ user_id: userId }), // 0: Notes
+      Note.find({ user_id: userId }).select('views downloads').lean(), // 0: Notes
       Idea.countDocuments({ user_id: userId }), // 1: Ideas
       StudyGroup.countDocuments({ memberships: { $elemMatch: { user: userId, status: 'active' } } }), // 2: Teams
       Notification.countDocuments({ userId: userId, isRead: false }), // 3: Notifications
-      QuizAttempt.find({ user: userId, status: 'completed' }), // 4: Quizzes
+      QuizAttempt.find({ user: userId, status: 'completed' }).select('percentageScore').lean(), // 4: Quizzes
       ClassroomParticipant.countDocuments({ user_id: userId, status: { $in: ['attending', 'registered', 'waitlisted'] } }), // 5: Classrooms
       EventRSVP.countDocuments({ userId: userId }), // 6: Events
-      UserActivity.find({ user_id: userId }).sort({ date: 1 }).lean() // 7: Streak/Activity
+      UserActivity.find({ user_id: userId }).select('date').sort({ date: 1 }).lean() // 7: Streak/Activity
     ]);
 
     // Extract results safely
@@ -183,8 +183,8 @@ router.get('/stats', authMiddleware, (req, res) => {
 router.get('/creators-summary', authMiddleware, async (req, res) => {
   try {
     const userId = await getTargetUserId(req);
-    const user = await User.findById(userId).select('creatorFollowers');
-    const allWork = await CreatorContent.find({ userId, status: { $ne: 'removed' } }).select('status views likes');
+    const user = await User.findById(userId).select('creatorFollowers').lean();
+    const allWork = await CreatorContent.find({ userId, status: { $ne: 'removed' } }).select('status views likes').lean();
     
     const totalPiecesPublished = allWork.filter(c => c.status === 'published').length;
     const totalViews = allWork.reduce((sum, c) => sum + (c.views || 0), 0);

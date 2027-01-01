@@ -225,8 +225,12 @@ const notificationSchema = new mongoose.Schema({
   metadata: { type: mongoose.Schema.Types.Mixed }
 }, { timestamps: true });
 
-notificationSchema.index({ userId: 1, isRead: 1 });
+notificationSchema.index({ userId: 1, isRead: 1, createdAt: -1 });
 notificationSchema.index({ userId: 1, createdAt: -1 }); // Fast retrieval for paginated timeline
+notificationSchema.index(
+  { userId: 1, dedupKey: 1 },
+  { partialFilterExpression: { dedupKey: { $type: 'string' } } }
+);
 notificationSchema.index({ deliveryChannels: 1, emailStatus: 1, emailLockedUntil: 1 }); // Fast worker queries
 
 module.exports = mongoose.model('Notification', notificationSchema);

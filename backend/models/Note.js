@@ -100,6 +100,7 @@ const NoteSchema = new mongoose.Schema({
   }
 });
 
+NoteSchema.index({ user_id: 1, created_at: -1 });
 NoteSchema.index({ moderationStatus: 1, created_at: -1 });
 NoteSchema.index({ created_at: -1 });
 
