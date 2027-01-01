@@ -30,6 +30,7 @@ import {
   QUICK_JUMP_SUBROUTES,
 } from "@/config/navigation";
 import { useRecentModules } from "@/hooks/useRecentModules";
+import { API_ORIGIN } from "@/lib/api";
 
 interface CommandPaletteProps {
   open: boolean;
@@ -83,10 +84,14 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
     const timer = setTimeout(async () => {
       setIsSearching(true);
       try {
-        const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:5000";
+        const token = localStorage.getItem("token");
         const res = await fetch(
-          `${apiUrl}/api/search?q=${encodeURIComponent(trimmed)}`,
-          { signal: controller.signal }
+          `${API_ORIGIN}/api/search?q=${encodeURIComponent(trimmed)}`,
+          {
+            signal: controller.signal,
+            credentials: "include",
+            headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+          }
         );
         if (res.ok) {
           const data = await res.json();

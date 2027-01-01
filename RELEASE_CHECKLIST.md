@@ -26,7 +26,7 @@ Run locally via `npm run verify` (mirrors `.github/workflows/ci.yml`):
 3. Lint & types: `npm run lint` (`0` errors) and `npm run typecheck` (`tsc --noEmit`)
 4. Backend syntax check: `npm run check:backend`
 5. Frontend tests: `npm run test` (`26` Vitest files / `118` tests)
-6. Backend CI tests: `cd backend && npm run test:ci` (`31` Jest suites / `152` tests with `--runInBand`)
+6. Backend CI tests: `cd backend && npm run test:ci` (`37` Jest suites / `172` tests with `--runInBand`)
 7. Production bundle: `npm run build` producing `dist/index.html` and `dist/sw.js`
 
 ---

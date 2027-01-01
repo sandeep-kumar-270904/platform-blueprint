@@ -28,7 +28,7 @@ const BrainstormSession = require('./models/BrainstormSession');
 const { requestContextMiddleware } = require('./middleware/requestContext');
 const { errorHandler } = require('./middleware/errorHandler');
 const { createHealthHandlers } = require('./config/health');
-const { getSessionSecret, validateDeploymentSecrets } = require('./config/secrets');
+const { getSessionSecret, validateDeploymentSecrets, isDeployedEnv } = require('./config/secrets');
 const { validateStartupEnv, isCronDisabled } = require('./config/env');
 const { corsOriginValidator } = require('./config/cors');
 const {
@@ -226,7 +226,8 @@ connectDB().then(async () => {
       }
     }
 
-    // Seed Mock Interview Professionals
+    // Seed Mock Interview Professionals (development only — never create @test.com accounts in deployed environments)
+    if (!isDeployedEnv() && process.env.NODE_ENV !== 'test') {
     const User = require('./models/User');
     const MentorProfile = require('./models/MentorProfile');
     const mockInterviewerCount = await MentorProfile.countDocuments({ expertise: 'Technical Interview' });
@@ -299,12 +300,14 @@ connectDB().then(async () => {
       ]);
       console.log('Seeded Mock Interview professionals.');
     }
+    }
 
     const Event = require('./models/Event');
 
     // --- 24-Hour Event Reminder Cron Job ---
-    // Runs every hour (3600000 ms)
-    setInterval(async () => {
+    // Runs every hour (3600000 ms) when background crons are enabled
+    if (!isCronDisabled()) {
+    legacyHourlyCronTimer = setInterval(async () => {
       try {
         const EventRegistration = require('./models/EventRegistration');
         const notificationService = require('./services/notificationService');
@@ -424,6 +427,7 @@ connectDB().then(async () => {
 
       // --- Mentor Booking Auto-Completion Cron Job ---
       try {
+        const UserActivity = require('./models/UserActivity');
         const Report = require('./models/Report');
         const DailyReminder = require('./models/SentReminder');
         const notificationService = require('./services/notificationService');
@@ -543,6 +547,8 @@ connectDB().then(async () => {
         console.error('Error in Notification cleanup cron:', err);
       }
     }, 60 * 60 * 1000); // Check every hour
+    if (typeof legacyHourlyCronTimer.unref === 'function') legacyHourlyCronTimer.unref();
+    }
   } catch (err) {
     console.error('Seed events error:', err);
   }
@@ -605,6 +611,7 @@ app.use((req, res, next) => {
 app.get('/', (req, res) => res.send('Student Hub backend is running'));
 
 let isShuttingDown = false;
+let legacyHourlyCronTimer = null;
 const { handleLivenessProbe, handleReadinessProbe } = createHealthHandlers({
   getIsShuttingDown: () => isShuttingDown,
   connection: mongoose.connection,
@@ -1639,6 +1646,10 @@ const shutdown = (signal) => {
   isShuttingDown = true;
   logger.info(`Received ${signal || 'shutdown'} signal, draining HTTP and Socket.IO connections...`);
   try {
+    if (legacyHourlyCronTimer) {
+      clearInterval(legacyHourlyCronTimer);
+      legacyHourlyCronTimer = null;
+    }
     stopAnnouncementCron();
     require('./services/cronService').stop();
   } catch {

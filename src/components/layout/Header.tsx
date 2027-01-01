@@ -277,14 +277,14 @@ export const Header = () => {
           {/* Center: Clean Grouped Top Navigation (>= 1024px) */}
           <nav
             aria-label="Primary navigation"
-            className="hidden lg:flex items-center justify-center gap-5 xl:gap-7 min-w-0"
+            className="hidden lg:flex items-center justify-center gap-4 xl:gap-6 min-w-0"
           >
             {user && (
               <Link
                 to="/dashboard"
                 aria-current={location.pathname === "/dashboard" ? "page" : undefined}
                 className={cn(
-                  "text-[13px] font-medium tracking-[-0.01em] shrink-0 px-1.5 py-1 transition-colors",
+                  "text-[13px] font-medium tracking-[-0.01em] whitespace-nowrap shrink-0 px-2 py-1 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
                   location.pathname === "/dashboard"
                     ? "text-primary font-semibold"
                     : "text-foreground/80 hover:text-foreground dark:text-slate-300 dark:hover:text-white"
@@ -306,7 +306,7 @@ export const Header = () => {
                     <NavigationMenuItem>
                       <NavigationMenuTrigger
                         className={cn(
-                          "text-[13px] font-medium tracking-[-0.01em] h-8 px-1.5 bg-transparent hover:bg-transparent focus:bg-transparent data-[active]:bg-transparent data-[state=open]:bg-transparent data-[state=open]:text-foreground/55 transition-colors",
+                          "text-[13px] font-medium tracking-[-0.01em] whitespace-nowrap h-8 px-2 bg-transparent hover:bg-transparent focus:bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary data-[active]:bg-transparent data-[state=open]:bg-transparent data-[state=open]:text-foreground/55 transition-colors",
                           isActiveGroup
                             ? "text-primary font-semibold"
                             : "text-foreground/85 hover:text-foreground dark:text-slate-300 dark:hover:text-white"
@@ -562,39 +562,6 @@ export const Header = () => {
                   <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                   <span>Ask AI</span>
                 </Button>
-                <div className="space-y-1.5 pt-2 border-t border-border">
-              <h3 className="px-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Account &amp; Support
-              </h3>
-              {user && (
-                <Link
-                  to="/settings"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center gap-2 rounded-lg px-3 py-2.5 min-h-11 text-sm font-medium text-foreground hover:bg-muted"
-                >
-                  <Settings className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                  <span>Settings &amp; Profile</span>
-                </Link>
-              )}
-              <Link
-                to="/help"
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center gap-2 rounded-lg px-3 py-2.5 min-h-11 text-sm font-medium text-foreground hover:bg-muted"
-              >
-                <HelpCircle className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                <span>Help Center</span>
-              </Link>
-              {user && (
-                <Link
-                  to="/support"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center gap-2 rounded-lg px-3 py-2.5 min-h-11 text-sm font-medium text-foreground hover:bg-muted"
-                >
-                  <LifeBuoy className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                  <span>Support &amp; Feedback</span>
-                </Link>
-              )}
-            </div>
 
             {isAdmin && (
                   <Button
@@ -694,39 +661,7 @@ export const Header = () => {
                         </Link>
                       </DropdownMenuItem>
                     )}
-                    <div className="space-y-1.5 pt-2 border-t border-border">
-              <h3 className="px-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Account &amp; Support
-              </h3>
-              {user && (
-                <Link
-                  to="/settings"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center gap-2 rounded-lg px-3 py-2.5 min-h-11 text-sm font-medium text-foreground hover:bg-muted"
-                >
-                  <Settings className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                  <span>Settings &amp; Profile</span>
-                </Link>
-              )}
-              <Link
-                to="/help"
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center gap-2 rounded-lg px-3 py-2.5 min-h-11 text-sm font-medium text-foreground hover:bg-muted"
-              >
-                <HelpCircle className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                <span>Help Center</span>
-              </Link>
-              {user && (
-                <Link
-                  to="/support"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center gap-2 rounded-lg px-3 py-2.5 min-h-11 text-sm font-medium text-foreground hover:bg-muted"
-                >
-                  <LifeBuoy className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                  <span>Support &amp; Feedback</span>
-                </Link>
-              )}
-            </div>
+                    <DropdownMenuSeparator />
 
             {isAdmin && (
                       <DropdownMenuItem asChild className="p-2.5">

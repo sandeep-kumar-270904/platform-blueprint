@@ -57,6 +57,12 @@ const getIceServers = (): RTCIceServer[] => {
   ];
 };
 
+const isTurnServerConfigured = (servers: RTCIceServer[]): boolean =>
+  servers.some((entry) => {
+    const urls = Array.isArray(entry.urls) ? entry.urls : [entry.urls];
+    return urls.some((u) => typeof u === "string" && /^turns?:/i.test(u.trim()));
+  });
+
 export const useWebRTCRoom = ({
   classroomId,
   socket,
@@ -657,5 +663,6 @@ export const useWebRTCRoom = ({
     audioLevel,
     permissionError,
     networkQuality,
+    turnConfigured: isTurnServerConfigured(getIceServers()),
   };
 };

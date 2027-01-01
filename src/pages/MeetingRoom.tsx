@@ -767,6 +767,14 @@ const MeetingRoom = () => {
                 </div>
               )}
 
+              {!webrtc.turnConfigured && webrtc.networkQuality === "poor" && (
+                <div className="rounded-xl bg-amber-500/15 border border-amber-500/30 px-3.5 py-2 text-xs text-amber-200 flex items-center justify-between gap-2 shrink-0">
+                  <span>
+                    Direct P2P media connection is degraded and no TURN relay server is configured (VITE_ICE_SERVERS_JSON). Strict campus firewalls or symmetric NAT may block direct audio/video.
+                  </span>
+                </div>
+              )}
+
               {/* Active Screen Share Stage if presenting locally or remotely */}
               {(webrtc.screenSharing && webrtc.screenStream) || remoteScreenPeer ? (
                 <div className="grid grid-cols-1 lg:grid-cols-4 gap-3 flex-1 min-h-0">
