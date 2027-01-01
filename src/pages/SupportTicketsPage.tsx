@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Header } from "@/components/layout/Header";
 import { SectionHeader } from "@/components/ui/section-header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,14 +11,33 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
-import { BookOpen, LifeBuoy, Loader2, MessageSquarePlus, RefreshCw, Send } from "lucide-react";
+import {
+  AlertTriangle,
+  BookOpen,
+  Download,
+  ExternalLink,
+  LifeBuoy,
+  Loader2,
+  MessageSquarePlus,
+  Paperclip,
+  RefreshCw,
+  Send,
+  ShieldAlert,
+  X,
+} from "lucide-react";
+import api from "@/lib/api";
+import { formatRegionalDateTime } from "@/lib/dateFormat";
+import { safeHref } from "@/lib/safeUrl";
 import {
   createSupportTicket,
   fetchMyProductFeedback,
+  fetchMySupportTicketById,
   fetchMySupportTickets,
   reopenSupportTicket,
   replySupportTicket,
   submitProductFeedback,
+  SupportAttachmentPayload,
+  uploadSupportAttachment,
 } from "@/hooks/usePhase9Ux";
 
 const TICKET_STATUS_VARIANT: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
@@ -29,27 +48,88 @@ const TICKET_STATUS_VARIANT: Record<string, "default" | "secondary" | "destructi
   closed: "outline",
 };
 
+async function triggerAttachmentDownload(att: SupportAttachmentPayload) {
+  const safe = safeHref(att.url, { allowRelative: true });
+  if (!safe || safe === "#") {
+    toast.error("Attachment URL is invalid.");
+    return;
+  }
+  if (safe.startsWith("/api/support/attachments/") || safe.includes("/api/support/attachments/")) {
+    try {
+      const apiRelPath = safe.startsWith("/api/") ? safe.replace(/^\/api/, "") : safe;
+      const res = await api.get(apiRelPath, { responseType: "blob" });
+      const blobUrl = URL.createObjectURL(res.data);
+      const a = document.createElement("a");
+      a.href = blobUrl;
+      a.download = att.label || "evidence";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(blobUrl);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Failed to download attachment.");
+    }
+    return;
+  }
+  window.open(safe, "_blank", "noopener,noreferrer");
+}
+
+function AttachmentChips({ attachments }: { attachments?: SupportAttachmentPayload[] }) {
+  if (!Array.isArray(attachments) || attachments.length === 0) return null;
+  return (
+    <div className="flex flex-wrap gap-1.5 pt-1">
+      {attachments.map((att, idx) => {
+        const isApiUpload = att.url?.includes("/api/support/attachments/");
+        return (
+          <button
+            key={`${att.docId || att.url}-${idx}`}
+            type="button"
+            onClick={() => triggerAttachmentDownload(att)}
+            className="inline-flex items-center gap-1 rounded-md border bg-muted/40 px-2 py-1 text-[11px] hover:bg-muted transition"
+          >
+            {isApiUpload ? <Download className="h-3 w-3" /> : <ExternalLink className="h-3 w-3" />}
+            <span className="truncate max-w-[180px]">{att.label || "Attachment"}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function SupportTicketsPage() {
+  const { id: routeTicketId } = useParams<{ id?: string }>();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTab = searchParams.get("tab") === "feedback" ? "feedback" : "support";
   const [activeTab, setActiveTab] = useState(initialTab);
 
   // Support tickets state
   const [tickets, setTickets] = useState<any[]>([]);
+  const [statusFilter, setStatusFilter] = useState("all");
   const [selectedTicket, setSelectedTicket] = useState<any>(null);
+  const [deepLinkError, setDeepLinkError] = useState<string | null>(null);
   const [loadingTickets, setLoadingTickets] = useState(true);
+
   const [subject, setSubject] = useState("");
   const [category, setCategory] = useState("technical_issue");
   const [priority, setPriority] = useState("medium");
   const [description, setDescription] = useState("");
   const [attachmentUrl, setAttachmentUrl] = useState("");
+  const [uploadedAttachments, setUploadedAttachments] = useState<SupportAttachmentPayload[]>([]);
+  const [uploadingCreateAtt, setUploadingCreateAtt] = useState(false);
   const [creatingTicket, setCreatingTicket] = useState(false);
+
   const [replyText, setReplyText] = useState("");
+  const [replyAttachments, setReplyAttachments] = useState<SupportAttachmentPayload[]>([]);
+  const [uploadingReplyAtt, setUploadingReplyAtt] = useState(false);
   const [replying, setReplying] = useState(false);
+  const [reopenReason, setReopenReason] = useState("");
 
   // Feedback state
   const [feedbackList, setFeedbackList] = useState<any[]>([]);
-  const [fbCategory, setFbCategory] = useState<"feature_request" | "ui_feedback" | "bug_report" | "general_suggestion">("feature_request");
+  const [fbCategory, setFbCategory] = useState<
+    "feature_request" | "ui_feedback" | "bug_report" | "general_suggestion"
+  >("feature_request");
   const [fbTitle, setFbTitle] = useState("");
   const [fbDesc, setFbDesc] = useState("");
   const [fbRating, setFbRating] = useState<string>("5");
@@ -58,46 +138,100 @@ export default function SupportTicketsPage() {
 
   const loadAll = useCallback(async () => {
     setLoadingTickets(true);
+    setDeepLinkError(null);
     try {
       const [tRes, fRes] = await Promise.all([
-        fetchMySupportTickets({ limit: 25 }),
+        fetchMySupportTickets({ status: statusFilter, limit: 25 }),
         fetchMyProductFeedback({ limit: 25 }),
       ]);
-      setTickets(tRes.tickets || []);
+      const list = tRes.tickets || [];
+      setTickets(list);
       setFeedbackList(fRes.feedback || []);
-      if (tRes.tickets?.length) {
+
+      if (routeTicketId) {
+        const inList = list.find((t: any) => t._id === routeTicketId);
+        if (inList) {
+          setSelectedTicket(inList);
+        } else {
+          try {
+            const single = await fetchMySupportTicketById(routeTicketId);
+            setSelectedTicket(single.ticket);
+          } catch (err: any) {
+            setSelectedTicket(null);
+            setDeepLinkError(
+              err?.response?.data?.message || "This support ticket could not be accessed."
+            );
+          }
+        }
+      } else if (list.length > 0) {
         setSelectedTicket((prev: any) =>
-          prev ? tRes.tickets.find((t: any) => t._id === prev._id) || tRes.tickets[0] : tRes.tickets[0]
+          prev ? list.find((t: any) => t._id === prev._id) || list[0] : list[0]
         );
+      } else {
+        setSelectedTicket(null);
       }
     } catch {
       toast.error("Failed to load support history.");
     } finally {
       setLoadingTickets(false);
     }
-  }, []);
+  }, [statusFilter, routeTicketId]);
 
   useEffect(() => {
     loadAll();
   }, [loadAll]);
 
+  const handleFileUpload = async (
+    file: File | null,
+    target: "create" | "reply"
+  ) => {
+    if (!file) return;
+    if (target === "create") setUploadingCreateAtt(true);
+    else setUploadingReplyAtt(true);
+    try {
+      const res = await uploadSupportAttachment(file);
+      if (target === "create") {
+        setUploadedAttachments((prev) => [...prev.slice(0, 4), res.attachment]);
+      } else {
+        setReplyAttachments((prev) => [...prev.slice(0, 4), res.attachment]);
+      }
+      toast.success(`Attached "${res.attachment.label}"`);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Failed to upload evidence file.");
+    } finally {
+      if (target === "create") setUploadingCreateAtt(false);
+      else setUploadingReplyAtt(false);
+    }
+  };
+
   const handleCreateTicket = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (subject.trim().length < 4 || description.trim().length < 10) {
+      toast.error("Please enter a subject (4+ chars) and description (10+ chars).");
+      return;
+    }
     setCreatingTicket(true);
     try {
+      const combinedAttachments: SupportAttachmentPayload[] = [...uploadedAttachments];
+      if (attachmentUrl.trim()) {
+        combinedAttachments.push({ label: "Reference Link", url: attachmentUrl.trim() });
+      }
       const res = await createSupportTicket({
-        subject,
+        subject: subject.trim(),
         category,
         priority,
-        description,
-        attachments: attachmentUrl.trim() ? [{ label: "Reference Link", url: attachmentUrl.trim() }] : [],
+        description: description.trim(),
+        attachments: combinedAttachments,
       });
       toast.success(`Support ticket ${res.ticket.ticketNumber} created.`);
       setSubject("");
       setDescription("");
       setAttachmentUrl("");
+      setUploadedAttachments([]);
       setTickets((prev) => [res.ticket, ...prev]);
       setSelectedTicket(res.ticket);
+      setDeepLinkError(null);
+      navigate(`/support/${res.ticket._id}`, { replace: true });
     } catch (err: any) {
       toast.error(err?.response?.data?.message || "Could not submit support ticket.");
     } finally {
@@ -110,8 +244,12 @@ export default function SupportTicketsPage() {
     if (!selectedTicket || !replyText.trim()) return;
     setReplying(true);
     try {
-      const res = await replySupportTicket(selectedTicket._id, { message: replyText.trim() });
+      const res = await replySupportTicket(selectedTicket._id, {
+        message: replyText.trim(),
+        attachments: replyAttachments,
+      });
       setReplyText("");
+      setReplyAttachments([]);
       setSelectedTicket(res.ticket);
       setTickets((prev) => prev.map((t) => (t._id === res.ticket._id ? res.ticket : t)));
       toast.success("Reply added to ticket.");
@@ -125,7 +263,11 @@ export default function SupportTicketsPage() {
   const handleReopen = async () => {
     if (!selectedTicket) return;
     try {
-      const res = await reopenSupportTicket(selectedTicket._id, "Issue recurred");
+      const res = await reopenSupportTicket(
+        selectedTicket._id,
+        reopenReason.trim() || "Issue recurred"
+      );
+      setReopenReason("");
       setSelectedTicket(res.ticket);
       setTickets((prev) => prev.map((t) => (t._id === res.ticket._id ? res.ticket : t)));
       toast.success("Support ticket reopened.");
@@ -163,7 +305,7 @@ export default function SupportTicketsPage() {
       <main id="main-content" className="container mx-auto px-4 sm:px-6 lg:px-8 py-8 pt-24 space-y-6">
         <SectionHeader
           title="Support & Product Feedback"
-          description="Open support requests, track replies, or submit private product suggestions to StudentHub."
+          description="Open support requests, upload supporting evidence, track replies, or submit private product suggestions."
           actions={
             <Button variant="outline" size="sm" asChild>
               <Link to="/help">
@@ -201,7 +343,14 @@ export default function SupportTicketsPage() {
                   <form onSubmit={handleCreateTicket} className="space-y-3">
                     <div className="space-y-1">
                       <Label htmlFor="tk-subject">Subject *</Label>
-                      <Input id="tk-subject" value={subject} onChange={(e) => setSubject(e.target.value)} required placeholder="Cannot access placement drive pass" />
+                      <Input
+                        id="tk-subject"
+                        value={subject}
+                        onChange={(e) => setSubject(e.target.value)}
+                        required
+                        minLength={4}
+                        placeholder="Cannot access placement drive pass"
+                      />
                     </div>
                     <div className="grid grid-cols-2 gap-2.5">
                       <div className="space-y-1">
@@ -237,11 +386,60 @@ export default function SupportTicketsPage() {
                     </div>
                     <div className="space-y-1">
                       <Label htmlFor="tk-desc">Description *</Label>
-                      <Textarea id="tk-desc" rows={4} value={description} onChange={(e) => setDescription(e.target.value)} required placeholder="Include clear steps or context..." />
+                      <Textarea
+                        id="tk-desc"
+                        rows={4}
+                        value={description}
+                        onChange={(e) => setDescription(e.target.value)}
+                        required
+                        minLength={10}
+                        placeholder="Include clear steps or context..."
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="tk-file">Upload Evidence (Image, PDF, Doc, TXT up to 5MB)</Label>
+                      <div className="flex items-center gap-2">
+                        <Input
+                          id="tk-file"
+                          type="file"
+                          accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.doc,.docx,.txt,.csv"
+                          disabled={uploadingCreateAtt || uploadedAttachments.length >= 5}
+                          onChange={(e) => {
+                            const f = e.target.files?.[0] || null;
+                            handleFileUpload(f, "create");
+                            e.target.value = "";
+                          }}
+                        />
+                        {uploadingCreateAtt && <Loader2 className="h-4 w-4 animate-spin shrink-0" />}
+                      </div>
+                      {uploadedAttachments.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          {uploadedAttachments.map((att, idx) => (
+                            <Badge key={idx} variant="secondary" className="gap-1 text-[11px]">
+                              <Paperclip className="h-3 w-3" />
+                              <span className="max-w-[140px] truncate">{att.label}</span>
+                              <button
+                                type="button"
+                                aria-label={`Remove ${att.label}`}
+                                onClick={() =>
+                                  setUploadedAttachments((prev) => prev.filter((_, i) => i !== idx))
+                                }
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            </Badge>
+                          ))}
+                        </div>
+                      )}
                     </div>
                     <div className="space-y-1">
-                      <Label htmlFor="tk-att">Attachment / Screenshot URL (Optional)</Label>
-                      <Input id="tk-att" value={attachmentUrl} onChange={(e) => setAttachmentUrl(e.target.value)} placeholder="https://..." />
+                      <Label htmlFor="tk-att">Or External Reference Link (Optional)</Label>
+                      <Input
+                        id="tk-att"
+                        value={attachmentUrl}
+                        onChange={(e) => setAttachmentUrl(e.target.value)}
+                        placeholder="https://..."
+                      />
                     </div>
                     <Button type="submit" className="w-full" disabled={creatingTicket}>
                       {creatingTicket && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
@@ -253,17 +451,59 @@ export default function SupportTicketsPage() {
 
               {/* My Tickets & Conversation */}
               <div className="lg:col-span-2 space-y-4">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="font-semibold text-sm">My Support Tickets</h3>
-                  <Button size="sm" variant="outline" onClick={loadAll}>
-                    <RefreshCw className="h-3.5 w-3.5 mr-1" /> Refresh
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    <Select value={statusFilter} onValueChange={setStatusFilter}>
+                      <SelectTrigger aria-label="Filter tickets by status" className="h-8 w-[160px] text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All Statuses</SelectItem>
+                        <SelectItem value="open">Open</SelectItem>
+                        <SelectItem value="in_progress">In Progress</SelectItem>
+                        <SelectItem value="waiting_for_user">Waiting for User</SelectItem>
+                        <SelectItem value="resolved">Resolved</SelectItem>
+                        <SelectItem value="closed">Closed</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <Button size="sm" variant="outline" onClick={loadAll}>
+                      <RefreshCw className="h-3.5 w-3.5 mr-1" /> Refresh
+                    </Button>
+                  </div>
                 </div>
 
+                {deepLinkError && (
+                  <Card className="border-destructive/40 bg-destructive/5">
+                    <CardContent className="p-4 flex items-center justify-between gap-3 text-sm">
+                      <div className="flex items-center gap-2 text-destructive">
+                        <ShieldAlert className="h-4 w-4 shrink-0" />
+                        <span>{deepLinkError}</span>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setDeepLinkError(null);
+                          navigate("/support", { replace: true });
+                        }}
+                      >
+                        Back to My Tickets
+                      </Button>
+                    </CardContent>
+                  </Card>
+                )}
+
                 {loadingTickets ? (
-                  <Card><CardContent className="p-6 text-sm text-muted-foreground">Loading tickets...</CardContent></Card>
-                ) : tickets.length === 0 ? (
-                  <Card><CardContent className="p-6 text-sm text-muted-foreground">You have not opened any support tickets yet.</CardContent></Card>
+                  <Card>
+                    <CardContent className="p-6 text-sm text-muted-foreground">Loading tickets...</CardContent>
+                  </Card>
+                ) : tickets.length === 0 && !selectedTicket ? (
+                  <Card>
+                    <CardContent className="p-6 text-sm text-muted-foreground">
+                      No support tickets found for this filter.
+                    </CardContent>
+                  </Card>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
@@ -271,16 +511,32 @@ export default function SupportTicketsPage() {
                         <button
                           key={t._id}
                           type="button"
-                          onClick={() => setSelectedTicket(t)}
+                          onClick={() => {
+                            setSelectedTicket(t);
+                            setDeepLinkError(null);
+                            navigate(`/support/${t._id}`, { replace: true });
+                          }}
                           className={`w-full text-left rounded-lg border p-3 transition ${
-                            selectedTicket?._id === t._id ? "border-primary bg-primary/5 ring-1 ring-primary" : "hover:bg-muted/40"
+                            selectedTicket?._id === t._id
+                              ? "border-primary bg-primary/5 ring-1 ring-primary"
+                              : "hover:bg-muted/40"
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-xs font-mono text-muted-foreground">{t.ticketNumber}</span>
-                            <Badge variant={TICKET_STATUS_VARIANT[t.status] || "outline"} className="text-[10px] capitalize">
-                              {String(t.status).replace(/_/g, " ")}
-                            </Badge>
+                            <div className="flex items-center gap-1">
+                              {t.escalated && (
+                                <Badge variant="destructive" className="text-[10px]">
+                                  Escalated
+                                </Badge>
+                              )}
+                              <Badge
+                                variant={TICKET_STATUS_VARIANT[t.status] || "outline"}
+                                className="text-[10px] capitalize"
+                              >
+                                {String(t.status).replace(/_/g, " ")}
+                              </Badge>
+                            </div>
                           </div>
                           <div className="font-medium text-sm mt-1 truncate">{t.subject}</div>
                           <div className="text-[11px] text-muted-foreground mt-0.5 capitalize">
@@ -292,39 +548,106 @@ export default function SupportTicketsPage() {
 
                     {selectedTicket && (
                       <Card>
-                        <CardHeader className="pb-3">
-                          <div className="flex items-center justify-between gap-2">
-                            <Badge variant="outline">{selectedTicket.ticketNumber}</Badge>
-                            <Badge variant={TICKET_STATUS_VARIANT[selectedTicket.status] || "outline"} className="capitalize">
-                              {String(selectedTicket.status).replace(/_/g, " ")}
+                        <CardHeader className="pb-3 space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <Badge variant="outline" className="font-mono">
+                              {selectedTicket.ticketNumber}
                             </Badge>
+                            <div className="flex items-center gap-1.5">
+                              {selectedTicket.escalated && (
+                                <Badge variant="destructive" className="text-[10px] gap-1">
+                                  <AlertTriangle className="h-3 w-3" /> Escalated
+                                </Badge>
+                              )}
+                              <Badge
+                                variant={TICKET_STATUS_VARIANT[selectedTicket.status] || "outline"}
+                                className="capitalize"
+                              >
+                                {String(selectedTicket.status).replace(/_/g, " ")}
+                              </Badge>
+                            </div>
                           </div>
-                          <CardTitle className="text-base pt-1">{selectedTicket.subject}</CardTitle>
-                          <CardDescription>{selectedTicket.description}</CardDescription>
+                          <CardTitle className="text-base">{selectedTicket.subject}</CardTitle>
+                          <CardDescription className="whitespace-pre-wrap">
+                            {selectedTicket.description}
+                          </CardDescription>
+                          <div className="text-[11px] text-muted-foreground flex flex-wrap gap-x-3 gap-y-1">
+                            <span>Priority: {selectedTicket.priority}</span>
+                            {selectedTicket.assignedTo && (
+                              <span>
+                                Assigned to:{" "}
+                                {selectedTicket.assignedTo.full_name ||
+                                  selectedTicket.assignedTo.username ||
+                                  "Support Agent"}
+                              </span>
+                            )}
+                            {selectedTicket.createdAt && (
+                              <span>Opened {formatRegionalDateTime(selectedTicket.createdAt)}</span>
+                            )}
+                          </div>
+                          <AttachmentChips attachments={selectedTicket.attachments} />
                         </CardHeader>
+
                         <CardContent className="space-y-3">
-                          <div className="space-y-2 max-h-60 overflow-y-auto">
+                          {selectedTicket.resolutionSummary && (
+                            <div className="rounded-md border border-emerald-500/30 bg-emerald-500/5 p-2.5 text-xs space-y-1">
+                              <div className="font-semibold text-emerald-700 dark:text-emerald-300">
+                                Resolution Summary
+                              </div>
+                              <p>{selectedTicket.resolutionSummary}</p>
+                            </div>
+                          )}
+
+                          <div className="space-y-2 max-h-64 overflow-y-auto">
                             {(selectedTicket.replies || []).map((r: any, i: number) => (
                               <div
                                 key={r._id || i}
-                                className={`rounded-md border p-2.5 text-xs ${r.isStaffReply ? "bg-primary/5 border-primary/30" : "bg-muted/20"}`}
+                                className={`rounded-md border p-2.5 text-xs space-y-1 ${
+                                  r.isStaffReply ? "bg-primary/5 border-primary/30" : "bg-muted/20"
+                                }`}
                               >
-                                <div className="flex justify-between font-medium mb-1">
-                                  <span>{r.authorName} {r.isStaffReply ? "(Support Staff)" : "(You)"}</span>
-                                  <span className="text-muted-foreground">{new Date(r.createdAt).toLocaleString()}</span>
+                                <div className="flex justify-between gap-2 font-medium">
+                                  <span>
+                                    {r.authorName} {r.isStaffReply ? "(Support Staff)" : "(You)"}
+                                  </span>
+                                  <span className="text-muted-foreground shrink-0">
+                                    {formatRegionalDateTime(r.createdAt)}
+                                  </span>
                                 </div>
-                                <p>{r.message}</p>
+                                <p className="whitespace-pre-wrap">{r.message}</p>
+                                <AttachmentChips attachments={r.attachments} />
                               </div>
                             ))}
                           </div>
 
                           {selectedTicket.status === "resolved" && (
-                            <Button size="sm" variant="outline" onClick={handleReopen}>
-                              Reopen Resolved Ticket
-                            </Button>
+                            <div className="space-y-2 pt-2 border-t">
+                              <Input
+                                value={reopenReason}
+                                onChange={(e) => setReopenReason(e.target.value)}
+                                placeholder="Reason for reopening (optional)..."
+                              />
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[11px] text-muted-foreground">
+                                  Reopens used: {selectedTicket.reopenedCount || 0} / 3
+                                </span>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={(selectedTicket.reopenedCount || 0) >= 3}
+                                  onClick={handleReopen}
+                                >
+                                  Reopen Resolved Ticket
+                                </Button>
+                              </div>
+                            </div>
                           )}
 
-                          {selectedTicket.status !== "closed" && (
+                          {selectedTicket.status === "closed" ? (
+                            <p className="text-xs text-muted-foreground pt-2 border-t">
+                              This ticket is closed. Open a new support request if you need further help.
+                            </p>
+                          ) : (
                             <form onSubmit={handleSendReply} className="space-y-2 pt-2 border-t">
                               <Textarea
                                 rows={2}
@@ -332,9 +655,44 @@ export default function SupportTicketsPage() {
                                 onChange={(e) => setReplyText(e.target.value)}
                                 placeholder="Add a reply or clarification..."
                               />
-                              <Button type="submit" size="sm" disabled={replying || !replyText.trim()}>
-                                <Send className="h-3.5 w-3.5 mr-1.5" /> Reply
-                              </Button>
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer hover:text-foreground">
+                                  <Paperclip className="h-3.5 w-3.5" />
+                                  <span>{uploadingReplyAtt ? "Uploading..." : "Attach Evidence"}</span>
+                                  <input
+                                    type="file"
+                                    className="sr-only"
+                                    accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.doc,.docx,.txt,.csv"
+                                    disabled={uploadingReplyAtt || replyAttachments.length >= 5}
+                                    onChange={(e) => {
+                                      const f = e.target.files?.[0] || null;
+                                      handleFileUpload(f, "reply");
+                                      e.target.value = "";
+                                    }}
+                                  />
+                                </label>
+                                <Button type="submit" size="sm" disabled={replying || !replyText.trim()}>
+                                  <Send className="h-3.5 w-3.5 mr-1.5" /> Reply
+                                </Button>
+                              </div>
+                              {replyAttachments.length > 0 && (
+                                <div className="flex flex-wrap gap-1.5">
+                                  {replyAttachments.map((att, idx) => (
+                                    <Badge key={idx} variant="secondary" className="gap-1 text-[11px]">
+                                      <span>{att.label}</span>
+                                      <button
+                                        type="button"
+                                        aria-label={`Remove ${att.label}`}
+                                        onClick={() =>
+                                          setReplyAttachments((prev) => prev.filter((_, i) => i !== idx))
+                                        }
+                                      >
+                                        <X className="h-3 w-3" />
+                                      </button>
+                                    </Badge>
+                                  ))}
+                                </div>
+                              )}
                             </form>
                           )}
                         </CardContent>
@@ -417,7 +775,9 @@ export default function SupportTicketsPage() {
                       <div key={fb._id} className="rounded-md border p-3 space-y-1 text-sm">
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-medium">{fb.title}</span>
-                          <Badge variant="outline" className="capitalize text-[10px]">{String(fb.status).replace("_", " ")}</Badge>
+                          <Badge variant="outline" className="capitalize text-[10px]">
+                            {String(fb.status).replace("_", " ")}
+                          </Badge>
                         </div>
                         <p className="text-xs text-muted-foreground">{fb.description}</p>
                         {fb.adminNote && (

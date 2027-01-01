@@ -473,7 +473,9 @@ const App = () => {
           <Route path="/settings/notifications" element={<ProtectedRoute><NotificationSettings /></ProtectedRoute>} />
           <Route path="/settings/account" element={<ProtectedRoute><AccountSettings /></ProtectedRoute>} />
           <Route path="/help" element={<HelpCenterPage />} />
+          <Route path="/help/:slug" element={<HelpCenterPage />} />
           <Route path="/support" element={<ProtectedRoute><SupportTicketsPage /></ProtectedRoute>} />
+          <Route path="/support/:id" element={<ProtectedRoute><SupportTicketsPage /></ProtectedRoute>} />
           <Route path="/feedback" element={<ProtectedRoute><SupportTicketsPage /></ProtectedRoute>} />
           <Route path="/institutions/scholarships/:id/allocation" element={<ProtectedRoute><InstitutionAllocation /></ProtectedRoute>} />
 

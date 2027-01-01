@@ -171,6 +171,25 @@ vi.mock("@/hooks/usePhase9Ux", () => ({
     categories: [{ id: "all", label: "All Topics" }, { id: "getting_started", label: "Getting Started" }],
   }),
   voteHelpArticle: (...args: any[]) => mockVoteHelpArticle(...args),
+  fetchHelpArticleBySlug: vi.fn().mockResolvedValue({
+    article: {
+      slug: "getting-started-onboarding",
+      category: "getting_started",
+      categoryLabel: "Getting Started",
+      title: "Getting Started & Personalizing Your Command Center",
+      summary: "Complete or resume onboarding steps.",
+      routeHref: "/onboarding",
+      relatedSlugs: [],
+      body: ["Use /onboarding to set your academic stage and learning goals."],
+      faqs: [{ q: "Can I skip?", a: "Yes, optional steps can be skipped." }],
+      helpfulCount: 3,
+      notHelpfulCount: 0,
+    },
+    relatedArticles: [],
+  }),
+  uploadSupportAttachment: vi.fn().mockResolvedValue({
+    attachment: { docId: "doc_1", label: "evidence.png", url: "/api/support/attachments/doc_1/download" },
+  }),
   fetchMySupportTickets: vi.fn().mockResolvedValue({
     tickets: [
       {
@@ -187,6 +206,18 @@ vi.mock("@/hooks/usePhase9Ux", () => ({
     total: 1,
     page: 1,
     pages: 1,
+  }),
+  fetchMySupportTicketById: vi.fn().mockResolvedValue({
+    ticket: {
+      _id: "tk_1",
+      ticketNumber: "SH-1001",
+      subject: "Issue uploading transcript",
+      category: "technical_issue",
+      priority: "medium",
+      status: "open",
+      description: "Upload timed out.",
+      replies: [],
+    },
   }),
   createSupportTicket: (...args: any[]) => mockCreateSupportTicket(...args),
   replySupportTicket: vi.fn().mockResolvedValue({ ticket: {} }),
@@ -205,10 +236,33 @@ vi.mock("@/hooks/usePhase9Ux", () => ({
         description: "Help logging in",
         userId: { full_name: "Alex", email: "alex@studenthub.test" },
         replies: [],
+        internalNotes: [{ _id: "in_1", authorName: "Agent", authorRole: "support_staff", note: "Private check" }],
       },
     ],
+    staffAgents: [{ _id: "ag_1", full_name: "Support Agent", governanceRole: "support_staff" }],
   }),
   updateAdminSupportTicket: (...args: any[]) => mockUpdateAdminTicket(...args),
+  fetchAdminHelpArticles: vi.fn().mockResolvedValue({
+    articles: [
+      {
+        _id: "art_1",
+        slug: "getting-started-onboarding",
+        category: "getting_started",
+        categoryLabel: "Getting Started",
+        title: "Getting Started & Personalizing Your Command Center",
+        summary: "Guide overview",
+        status: "published",
+        helpfulCount: 3,
+        notHelpfulCount: 0,
+      },
+    ],
+    categories: [{ id: "getting_started", label: "Getting Started" }],
+  }),
+  createAdminHelpArticle: vi.fn().mockResolvedValue({
+    article: { _id: "art_2", slug: "new-draft", title: "New Draft", category: "getting_started", categoryLabel: "Getting Started", summary: "Draft", status: "draft" },
+  }),
+  updateAdminHelpArticle: vi.fn().mockResolvedValue({ article: { _id: "art_1", status: "draft" } }),
+  deleteAdminHelpArticle: vi.fn().mockResolvedValue({ deleted: true, id: "art_1" }),
   fetchAdminProductFeedback: vi.fn().mockResolvedValue({
     feedback: [
       {
@@ -410,5 +464,19 @@ describe("Phase 9 Frontend UX, Onboarding, Preferences, Help & Support", () => {
     const learningChip = screen.getByRole("checkbox", { name: /Learning Workspace/i });
     fireEvent.keyDown(learningChip, { key: " " });
     expect(learningChip.getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("Phase 9D: Support Staff workspace displays private internal notes, staff assignment, and escalation controls", async () => {
+    wrap(<GovernanceSupportFeedbackPanel />);
+    await waitFor(() => expect(screen.getByText(/Private Internal Notes/i)).toBeTruthy());
+    expect(screen.getByText(/Private check/i)).toBeTruthy();
+    expect(screen.getByLabelText(/Assign ticket/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Escalate/i }));
+    await waitFor(() =>
+      expect(mockUpdateAdminTicket).toHaveBeenCalledWith("tk_1", {
+        escalate: true,
+        escalationReason: "Escalated for specialist review",
+      })
+    );
   });
 });

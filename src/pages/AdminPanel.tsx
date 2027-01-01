@@ -309,7 +309,7 @@ const AdminPanel = () => {
           id: "support",
           label: "Support & Feedback",
           icon: LifeBuoy,
-          show: hasPermission("moderate_reports") || hasPermission("view_users"),
+          show: hasPermission("moderate_reports"),
         },
       ],
     },

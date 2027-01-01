@@ -1,46 +1,116 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
+  createAdminHelpArticle,
+  deleteAdminHelpArticle,
+  fetchAdminHelpArticles,
   fetchAdminProductFeedback,
   fetchAdminSupportTickets,
+  updateAdminHelpArticle,
   updateAdminProductFeedback,
   updateAdminSupportTicket,
 } from "@/hooks/usePhase9Ux";
-import { Loader2, LifeBuoy, MessageSquarePlus, RefreshCw, Send } from "lucide-react";
+import { useAuth } from "@/hooks/useAuth";
+import api from "@/lib/api";
+import { formatRegionalDateTime } from "@/lib/dateFormat";
+import { safeHref } from "@/lib/safeUrl";
+import {
+  AlertTriangle,
+  BookOpen,
+  Download,
+  ExternalLink,
+  LifeBuoy,
+  Loader2,
+  Lock,
+  MessageSquarePlus,
+  Plus,
+  RefreshCw,
+  Send,
+  Trash2,
+} from "lucide-react";
 import { toast } from "sonner";
 
+async function downloadStaffAttachment(url: string, label: string) {
+  const safe = safeHref(url, { allowRelative: true });
+  if (!safe || safe === "#") return;
+  if (safe.includes("/api/support/attachments/")) {
+    try {
+      const apiPath = safe.startsWith("/api/") ? safe.replace(/^\/api/, "") : safe;
+      const res = await api.get(apiPath, { responseType: "blob" });
+      const blobUrl = URL.createObjectURL(res.data);
+      const a = document.createElement("a");
+      a.href = blobUrl;
+      a.download = label || "evidence";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(blobUrl);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Failed to download attachment.");
+    }
+    return;
+  }
+  window.open(safe, "_blank", "noopener,noreferrer");
+}
+
 export const GovernanceSupportFeedbackPanel = () => {
-  const [tab, setTab] = useState<"tickets" | "feedback">("tickets");
+  const { user } = useAuth();
+  const [tab, setTab] = useState<"tickets" | "articles" | "feedback">("tickets");
   const [ticketsLoading, setTicketsLoading] = useState(true);
   const [feedbackLoading, setFeedbackLoading] = useState(true);
+  const [articlesLoading, setArticlesLoading] = useState(true);
+
   const [tickets, setTickets] = useState<any[]>([]);
+  const [staffAgents, setStaffAgents] = useState<any[]>([]);
   const [feedbackItems, setFeedbackItems] = useState<any[]>([]);
+  const [helpArticles, setHelpArticles] = useState<any[]>([]);
+  const [helpCategories, setHelpCategories] = useState<Array<{ id: string; label: string }>>([]);
+
+  const [queueFilter, setQueueFilter] = useState<"all" | "mine" | "unassigned" | "escalated">("all");
   const [statusFilter, setStatusFilter] = useState("");
+  const [priorityFilter, setPriorityFilter] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
+  const [escalationDrafts, setEscalationDrafts] = useState<Record<string, string>>({});
+  const [resolutionDrafts, setResolutionDrafts] = useState<Record<string, string>>({});
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
-  const loadTickets = async () => {
+  // Help article composer
+  const [newArtTitle, setNewArtTitle] = useState("");
+  const [newArtCategory, setNewArtCategory] = useState("technical_issues");
+  const [newArtSummary, setNewArtSummary] = useState("");
+  const [newArtBody, setNewArtBody] = useState("");
+  const [newArtRoute, setNewArtRoute] = useState("/support");
+  const [newArtStatus, setNewArtStatus] = useState<"draft" | "published">("draft");
+  const [savingArt, setSavingArt] = useState(false);
+
+  const loadTickets = useCallback(async () => {
     setTicketsLoading(true);
     try {
       const data = await fetchAdminSupportTickets({
+        queue: queueFilter,
         status: statusFilter || undefined,
+        priority: priorityFilter || undefined,
         q: searchQuery.trim() || undefined,
       });
       setTickets(data.tickets || []);
+      if (Array.isArray(data.staffAgents)) setStaffAgents(data.staffAgents);
     } catch (err: any) {
       toast.error(err?.response?.data?.message || "Could not load support tickets");
     } finally {
       setTicketsLoading(false);
     }
-  };
+  }, [queueFilter, statusFilter, priorityFilter, searchQuery]);
 
-  const loadFeedback = async () => {
+  const loadFeedback = useCallback(async () => {
     setFeedbackLoading(true);
     try {
       const data = await fetchAdminProductFeedback();
@@ -50,16 +120,39 @@ export const GovernanceSupportFeedbackPanel = () => {
     } finally {
       setFeedbackLoading(false);
     }
-  };
+  }, []);
+
+  const loadArticles = useCallback(async () => {
+    setArticlesLoading(true);
+    try {
+      const data = await fetchAdminHelpArticles();
+      setHelpArticles(data.articles || []);
+      if (data.categories?.length) setHelpCategories(data.categories);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Could not load help articles");
+    } finally {
+      setArticlesLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     loadTickets();
     loadFeedback();
+    loadArticles();
   }, []);
 
   const handleTicketUpdate = async (
     ticketId: string,
-    payload: { status?: string; priority?: string; replyMessage?: string }
+    payload: {
+      status?: string;
+      priority?: string;
+      assignedTo?: string | null;
+      replyMessage?: string;
+      internalNote?: string;
+      escalate?: boolean;
+      escalationReason?: string;
+      resolutionSummary?: string;
+    }
   ) => {
     setUpdatingId(ticketId);
     try {
@@ -67,6 +160,12 @@ export const GovernanceSupportFeedbackPanel = () => {
       setTickets((prev) => prev.map((t) => (t._id === ticketId ? res.ticket : t)));
       if (payload.replyMessage) {
         setReplyDrafts((prev) => ({ ...prev, [ticketId]: "" }));
+      }
+      if (payload.internalNote) {
+        setNoteDrafts((prev) => ({ ...prev, [ticketId]: "" }));
+      }
+      if (payload.escalate) {
+        setEscalationDrafts((prev) => ({ ...prev, [ticketId]: "" }));
       }
       toast.success("Support ticket updated");
     } catch (err: any) {
@@ -89,15 +188,60 @@ export const GovernanceSupportFeedbackPanel = () => {
     }
   };
 
+  const handleCreateArticle = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newArtTitle.trim() || !newArtSummary.trim()) return;
+    setSavingArt(true);
+    try {
+      const res = await createAdminHelpArticle({
+        title: newArtTitle.trim(),
+        category: newArtCategory,
+        summary: newArtSummary.trim(),
+        body: newArtBody.trim() || newArtSummary.trim(),
+        routeHref: newArtRoute.trim() || "/support",
+        status: newArtStatus,
+      });
+      setHelpArticles((prev) => [res.article, ...prev]);
+      setNewArtTitle("");
+      setNewArtSummary("");
+      setNewArtBody("");
+      toast.success(`Help article "${res.article.title}" saved as ${res.article.status}.`);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Failed to create Help Center article.");
+    } finally {
+      setSavingArt(false);
+    }
+  };
+
+  const handleArticleStatusChange = async (id: string, status: "draft" | "published" | "archived") => {
+    try {
+      const res = await updateAdminHelpArticle(id, { status });
+      setHelpArticles((prev) => prev.map((a) => (a._id === id ? res.article : a)));
+      toast.success(`Article marked as ${status}.`);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Failed to update article status.");
+    }
+  };
+
+  const handleDeleteArticle = async (id: string) => {
+    try {
+      await deleteAdminHelpArticle(id);
+      setHelpArticles((prev) => prev.filter((a) => a._id !== id));
+      toast.success("Help article deleted.");
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Failed to delete article.");
+    }
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold flex items-center gap-2">
-            <LifeBuoy className="h-5 w-5 text-primary" /> Support Tickets &amp; Product Feedback
+            <LifeBuoy className="h-5 w-5 text-primary" /> Support Staff Workspace &amp; Help Center
           </h2>
           <p className="text-sm text-muted-foreground">
-            Triage student help requests, reply cleanly, and review private product feedback submissions.
+            Triage student tickets, assign agents, add private internal notes, escalate cases, and publish Help articles.
           </p>
         </div>
         <Button
@@ -106,6 +250,7 @@ export const GovernanceSupportFeedbackPanel = () => {
           onClick={() => {
             loadTickets();
             loadFeedback();
+            loadArticles();
           }}
         >
           <RefreshCw className="h-4 w-4 mr-1.5" /> Refresh
@@ -115,18 +260,31 @@ export const GovernanceSupportFeedbackPanel = () => {
       <Tabs value={tab} onValueChange={(v) => setTab(v as any)}>
         <TabsList>
           <TabsTrigger value="tickets">Support Tickets ({tickets.length})</TabsTrigger>
+          <TabsTrigger value="articles">Help Center Articles ({helpArticles.length})</TabsTrigger>
           <TabsTrigger value="feedback">Product Feedback ({feedbackItems.length})</TabsTrigger>
         </TabsList>
 
         <TabsContent value="tickets" className="space-y-4 mt-4">
           <div className="flex flex-wrap gap-2">
+            <select
+              aria-label="Support queue filter"
+              className="h-10 px-3 rounded-md border bg-background text-sm"
+              value={queueFilter}
+              onChange={(e) => setQueueFilter(e.target.value as any)}
+            >
+              <option value="all">All Queues</option>
+              <option value="mine">Assigned to Me</option>
+              <option value="unassigned">Unassigned</option>
+              <option value="escalated">Escalated</option>
+            </select>
             <Input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search ticket subject or description..."
+              placeholder="Search ticket #, subject, description..."
               className="max-w-xs"
             />
             <select
+              aria-label="Filter status"
               className="h-10 px-3 rounded-md border bg-background text-sm"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
@@ -138,8 +296,20 @@ export const GovernanceSupportFeedbackPanel = () => {
               <option value="resolved">Resolved</option>
               <option value="closed">Closed</option>
             </select>
+            <select
+              aria-label="Filter priority"
+              className="h-10 px-3 rounded-md border bg-background text-sm"
+              value={priorityFilter}
+              onChange={(e) => setPriorityFilter(e.target.value)}
+            >
+              <option value="">All priorities</option>
+              <option value="urgent">Urgent</option>
+              <option value="high">High</option>
+              <option value="medium">Medium</option>
+              <option value="low">Low</option>
+            </select>
             <Button variant="secondary" onClick={loadTickets}>
-              Filter
+              Apply
             </Button>
           </div>
 
@@ -155,70 +325,433 @@ export const GovernanceSupportFeedbackPanel = () => {
             </Card>
           ) : (
             <div className="space-y-4">
-              {tickets.map((ticket) => (
-                <Card key={ticket._id}>
-                  <CardHeader className="pb-3">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div>
-                        <CardTitle className="text-base">{ticket.subject}</CardTitle>
-                        <CardDescription>
-                          {ticket.userId?.full_name || ticket.userId?.username || "Student"} (
-                          {ticket.userId?.email || "—"}) · Category: {ticket.category}
-                        </CardDescription>
+              {tickets.map((ticket) => {
+                const isClosed = ticket.status === "closed";
+                return (
+                  <Card key={ticket._id} className={ticket.escalated ? "border-destructive/40" : ""}>
+                    <CardHeader className="pb-3">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge variant="outline" className="font-mono text-[11px]">
+                              {ticket.ticketNumber}
+                            </Badge>
+                            {ticket.escalated && (
+                              <Badge variant="destructive" className="text-[10px] gap-1">
+                                <AlertTriangle className="h-3 w-3" /> Escalated
+                              </Badge>
+                            )}
+                            <Badge variant="secondary" className="text-[10px] capitalize">
+                              {ticket.priority}
+                            </Badge>
+                          </div>
+                          <CardTitle className="text-base">{ticket.subject}</CardTitle>
+                          <CardDescription>
+                            {ticket.userId?.full_name || ticket.userId?.username || "Student"} (
+                            {ticket.userId?.email || "—"}) · Category:{" "}
+                            {String(ticket.category).replace(/_/g, " ")}
+                          </CardDescription>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <select
+                            aria-label="Assign ticket"
+                            className="h-8 px-2 rounded-md border bg-background text-xs"
+                            value={ticket.assignedTo?._id || ticket.assignedTo || ""}
+                            disabled={updatingId === ticket._id}
+                            onChange={(e) =>
+                              handleTicketUpdate(ticket._id, {
+                                assignedTo: e.target.value || null,
+                              })
+                            }
+                          >
+                            <option value="">Unassigned</option>
+                            {staffAgents.map((agent) => (
+                              <option key={agent._id} value={agent._id}>
+                                {agent.full_name || agent.username || agent.email} (
+                                {agent.governanceRole || "admin"})
+                              </option>
+                            ))}
+                          </select>
+                          {user?.id && (ticket.assignedTo?._id || ticket.assignedTo) !== user.id && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-8 text-xs"
+                              disabled={updatingId === ticket._id}
+                              onClick={() =>
+                                handleTicketUpdate(ticket._id, { assignedTo: user.id })
+                              }
+                            >
+                              Assign to Me
+                            </Button>
+                          )}
+                          <select
+                            aria-label="Ticket status"
+                            className="h-8 px-2 rounded-md border bg-background text-xs"
+                            value={ticket.status}
+                            disabled={updatingId === ticket._id || isClosed}
+                            onChange={(e) =>
+                              handleTicketUpdate(ticket._id, { status: e.target.value })
+                            }
+                          >
+                            <option value="open">Open</option>
+                            <option value="in_progress">In Progress</option>
+                            <option value="waiting_for_user">Waiting for User</option>
+                            <option value="resolved">Resolved</option>
+                            <option value="closed">Closed</option>
+                          </select>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <Badge variant="outline">{ticket.priority}</Badge>
-                        <select
-                          aria-label="Ticket status"
-                          className="h-8 px-2 rounded-md border bg-background text-xs"
-                          value={ticket.status}
-                          disabled={updatingId === ticket._id}
-                          onChange={(e) => handleTicketUpdate(ticket._id, { status: e.target.value })}
-                        >
-                          <option value="open">Open</option>
-                          <option value="in_progress">In Progress</option>
-                          <option value="waiting_for_user">Waiting for User</option>
-                          <option value="resolved">Resolved</option>
-                          <option value="closed">Closed</option>
-                        </select>
-                      </div>
-                    </div>
-                  </CardHeader>
-                  <CardContent className="space-y-3">
-                    <p className="text-sm whitespace-pre-wrap">{ticket.description}</p>
-                    {Array.isArray(ticket.replies) && ticket.replies.length > 0 && (
-                      <div className="space-y-2 border-t pt-3">
-                        {ticket.replies.slice(-3).map((rep: any, idx: number) => (
-                          <div key={rep._id || idx} className="rounded-lg border bg-muted/30 p-2.5 text-xs">
-                            <span className="font-semibold">
-                              {rep.isStaffReply || rep.authorRole === "staff" ? rep.authorName || "Support Staff" : "Student"}:
-                            </span>{" "}
-                            <span>{rep.message}</span>
+                    </CardHeader>
+
+                    <CardContent className="space-y-4">
+                      <p className="text-sm whitespace-pre-wrap">{ticket.description}</p>
+
+                      {Array.isArray(ticket.attachments) && ticket.attachments.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {ticket.attachments.map((att: any, idx: number) => (
+                            <button
+                              key={idx}
+                              type="button"
+                              onClick={() => downloadStaffAttachment(att.url, att.label)}
+                              className="inline-flex items-center gap-1 rounded-md border bg-muted/40 px-2 py-1 text-[11px] hover:bg-muted"
+                            >
+                              {att.url?.includes("/api/support/attachments/") ? (
+                                <Download className="h-3 w-3" />
+                              ) : (
+                                <ExternalLink className="h-3 w-3" />
+                              )}
+                              <span>{att.label || "Evidence"}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      {ticket.escalated && ticket.escalationReason && (
+                        <div className="rounded-md border border-destructive/30 bg-destructive/5 p-2.5 text-xs">
+                          <span className="font-semibold text-destructive">Escalation Reason: </span>
+                          <span>{ticket.escalationReason}</span>
+                        </div>
+                      )}
+
+                      {Array.isArray(ticket.replies) && ticket.replies.length > 0 && (
+                        <div className="space-y-2 border-t pt-3">
+                          <p className="text-xs font-semibold text-muted-foreground">
+                            Public Conversation ({ticket.replies.length})
+                          </p>
+                          {ticket.replies.slice(-5).map((rep: any, idx: number) => (
+                            <div
+                              key={rep._id || idx}
+                              className={`rounded-lg border p-2.5 text-xs ${
+                                rep.isStaffReply || rep.authorRole === "staff"
+                                  ? "bg-primary/5 border-primary/25"
+                                  : "bg-muted/30"
+                              }`}
+                            >
+                              <div className="flex justify-between gap-2 font-semibold mb-0.5">
+                                <span>
+                                  {rep.isStaffReply ? `${rep.authorName || "Support Staff"} (Staff)` : rep.authorName || "Student"}
+                                </span>
+                                <span className="text-muted-foreground font-normal">
+                                  {formatRegionalDateTime(rep.createdAt)}
+                                </span>
+                              </div>
+                              <p className="whitespace-pre-wrap">{rep.message}</p>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Private Internal Staff Notes */}
+                      <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 space-y-2">
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
+                          <Lock className="h-3.5 w-3.5" />
+                          <span>Private Internal Notes ({(ticket.internalNotes || []).length}) — Staff Only</span>
+                        </div>
+                        {(ticket.internalNotes || []).map((n: any, idx: number) => (
+                          <div key={n._id || idx} className="rounded border bg-background/80 p-2 text-xs">
+                            <div className="flex justify-between gap-2 font-medium text-muted-foreground">
+                              <span>
+                                {n.authorName} ({n.authorRole})
+                              </span>
+                              <span>{formatRegionalDateTime(n.createdAt)}</span>
+                            </div>
+                            <p className="mt-0.5 whitespace-pre-wrap">{n.note}</p>
                           </div>
                         ))}
+                        <div className="flex gap-2">
+                          <Input
+                            value={noteDrafts[ticket._id] || ""}
+                            onChange={(e) =>
+                              setNoteDrafts((prev) => ({ ...prev, [ticket._id]: e.target.value }))
+                            }
+                            placeholder="Add private staff note (never shown to student)..."
+                            className="h-8 text-xs"
+                          />
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-8 text-xs shrink-0"
+                            disabled={updatingId === ticket._id || !(noteDrafts[ticket._id] || "").trim()}
+                            onClick={() =>
+                              handleTicketUpdate(ticket._id, {
+                                internalNote: noteDrafts[ticket._id].trim(),
+                              })
+                            }
+                          >
+                            Save Note
+                          </Button>
+                        </div>
                       </div>
-                    )}
-                    <div className="flex gap-2 pt-1">
-                      <Textarea
-                        rows={2}
-                        placeholder="Write a staff reply..."
-                        value={replyDrafts[ticket._id] || ""}
-                        onChange={(e) =>
-                          setReplyDrafts((prev) => ({ ...prev, [ticket._id]: e.target.value }))
-                        }
-                      />
-                      <Button
-                        size="sm"
-                        className="self-end"
-                        disabled={updatingId === ticket._id || !(replyDrafts[ticket._id] || "").trim()}
-                        onClick={() =>
-                          handleTicketUpdate(ticket._id, {
-                            replyMessage: replyDrafts[ticket._id].trim(),
-                            status: ticket.status === "open" ? "in_progress" : ticket.status,
-                          })
-                        }
+
+                      {!isClosed && (
+                        <div className="space-y-3 pt-1 border-t">
+                          <div className="flex gap-2">
+                            <Textarea
+                              rows={2}
+                              placeholder="Write a public reply to the student..."
+                              value={replyDrafts[ticket._id] || ""}
+                              onChange={(e) =>
+                                setReplyDrafts((prev) => ({ ...prev, [ticket._id]: e.target.value }))
+                              }
+                            />
+                            <Button
+                              size="sm"
+                              className="self-end shrink-0"
+                              disabled={updatingId === ticket._id || !(replyDrafts[ticket._id] || "").trim()}
+                              onClick={() =>
+                                handleTicketUpdate(ticket._id, {
+                                  replyMessage: replyDrafts[ticket._id].trim(),
+                                  status: ticket.status === "open" ? "in_progress" : ticket.status,
+                                })
+                              }
+                            >
+                              <Send className="h-3.5 w-3.5 mr-1" /> Reply
+                            </Button>
+                          </div>
+
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                            {!ticket.escalated && (
+                              <div className="flex gap-1.5">
+                                <Input
+                                  value={escalationDrafts[ticket._id] || ""}
+                                  onChange={(e) =>
+                                    setEscalationDrafts((prev) => ({
+                                      ...prev,
+                                      [ticket._id]: e.target.value,
+                                    }))
+                                  }
+                                  placeholder="Escalation reason..."
+                                  className="h-8 text-xs"
+                                />
+                                <Button
+                                  size="sm"
+                                  variant="destructive"
+                                  className="h-8 text-xs shrink-0"
+                                  disabled={updatingId === ticket._id}
+                                  onClick={() =>
+                                    handleTicketUpdate(ticket._id, {
+                                      escalate: true,
+                                      escalationReason:
+                                        (escalationDrafts[ticket._id] || "").trim() ||
+                                        "Escalated for specialist review",
+                                    })
+                                  }
+                                >
+                                  Escalate
+                                </Button>
+                              </div>
+                            )}
+
+                            <div className="flex gap-1.5">
+                              <Input
+                                value={resolutionDrafts[ticket._id] || ""}
+                                onChange={(e) =>
+                                  setResolutionDrafts((prev) => ({
+                                    ...prev,
+                                    [ticket._id]: e.target.value,
+                                  }))
+                                }
+                                placeholder="Resolution summary..."
+                                className="h-8 text-xs"
+                              />
+                              {ticket.status !== "resolved" && (
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  className="h-8 text-xs shrink-0"
+                                  disabled={updatingId === ticket._id}
+                                  onClick={() =>
+                                    handleTicketUpdate(ticket._id, {
+                                      status: "resolved",
+                                      resolutionSummary: (resolutionDrafts[ticket._id] || "").trim(),
+                                    })
+                                  }
+                                >
+                                  Resolve
+                                </Button>
+                              )}
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-8 text-xs shrink-0"
+                                disabled={updatingId === ticket._id}
+                                onClick={() =>
+                                  handleTicketUpdate(ticket._id, {
+                                    status: "closed",
+                                    resolutionSummary: (resolutionDrafts[ticket._id] || "").trim(),
+                                  })
+                                }
+                              >
+                                Close
+                              </Button>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="articles" className="space-y-5 mt-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2">
+                <Plus className="h-4 w-4 text-primary" /> Create Help Center Article
+              </CardTitle>
+              <CardDescription>
+                Draft guides remain hidden from students until explicitly published.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleCreateArticle} className="space-y-3">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div className="space-y-1">
+                    <Label htmlFor="art-title">Title *</Label>
+                    <Input
+                      id="art-title"
+                      value={newArtTitle}
+                      onChange={(e) => setNewArtTitle(e.target.value)}
+                      required
+                      placeholder="How to use Study Planner reminders"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="art-cat">Category</Label>
+                    <select
+                      id="art-cat"
+                      className="h-10 w-full px-3 rounded-md border bg-background text-sm"
+                      value={newArtCategory}
+                      onChange={(e) => setNewArtCategory(e.target.value)}
+                    >
+                      {helpCategories.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="art-status">Initial Visibility</Label>
+                    <select
+                      id="art-status"
+                      className="h-10 w-full px-3 rounded-md border bg-background text-sm"
+                      value={newArtStatus}
+                      onChange={(e) => setNewArtStatus(e.target.value as any)}
+                    >
+                      <option value="draft">Draft (Staff Only)</option>
+                      <option value="published">Published (Public)</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label htmlFor="art-sum">Summary *</Label>
+                    <Input
+                      id="art-sum"
+                      value={newArtSummary}
+                      onChange={(e) => setNewArtSummary(e.target.value)}
+                      required
+                      placeholder="Short overview shown in search results"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="art-route">Linked Route</Label>
+                    <Input
+                      id="art-route"
+                      value={newArtRoute}
+                      onChange={(e) => setNewArtRoute(e.target.value)}
+                      placeholder="/learning/planner"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="art-body">Article Body (blank line separates paragraphs)</Label>
+                  <Textarea
+                    id="art-body"
+                    rows={3}
+                    value={newArtBody}
+                    onChange={(e) => setNewArtBody(e.target.value)}
+                    placeholder="Accurate step-by-step guidance matching StudentHub features..."
+                  />
+                </div>
+                <Button type="submit" disabled={savingArt}>
+                  {savingArt && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                  Create Article
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+
+          {articlesLoading ? (
+            <div className="flex justify-center py-8">
+              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {helpArticles.map((art) => (
+                <Card key={art._id || art.slug}>
+                  <CardContent className="p-4 flex flex-wrap items-center justify-between gap-3">
+                    <div className="space-y-1 min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <BookOpen className="h-4 w-4 text-primary shrink-0" />
+                        <span className="font-semibold text-sm">{art.title}</span>
+                        <Badge variant={art.status === "published" ? "default" : "secondary"} className="text-[10px] capitalize">
+                          {art.status}
+                        </Badge>
+                        <Badge variant="outline" className="text-[10px]">
+                          {art.categoryLabel}
+                        </Badge>
+                      </div>
+                      <p className="text-xs text-muted-foreground">{art.summary}</p>
+                      <p className="text-[11px] text-muted-foreground">
+                        Slug: <code>{art.slug}</code> · Helpful: {art.helpfulCount || 0} / Not helpful:{" "}
+                        {art.notHelpfulCount || 0}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <select
+                        aria-label={`Article status for ${art.title}`}
+                        className="h-8 px-2 rounded-md border bg-background text-xs"
+                        value={art.status}
+                        onChange={(e) => handleArticleStatusChange(art._id, e.target.value as any)}
                       >
-                        <Send className="h-3.5 w-3.5 mr-1" /> Reply
+                        <option value="draft">Draft</option>
+                        <option value="published">Published</option>
+                        <option value="archived">Archived</option>
+                      </select>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        aria-label={`Delete ${art.title}`}
+                        onClick={() => handleDeleteArticle(art._id)}
+                      >
+                        <Trash2 className="h-4 w-4 text-destructive" />
                       </Button>
                     </div>
                   </CardContent>

@@ -260,11 +260,55 @@ export async function fetchHelpArticles(params?: { q?: string; category?: string
   return res.data;
 }
 
+export async function fetchHelpArticleBySlug(slug: string) {
+  const res = await api.get<{
+    article: {
+      _id?: string;
+      slug: string;
+      category: string;
+      categoryLabel: string;
+      title: string;
+      summary: string;
+      routeHref: string;
+      relatedSlugs: string[];
+      body: string[];
+      faqs: Array<{ q: string; a: string }>;
+      helpfulCount: number;
+      notHelpfulCount: number;
+    };
+    relatedArticles: Array<{
+      slug: string;
+      title: string;
+      summary: string;
+      category: string;
+      categoryLabel: string;
+    }>;
+  }>(`/support/help-articles/${encodeURIComponent(slug)}`);
+  return res.data;
+}
+
 export async function voteHelpArticle(slug: string, helpful: boolean) {
   const res = await api.post<{ slug: string; helpfulCount: number; notHelpfulCount: number }>(
     `/support/help-articles/${slug}/feedback`,
     { helpful }
   );
+  return res.data;
+}
+
+export interface SupportAttachmentPayload {
+  docId?: string | null;
+  label: string;
+  url: string;
+  mimeType?: string;
+  size?: number;
+}
+
+export async function uploadSupportAttachment(file: File) {
+  const fd = new FormData();
+  fd.append("file", file);
+  const res = await api.post<{ attachment: SupportAttachmentPayload }>("/support/attachments", fd, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
   return res.data;
 }
 
@@ -276,12 +320,17 @@ export async function fetchMySupportTickets(params?: { status?: string; page?: n
   return res.data;
 }
 
+export async function fetchMySupportTicketById(ticketId: string) {
+  const res = await api.get<{ ticket: any }>(`/support/tickets/${encodeURIComponent(ticketId)}`);
+  return res.data;
+}
+
 export async function createSupportTicket(payload: {
   subject: string;
   category: string;
   description: string;
   priority?: string;
-  attachments?: Array<{ label: string; url: string }>;
+  attachments?: SupportAttachmentPayload[];
 }) {
   const res = await api.post<{ ticket: any }>("/support/tickets", payload);
   return res.data;
@@ -289,7 +338,7 @@ export async function createSupportTicket(payload: {
 
 export async function replySupportTicket(
   ticketId: string,
-  payload: { message: string; attachments?: Array<{ label: string; url: string }> }
+  payload: { message: string; attachments?: SupportAttachmentPayload[] }
 ) {
   const res = await api.post<{ ticket: any }>(`/support/tickets/${ticketId}/replies`, payload);
   return res.data;
@@ -324,21 +373,77 @@ export async function fetchAdminSupportTickets(params?: {
   status?: string;
   category?: string;
   priority?: string;
+  queue?: "all" | "mine" | "unassigned" | "escalated";
   q?: string;
   page?: number;
 }) {
-  const res = await api.get<{ tickets: any[]; total: number; page: number; pages: number }>(
-    "/admin/governance/support-tickets",
-    { params }
-  );
+  const res = await api.get<{
+    tickets: any[];
+    total: number;
+    page: number;
+    pages: number;
+    staffAgents?: Array<{ _id: string; full_name?: string; username?: string; email?: string; governanceRole?: string }>;
+  }>("/admin/governance/support-tickets", { params });
   return res.data;
 }
 
 export async function updateAdminSupportTicket(
   ticketId: string,
-  payload: { status?: string; priority?: string; assignedTo?: string | null; replyMessage?: string }
+  payload: {
+    status?: string;
+    priority?: string;
+    assignedTo?: string | null;
+    replyMessage?: string;
+    internalNote?: string;
+    escalate?: boolean;
+    escalationReason?: string;
+    resolutionSummary?: string;
+  }
 ) {
   const res = await api.patch<{ ticket: any }>(`/admin/governance/support-tickets/${ticketId}`, payload);
+  return res.data;
+}
+
+export async function fetchAdminHelpArticles() {
+  const res = await api.get<{
+    articles: any[];
+    categories: Array<{ id: string; label: string }>;
+  }>("/admin/governance/help-articles");
+  return res.data;
+}
+
+export async function createAdminHelpArticle(payload: {
+  title: string;
+  slug?: string;
+  category: string;
+  summary: string;
+  body: string[] | string;
+  faqs?: Array<{ q: string; a: string }>;
+  routeHref?: string;
+  status?: "draft" | "published" | "archived";
+}) {
+  const res = await api.post<{ article: any }>("/admin/governance/help-articles", payload);
+  return res.data;
+}
+
+export async function updateAdminHelpArticle(
+  id: string,
+  payload: {
+    title?: string;
+    category?: string;
+    summary?: string;
+    body?: string[] | string;
+    faqs?: Array<{ q: string; a: string }>;
+    routeHref?: string;
+    status?: "draft" | "published" | "archived";
+  }
+) {
+  const res = await api.patch<{ article: any }>(`/admin/governance/help-articles/${id}`, payload);
+  return res.data;
+}
+
+export async function deleteAdminHelpArticle(id: string) {
+  const res = await api.delete<{ deleted: boolean; id: string }>(`/admin/governance/help-articles/${id}`);
   return res.data;
 }
 
