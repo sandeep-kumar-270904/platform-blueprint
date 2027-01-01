@@ -209,10 +209,15 @@ const Auth = () => {
 
     try {
       if (activeTab === "signup") {
+        const sanitizedSlug = fullName
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9_.-]+/g, "_")
+          .replace(/^_+|_+$/g, "");
         await signUp({
           email,
           password,
-          username: fullName,
+          username: sanitizedSlug.length >= 3 ? sanitizedSlug : undefined,
           full_name: fullName,
           consent,
           captchaToken,

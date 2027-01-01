@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -6,13 +7,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { Eye, EyeOff, KeyRound, Laptop, Loader2, LogOut, Mail, ShieldCheck, Clock } from "lucide-react";
-import api from "@/lib/api";
+import { Eye, EyeOff, KeyRound, Laptop, Link2, Loader2, LogOut, Mail, ShieldCheck, Clock, Unlink } from "lucide-react";
+import api, { API_ORIGIN } from "@/lib/api";
 import {
   fetchSecurityOverview,
   revokeOtherSessions,
   revokeSession,
   SecurityOverviewResponse,
+  unlinkOAuthProvider,
 } from "@/hooks/usePhase9Ux";
 
 export const SecuritySettings = () => {
@@ -30,8 +32,11 @@ export const SecuritySettings = () => {
   const [showCurrent, setShowCurrent] = useState(false);
   const [showNew, setShowNew] = useState(false);
   const [passwordLoading, setPasswordLoading] = useState(false);
+  const [unlinkTarget, setUnlinkTarget] = useState<"google" | "github" | "linkedin" | null>(null);
+  const [unlinkPassword, setUnlinkPassword] = useState("");
+  const [unlinkLoading, setUnlinkLoading] = useState(false);
 
-  const isSocialOnly = user && !user.password && user.authProvider !== "local";
+  const isSocialOnly = overview ? !overview.hasPassword : Boolean(user && !user.password && user.authProvider !== "local");
 
   const loadOverview = useCallback(async () => {
     setLoadingOverview(true);
@@ -110,6 +115,29 @@ export const SecuritySettings = () => {
     }
   };
 
+  const handleUnlinkProvider = async () => {
+    if (!unlinkTarget) return;
+    setUnlinkLoading(true);
+    try {
+      await unlinkOAuthProvider(unlinkTarget, unlinkPassword || undefined);
+      toast.success(`${unlinkTarget} disconnected from your account.`);
+      setUnlinkTarget(null);
+      setUnlinkPassword("");
+      await fetchUser();
+      await loadOverview();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Could not disconnect provider");
+    } finally {
+      setUnlinkLoading(false);
+    }
+  };
+
+  const connectedCount =
+    (overview?.connectedProviders?.google ? 1 : 0) +
+    (overview?.connectedProviders?.github ? 1 : 0) +
+    (overview?.connectedProviders?.linkedin ? 1 : 0);
+  const totalAuthMethods = (overview?.hasPassword ? 1 : 0) + connectedCount;
+
   return (
     <div className="space-y-6">
       {/* Account Security Status & Connected Providers */}
@@ -129,16 +157,71 @@ export const SecuritySettings = () => {
             <span className="font-medium text-foreground">{overview?.isEmailVerified ? "Verified" : "Unverified"}</span>
           </CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-wrap gap-2 text-xs">
-          <Badge variant={overview?.connectedProviders.google ? "default" : "outline"}>
-            Google {overview?.connectedProviders.google ? "Connected" : "Not linked"}
-          </Badge>
-          <Badge variant={overview?.connectedProviders.github ? "default" : "outline"}>
-            GitHub {overview?.connectedProviders.github ? "Connected" : "Not linked"}
-          </Badge>
-          <Badge variant={overview?.connectedProviders.linkedin ? "default" : "outline"}>
-            LinkedIn {overview?.connectedProviders.linkedin ? "Connected" : "Not linked"}
-          </Badge>
+        <CardContent className="space-y-3">
+          <div className="grid sm:grid-cols-3 gap-2.5 text-xs">
+            {(["google", "github", "linkedin"] as const).map((prov) => {
+              const linked = Boolean(overview?.connectedProviders?.[prov]);
+              const wouldLockOut = linked && totalAuthMethods <= 1;
+              return (
+                <div key={prov} className="rounded-lg border p-3 flex items-center justify-between gap-2">
+                  <div>
+                    <p className="font-semibold capitalize">{prov}</p>
+                    <p className="text-muted-foreground">{linked ? "Connected" : "Not linked"}</p>
+                  </div>
+                  {linked ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={wouldLockOut}
+                      title={wouldLockOut ? "Set a password before disconnecting your only sign-in method" : undefined}
+                      onClick={() => {
+                        setUnlinkTarget(prov);
+                        setUnlinkPassword("");
+                      }}
+                    >
+                      <Unlink className="h-3.5 w-3.5 mr-1" /> Disconnect
+                    </Button>
+                  ) : (
+                    <Button size="sm" variant="ghost" asChild>
+                      <a href={`${API_ORIGIN}/api/auth/${prov}`}>
+                        <Link2 className="h-3.5 w-3.5 mr-1" /> Connect
+                      </a>
+                    </Button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {unlinkTarget && (
+            <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 space-y-2.5 text-xs">
+              <p className="font-medium">
+                Confirm disconnecting <span className="capitalize font-semibold">{unlinkTarget}</span> from your account.
+              </p>
+              {overview?.hasPassword && (
+                <Input
+                  type="password"
+                  placeholder="Enter your current password to confirm"
+                  value={unlinkPassword}
+                  onChange={(e) => setUnlinkPassword(e.target.value)}
+                />
+              )}
+              <div className="flex gap-2">
+                <Button size="sm" variant="outline" onClick={() => setUnlinkTarget(null)}>
+                  Cancel
+                </Button>
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  disabled={unlinkLoading || (Boolean(overview?.hasPassword) && !unlinkPassword)}
+                  onClick={handleUnlinkProvider}
+                >
+                  {unlinkLoading && <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />}
+                  Confirm Disconnect
+                </Button>
+              </div>
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -251,10 +334,15 @@ export const SecuritySettings = () => {
                 required
               />
             </div>
-            <Button type="submit" disabled={passwordLoading}>
-              {passwordLoading && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-              Update Password
-            </Button>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button type="submit" disabled={passwordLoading}>
+                {passwordLoading && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                {isSocialOnly ? "Set Password" : "Update Password"}
+              </Button>
+              <Link to="/auth?mode=forgot" className="text-xs text-primary hover:underline underline-offset-2">
+                Forgot current password? Recover via email
+              </Link>
+            </div>
           </form>
         </CardContent>
       </Card>

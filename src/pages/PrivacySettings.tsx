@@ -6,7 +6,7 @@ import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Download, EyeOff, Loader2, Lock, Shield, UserX } from "lucide-react";
+import { Download, Eye, EyeOff, Loader2, Lock, Shield, UserX } from "lucide-react";
 import {
   fetchBlockedUsers,
   fetchPrivacySettings,
@@ -21,6 +21,7 @@ export default function PrivacySettings() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [previewAudience, setPreviewAudience] = useState<"peer" | "connection">("peer");
   const [blockedUsers, setBlockedUsers] = useState<any[]>([]);
   const [privacy, setPrivacy] = useState<PrivacySettingsState>({
     profileVisibility: "public",
@@ -37,8 +38,10 @@ export default function PrivacySettings() {
     allowMessagesFrom: "everyone",
   });
 
+  const userId = user?.id || (user as any)?._id;
+
   useEffect(() => {
-    if (!user) return;
+    if (!userId) return;
     setLoading(true);
     Promise.all([
       fetchPrivacySettings()
@@ -46,7 +49,7 @@ export default function PrivacySettings() {
         .catch(() => {}),
       fetchBlockedUsers().then(setBlockedUsers).catch(() => {}),
     ]).finally(() => setLoading(false));
-  }, [user]);
+  }, [userId]);
 
   const handleSave = async () => {
     setSaving(true);
@@ -187,6 +190,114 @@ export default function PrivacySettings() {
                 </Button>
               </>
             )}
+          </CardContent>
+        </Card>
+
+        {/* Privacy Visibility Preview */}
+        <Card>
+          <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <CardTitle className="text-base flex items-center gap-2">
+                <Eye className="h-4 w-4 text-primary" /> Live Visibility Preview
+              </CardTitle>
+              <CardDescription>
+                Preview what other students see based on your current settings. Defaults keep contact email hidden until enabled.
+              </CardDescription>
+            </div>
+            <div className="flex gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                variant={previewAudience === "peer" ? "default" : "outline"}
+                onClick={() => setPreviewAudience("peer")}
+              >
+                Campus Peer
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={previewAudience === "connection" ? "default" : "outline"}
+                onClick={() => setPreviewAudience("connection")}
+              >
+                Connected Student
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-2 text-xs">
+            {(() => {
+              const canViewFull =
+                privacy.profileVisibility === "public" ||
+                (privacy.profileVisibility === "connections" && previewAudience === "connection");
+              const dmAllowed =
+                privacy.allowMessagesFrom === "everyone" ||
+                (privacy.allowMessagesFrom === "connections" && previewAudience === "connection");
+              const rows = [
+                {
+                  label: "Discover & Global Search",
+                  visible: privacy.profileVisibility !== "private" && privacy.searchable,
+                  detail:
+                    privacy.profileVisibility === "private" || !privacy.searchable
+                      ? "Hidden from People Discovery & Search"
+                      : "Discoverable in Search",
+                },
+                {
+                  label: "Department, Degree & Year",
+                  visible: canViewFull && privacy.showDepartmentYear,
+                  detail: canViewFull && privacy.showDepartmentYear ? "Visible" : "Hidden",
+                },
+                {
+                  label: "Contact Email",
+                  visible: canViewFull && privacy.showContactInfo,
+                  detail: canViewFull && privacy.showContactInfo ? "Visible (Opt-in)" : "Protected (Hidden)",
+                },
+                {
+                  label: "Connections & Preview",
+                  visible: canViewFull && privacy.showConnections,
+                  detail: canViewFull && privacy.showConnections ? "Visible" : "Hidden",
+                },
+                {
+                  label: "Activity & Community Memberships",
+                  visible: canViewFull && (privacy.showActivity || privacy.showCommunityMemberships),
+                  detail:
+                    canViewFull && (privacy.showActivity || privacy.showCommunityMemberships)
+                      ? "Visible"
+                      : "Hidden",
+                },
+                {
+                  label: "Skills & Learning Progress",
+                  visible: canViewFull && (privacy.showSkillsProfile || privacy.showLearningProgress),
+                  detail:
+                    canViewFull && (privacy.showSkillsProfile || privacy.showLearningProgress)
+                      ? "Visible"
+                      : "Hidden",
+                },
+                {
+                  label: "Online Status & Direct Messages",
+                  visible: privacy.showOnlineStatus || dmAllowed,
+                  detail: `${privacy.showOnlineStatus ? "Online visible" : "Status hidden"} · ${
+                    dmAllowed ? "DMs open" : "DMs restricted"
+                  }`,
+                },
+              ];
+              return (
+                <div className="grid sm:grid-cols-2 gap-2">
+                  {rows.map((r) => (
+                    <div key={r.label} className="flex items-center justify-between gap-2 rounded-md border p-2.5">
+                      <span className="font-medium text-foreground">{r.label}</span>
+                      <span
+                        className={
+                          r.visible
+                            ? "text-emerald-700 dark:text-emerald-300 font-medium"
+                            : "text-muted-foreground"
+                        }
+                      >
+                        {r.detail}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
           </CardContent>
         </Card>
 

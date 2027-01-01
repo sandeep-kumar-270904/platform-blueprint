@@ -10,6 +10,10 @@ import HelpCenterPage from "@/pages/HelpCenterPage";
 import SupportTicketsPage from "@/pages/SupportTicketsPage";
 import PreferencesSettings from "@/pages/PreferencesSettings";
 import { GovernanceSupportFeedbackPanel } from "@/components/admin/governance/GovernanceSupportFeedbackPanel";
+import { TagChipInput } from "@/components/profile/TagChipInput";
+import { ProfileCompletionCard } from "@/components/profile/ProfileCompletionCard";
+import PrivacySettings from "@/pages/PrivacySettings";
+import { SecuritySettings } from "@/components/dashboard/SecuritySettings";
 
 const mockFetchUser = vi.fn().mockResolvedValue(undefined);
 const mockSaveOnboardingState = vi.fn().mockResolvedValue({ message: "Saved", user: {} });
@@ -21,15 +25,17 @@ const mockUpdateAdminTicket = vi.fn().mockResolvedValue({
   ticket: { _id: "tk_1", ticketNumber: "SH-1001", subject: "Login issue", category: "account_access", priority: "high", status: "in_progress", description: "Help", replies: [] },
 });
 
+const stableMockUser = {
+  id: "user_1",
+  email: "alex@studenthub.test",
+  full_name: "Alex Student",
+  username: "alex_s",
+  role: "student",
+};
+
 vi.mock("@/hooks/useAuth", () => ({
   useAuth: () => ({
-    user: {
-      id: "user_1",
-      email: "alex@studenthub.test",
-      full_name: "Alex Student",
-      username: "alex_s",
-      role: "student",
-    },
+    user: stableMockUser,
     token: "test-token",
     loading: false,
     fetchUser: mockFetchUser,
@@ -44,6 +50,7 @@ vi.mock("@/hooks/useAdminGovernance", () => ({
     academicYears: ["1st Year", "2nd Year", "3rd Year", "Final Year"],
     semesters: ["Sem 1", "Sem 5"],
     sections: ["A", "B"],
+    batches: ["2023-2027", "2024-2028"],
   }),
 }));
 
@@ -57,6 +64,18 @@ vi.mock("@/hooks/usePhase9Ux", () => ({
     profile: { full_name: "Alex Student", username: "alex_s", university: "State Institute of Tech", department: "Computer Science (CSE)", skills: [], interestTags: [] },
   }),
   saveOnboardingState: (...args: any[]) => mockSaveOnboardingState(...args),
+  fetchProfileCompletion: vi.fn().mockResolvedValue({
+    completionPct: 75,
+    institutionVerified: false,
+    completion: {
+      percentage: 75,
+      completedCount: 3,
+      totalCoreCount: 4,
+      optionalCompletedCount: 1,
+      optionalTotalCount: 2,
+      sections: [],
+    },
+  }),
   fetchUserUxPreferences: vi.fn().mockResolvedValue({
     userPreferences: {
       theme: "system",
@@ -73,6 +92,22 @@ vi.mock("@/hooks/usePhase9Ux", () => ({
     userPreferences: { theme: "dark", timezone: "UTC", dateFormat: "MMM d, yyyy", timeFormat: "12h", reducedMotion: "reduce", fontSize: "large", highContrast: false },
     locale: "en",
   }),
+  fetchSecurityOverview: vi.fn().mockResolvedValue({
+    email: "alex@studenthub.test",
+    isEmailVerified: true,
+    authProvider: "local",
+    hasPassword: true,
+    connectedProviders: { google: true, github: false, linkedin: false },
+    accountStatus: "active",
+    sessions: [
+      { sessionId: "s1", deviceOs: "Windows", deviceBrowser: "Chrome", region: "Local", lastUsedAt: new Date().toISOString(), createdAt: new Date().toISOString(), isCurrent: true },
+      { sessionId: "s2", deviceOs: "Linux", deviceBrowser: "Firefox", region: "Campus", lastUsedAt: new Date().toISOString(), createdAt: new Date().toISOString(), isCurrent: false },
+    ],
+    recentActivity: [{ _id: "ev1", eventType: "login_success", userAgent: "Chrome", createdAt: new Date().toISOString() }],
+  }),
+  revokeSession: vi.fn().mockResolvedValue({ revoked: true }),
+  revokeOtherSessions: vi.fn().mockResolvedValue({ revokedCount: 1 }),
+  unlinkOAuthProvider: vi.fn().mockResolvedValue({ message: "google disconnected", connectedProviders: { google: false, github: false, linkedin: false } }),
   fetchDashboardPreferences: vi.fn().mockResolvedValue({
     dashboardPreferences: {
       layout: "balanced",
@@ -196,6 +231,28 @@ vi.mock("@/pages/SettingsLayout", () => ({
   SettingsLayout: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
 
+vi.mock("@/hooks/usePhase1Social", () => ({
+  fetchPrivacySettings: vi.fn().mockResolvedValue({
+    privacySettings: {
+      profileVisibility: "public",
+      searchable: true,
+      showDepartmentYear: true,
+      showConnections: true,
+      showActivity: true,
+      showOnlineStatus: true,
+      showContactInfo: false,
+      showLearningProgress: true,
+      showSharedResources: true,
+      showCommunityMemberships: true,
+      showSkillsProfile: true,
+      allowMessagesFrom: "everyone",
+    },
+  }),
+  updatePrivacySettings: vi.fn().mockResolvedValue({}),
+  fetchBlockedUsers: vi.fn().mockResolvedValue([]),
+  toggleBlockUser: vi.fn().mockResolvedValue({}),
+}));
+
 function wrap(ui: React.ReactElement) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -257,5 +314,83 @@ describe("Phase 9 Frontend UX, Onboarding, Preferences, Help & Support", () => {
     await waitFor(() => expect(screen.getByText(/Login issue/i)).toBeTruthy());
     fireEvent.change(screen.getByLabelText("Ticket status"), { target: { value: "in_progress" } });
     await waitFor(() => expect(mockUpdateAdminTicket).toHaveBeenCalledWith("tk_1", { status: "in_progress" }));
+  });
+
+  it("TagChipInput adds, deduplicates case-insensitively, and removes entries", () => {
+    const onChange = vi.fn();
+    wrap(
+      <TagChipInput
+        id="skills-input"
+        label="Technical Skills"
+        value={["React"]}
+        onChange={onChange}
+      />
+    );
+    const input = screen.getByLabelText("Technical Skills");
+    fireEvent.change(input, { target: { value: "react" } });
+    fireEvent.click(screen.getByRole("button", { name: /Add to Technical Skills/i }));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByText(/already added/i)).toBeTruthy();
+
+    fireEvent.change(input, { target: { value: "TypeScript" } });
+    fireEvent.click(screen.getByRole("button", { name: /Add to Technical Skills/i }));
+    expect(onChange).toHaveBeenCalledWith(["React", "TypeScript"]);
+
+    fireEvent.click(screen.getByRole("button", { name: /Remove React/i }));
+    expect(onChange).toHaveBeenCalledWith([]);
+  });
+
+  it("ProfileCompletionCard shows missing core links, separates optional sections, and marks unverified info honestly", () => {
+    wrap(
+      <ProfileCompletionCard
+        institutionVerified={false}
+        completion={{
+          percentage: 50,
+          completedCount: 2,
+          totalCoreCount: 4,
+          optionalCompletedCount: 0,
+          optionalTotalCount: 2,
+          sections: [
+            { id: "basic", label: "Basic Profile", completed: true, optional: false, missingFields: [], href: "/settings#section-basic", onboardingStep: 2 },
+            { id: "academic", label: "Academic Information", completed: false, optional: false, missingFields: ["Department"], href: "/settings#section-academic", onboardingStep: 3 },
+            { id: "avatar_bio", label: "Profile Photo & Bio", completed: false, optional: true, missingFields: ["Short bio"], href: "/settings#section-basic", onboardingStep: 2 },
+          ],
+        }}
+      />
+    );
+    expect(screen.getByText(/50% Core Complete/i)).toBeTruthy();
+    expect(screen.getByText(/Self-Reported \(Pending Verification\)/i)).toBeTruthy();
+    expect(screen.getByText(/Missing: Department/i)).toBeTruthy();
+    expect(screen.getByText(/\(Optional\)/i)).toBeTruthy();
+  });
+
+  it("OnboardingFlow Stage 7 introduces all 7 key StudentHub modules", async () => {
+    wrap(<OnboardingFlow />);
+    await waitFor(() => expect(screen.getByText(/Stage 3 of 7/i)).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: /7\. Platform Tour/i }));
+    await waitFor(() => expect(screen.getByText(/Explore Your StudentHub Modules/i)).toBeTruthy());
+    expect(screen.getByText(/Learning Workspace/i)).toBeTruthy();
+    expect(screen.getByText(/Communities/i)).toBeTruthy();
+    expect(screen.getByText(/People & Connections/i)).toBeTruthy();
+    expect(screen.getByText(/Virtual Classrooms/i)).toBeTruthy();
+    expect(screen.getByText(/Events & Calendar/i)).toBeTruthy();
+    expect(screen.getByText(/Opportunities/i)).toBeTruthy();
+    expect(screen.getByText(/AI Assistant/i)).toBeTruthy();
+  });
+
+  it("PrivacySettings renders Live Visibility Preview toggling Campus Peer vs Connected Student", async () => {
+    wrap(<PrivacySettings />);
+    await waitFor(() => expect(screen.getByText(/Live Visibility Preview/i)).toBeTruthy());
+    expect(screen.getByText(/Protected \(Hidden\)/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Connected Student/i }));
+    expect(screen.getByText(/Discoverable in Search/i)).toBeTruthy();
+  });
+
+  it("SecuritySettings displays connected providers, active sessions, and recovery link", async () => {
+    wrap(<SecuritySettings />);
+    await waitFor(() => expect(screen.getByText(/Active Sessions \(2\)/i)).toBeTruthy());
+    expect(screen.getByText(/Current Session/i)).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Forgot current password/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Disconnect/i })).toBeTruthy();
   });
 });

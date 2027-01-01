@@ -29,6 +29,7 @@ import {
   fetchMySupportTickets,
   fetchOnboardingState,
   OnboardingProgressState,
+  ProfileCompletionSummary,
   saveOnboardingState,
 } from "@/hooks/usePhase9Ux";
 import { toast } from "sonner";
@@ -112,6 +113,7 @@ export const DashboardOverview = ({
   const [onbInfo, setOnbInfo] = useState<{
     hasCompletedOnboarding: boolean;
     onboardingProgress: OnboardingProgressState;
+    completion: ProfileCompletionSummary | null;
     completionPct: number;
   } | null>(null);
   const [recentTickets, setRecentTickets] = useState<any[]>([]);
@@ -131,6 +133,7 @@ export const DashboardOverview = ({
         setOnbInfo({
           hasCompletedOnboarding: Boolean(onbRes.hasCompletedOnboarding),
           onboardingProgress: onbRes.onboardingProgress,
+          completion: onbRes.completion || null,
           completionPct: Number(onbRes.completionPct || 0),
         });
       }
@@ -212,15 +215,18 @@ export const DashboardOverview = ({
 
   const profileChecks = [
     Boolean(user?.full_name || user?.name),
-    Boolean(user?.email),
+    Boolean(user?.username),
     Boolean(user?.university),
-    Boolean(user?.degree || user?.graduation_year),
-    Boolean(user?.avatar_url || user?.profilePicture),
+    Boolean(user?.department),
+    Boolean(user?.academicYear || user?.graduation_year),
+    Boolean(Array.isArray(user?.skills) && user!.skills!.length > 0),
+    Boolean(user?.careerGoal?.targetRole || (Array.isArray(user?.careerInterests) && user!.careerInterests!.length > 0)),
   ];
-  const completedProfileFields = profileChecks.filter(Boolean).length;
-  const profileCompletion = Math.round(
-    (completedProfileFields / profileChecks.length) * 100
+  const fallbackCompletion = Math.round(
+    (profileChecks.filter(Boolean).length / profileChecks.length) * 100
   );
+  const profileCompletion = onbInfo?.completion ? onbInfo.completion.percentage : fallbackCompletion;
+  const missingCoreSections = onbInfo?.completion?.sections?.filter((s) => !s.optional && !s.completed) || [];
   const unlockedBadgesCount = achievements.filter((a) => !a.locked).length;
 
   // Real derived recommended actions
@@ -232,12 +238,19 @@ export const DashboardOverview = ({
     section?: string;
   }> = [];
 
-  if (profileCompletion < 80) {
+  if (missingCoreSections.length > 0) {
+    nextActions.push({
+      id: "profile",
+      label: `Complete ${missingCoreSections[0].label}`,
+      detail: `${profileCompletion}% core complete · Missing: ${missingCoreSections[0].missingFields[0] || "details"}`,
+      href: missingCoreSections[0].href,
+    });
+  } else if (profileCompletion < 100) {
     nextActions.push({
       id: "profile",
       label: "Complete your student profile",
-      detail: `${profileCompletion}% fields filled`,
-      section: "profile",
+      detail: `${profileCompletion}% core fields filled`,
+      href: "/settings",
     });
   }
   if (cmdData.resumes.length === 0) {
@@ -1225,7 +1238,9 @@ export const DashboardOverview = ({
                     Profile Health
                   </h3>
                   <p className="text-[11.5px] text-slate-500 dark:text-slate-400">
-                    {completedProfileFields}/{profileChecks.length} fields
+                    {onbInfo?.completion
+                      ? `${onbInfo.completion.completedCount}/${onbInfo.completion.totalCoreCount} core sections`
+                      : `${profileChecks.filter(Boolean).length}/${profileChecks.length} core sections`}
                   </p>
                 </div>
                 {setActiveSection && (

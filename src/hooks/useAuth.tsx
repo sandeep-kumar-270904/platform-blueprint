@@ -24,6 +24,10 @@ export interface User {
   bio?: string;
   location?: string;
   interestTags?: string[];
+  nonTechnicalSkills?: string[];
+  preferredTechnologies?: string[];
+  careerInterests?: string[];
+  domainsOfInterest?: string[];
   skills?: any[];
   privacySettings?: {
     profileVisibility?: 'public' | 'connections' | 'private';

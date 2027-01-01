@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { SettingsLayout } from "./SettingsLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
+import { Badge } from "@/components/ui/badge";
 import {
   Select,
   SelectContent,
@@ -17,8 +18,11 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/com
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
-import { Loader2, Camera, Shield, UserX } from "lucide-react";
+import { Loader2, Camera, Shield, ShieldAlert, ShieldCheck, UserX } from "lucide-react";
 import { AlumniOptInForm } from "@/components/colleges/AlumniOptInForm";
+import { TagChipInput } from "@/components/profile/TagChipInput";
+import { ProfileCompletionCard } from "@/components/profile/ProfileCompletionCard";
+import { fetchProfileCompletion, ProfileCompletionSummary } from "@/hooks/usePhase9Ux";
 import {
   fetchPrivacySettings,
   updatePrivacySettings,
@@ -30,8 +34,12 @@ import api from "@/lib/api";
 
 export default function ProfileSettings() {
   const { user, fetchUser } = useAuth();
+  const routeLocation = useLocation();
   const [loading, setLoading] = useState(false);
   const [privacyLoading, setPrivacyLoading] = useState(false);
+  const [completion, setCompletion] = useState<ProfileCompletionSummary | null>(null);
+  const [institutionVerified, setInstitutionVerified] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formData, setFormData] = useState({
     full_name: "",
     username: "",
@@ -43,11 +51,17 @@ export default function ProfileSettings() {
     academicYear: "",
     semester: "",
     section: "",
+    batch: "",
     graduation_year: "",
     avatar_url: "",
-    skillsText: "",
-    interestsText: "",
+    targetRole: "",
   });
+  const [technicalSkills, setTechnicalSkills] = useState<string[]>([]);
+  const [nonTechnicalSkills, setNonTechnicalSkills] = useState<string[]>([]);
+  const [preferredTechnologies, setPreferredTechnologies] = useState<string[]>([]);
+  const [learningInterests, setLearningInterests] = useState<string[]>([]);
+  const [careerInterests, setCareerInterests] = useState<string[]>([]);
+  const [domainsOfInterest, setDomainsOfInterest] = useState<string[]>([]);
 
   const [privacy, setPrivacy] = useState<PrivacySettingsState>({
     profileVisibility: "public",
@@ -83,24 +97,49 @@ export default function ProfileSettings() {
         academicYear: user.academicYear || "",
         semester: user.semester || "",
         section: user.section || "",
+        batch: user.batch || "",
         graduation_year: user.graduation_year ? String(user.graduation_year) : "",
         avatar_url: user.avatar_url || "",
-        skillsText: skillsArr.join(", "),
-        interestsText: interestsArr.join(", "),
+        targetRole: user.careerGoal?.targetRole || "",
       });
+      setTechnicalSkills(skillsArr);
+      setNonTechnicalSkills(Array.isArray(user.nonTechnicalSkills) ? user.nonTechnicalSkills : []);
+      setPreferredTechnologies(Array.isArray(user.preferredTechnologies) ? user.preferredTechnologies : []);
+      setLearningInterests(interestsArr);
+      setCareerInterests(Array.isArray(user.careerInterests) ? user.careerInterests : []);
+      setDomainsOfInterest(Array.isArray(user.domainsOfInterest) ? user.domainsOfInterest : []);
+      setInstitutionVerified(Boolean(user.institutionVerified));
     }
   }, [user]);
 
   useEffect(() => {
+    if (routeLocation.hash) {
+      const targetEl = document.getElementById(routeLocation.hash.replace(/^#/, ""));
+      if (targetEl) {
+        targetEl.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }
+  }, [routeLocation.hash]);
+
+  useEffect(() => {
     if (!user) return;
+    fetchProfileCompletion()
+      .then((res) => {
+        setCompletion(res.completion);
+        setInstitutionVerified(Boolean(res.institutionVerified));
+      })
+      .catch(() => {});
+
     fetchPrivacySettings()
       .then((res) => {
         setPrivacy(res.privacySettings);
         setFormData((prev) => ({
           ...prev,
           department: res.department || prev.department,
-          interestsText: res.interestTags?.length ? res.interestTags.join(", ") : prev.interestsText,
         }));
+        if (res.interestTags?.length) {
+          setLearningInterests((prev) => (prev.length > 0 ? prev : res.interestTags));
+        }
       })
       .catch(() => {});
 
@@ -117,6 +156,14 @@ export default function ProfileSettings() {
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (!/^image\/(jpeg|jpg|png|gif|webp)$/i.test(file.type)) {
+      toast.error("Only JPEG, PNG, GIF, or WEBP images are allowed.");
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      toast.error("Avatar image must be 2MB or smaller.");
+      return;
+    }
 
     setUploadingAvatar(true);
     const formPayload = new FormData();
@@ -127,33 +174,44 @@ export default function ProfileSettings() {
       const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
       const res = await fetch(`${API_URL}/api/uploads`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        credentials: "include",
         body: formPayload,
       });
-      if (!res.ok) throw new Error("Upload failed");
       const data = await res.json();
+      if (!res.ok) throw new Error(data?.message || "Upload failed");
       setFormData((prev) => ({ ...prev, avatar_url: data.url }));
-      toast.success("Avatar uploaded successfully");
-    } catch {
-      toast.error("Failed to upload avatar");
+      toast.success("Avatar uploaded. Click Save Profile to apply.");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to upload avatar");
     } finally {
       setUploadingAvatar(false);
     }
   };
 
   const handleSave = async () => {
+    const errs: Record<string, string> = {};
+    if (formData.full_name.trim() && formData.full_name.trim().length < 2) {
+      errs.full_name = "Full name must be at least 2 characters.";
+    }
+    if (formData.username.trim() && !/^[a-zA-Z0-9_.-]{3,30}$/.test(formData.username.trim())) {
+      errs.username = "Username must be 3-30 characters (letters, numbers, dots, hyphens, underscores).";
+    }
+    if (formData.graduation_year.trim()) {
+      const yr = Number(formData.graduation_year);
+      if (!Number.isInteger(yr) || yr < 1980 || yr > 2050) {
+        errs.graduation_year = "Graduation year must be between 1980 and 2050.";
+      }
+    }
+    setFieldErrors(errs);
+    if (Object.keys(errs).length > 0) {
+      toast.error(Object.values(errs)[0]);
+      return;
+    }
+
     setLoading(true);
     try {
-      const skills = formData.skillsText
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
-      const interestTags = formData.interestsText
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
-
-      await api.put("/users/me", {
+      const res = await api.put("/users/me", {
         full_name: formData.full_name,
         username: formData.username,
         bio: formData.bio,
@@ -164,11 +222,25 @@ export default function ProfileSettings() {
         academicYear: formData.academicYear,
         semester: formData.semester,
         section: formData.section,
-        graduation_year: formData.graduation_year ? Number(formData.graduation_year) : undefined,
+        batch: formData.batch,
+        graduation_year: formData.graduation_year ? Number(formData.graduation_year) : null,
         avatar_url: formData.avatar_url,
-        skills,
-        interestTags,
+        skills: technicalSkills,
+        nonTechnicalSkills,
+        preferredTechnologies,
+        interestTags: learningInterests,
+        careerInterests,
+        domainsOfInterest,
+        careerGoal: {
+          targetRole: formData.targetRole.trim(),
+          targetSkills: preferredTechnologies,
+        },
       });
+      if (res.data?.completion) {
+        setCompletion(res.data.completion);
+      } else {
+        fetchProfileCompletion().then((c) => setCompletion(c.completion)).catch(() => {});
+      }
       await fetchUser();
       toast.success("Profile updated successfully!");
     } catch (err: any) {
@@ -211,7 +283,9 @@ export default function ProfileSettings() {
           </p>
         </div>
 
-        <Card>
+        <ProfileCompletionCard completion={completion} institutionVerified={institutionVerified} />
+
+        <Card id="section-basic">
           <CardHeader>
             <CardTitle>Public Profile</CardTitle>
             <CardDescription>Update your public facing student details.</CardDescription>
@@ -247,10 +321,12 @@ export default function ProfileSettings() {
               <div className="space-y-2">
                 <Label htmlFor="full_name">Full Name</Label>
                 <Input id="full_name" name="full_name" value={formData.full_name} onChange={handleChange} placeholder="John Doe" />
+                {fieldErrors.full_name && <p className="text-xs text-destructive">{fieldErrors.full_name}</p>}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="username">Username</Label>
                 <Input id="username" name="username" value={formData.username} onChange={handleChange} placeholder="johndoe123" />
+                {fieldErrors.username && <p className="text-xs text-destructive">{fieldErrors.username}</p>}
               </div>
             </div>
 
@@ -273,51 +349,143 @@ export default function ProfileSettings() {
               />
             </div>
 
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="university">University / College</Label>
-                <Input id="university" name="university" value={formData.university} onChange={handleChange} placeholder="Stanford University" />
+            <div id="section-academic" className="space-y-4 pt-3 border-t">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-sm font-semibold">Academic Information</h4>
+                  <p className="text-xs text-muted-foreground">College, department, year, semester, section, and batch.</p>
+                </div>
+                <Badge
+                  variant="outline"
+                  className={
+                    institutionVerified
+                      ? "gap-1 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 bg-emerald-500/10"
+                      : "gap-1 text-amber-700 dark:text-amber-300 border-amber-500/30 bg-amber-500/10"
+                  }
+                >
+                  {institutionVerified ? (
+                    <>
+                      <ShieldCheck className="h-3.5 w-3.5" /> Verified Official
+                    </>
+                  ) : (
+                    <>
+                      <ShieldAlert className="h-3.5 w-3.5" /> Self-Reported
+                    </>
+                  )}
+                </Badge>
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="department">Department / Branch</Label>
-                <Input id="department" name="department" value={formData.department} onChange={handleChange} placeholder="Computer Science & Engineering" />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="degree">Degree</Label>
-                <Input id="degree" name="degree" value={formData.degree} onChange={handleChange} placeholder="B.Tech / B.S." />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="academicYear">Academic Year</Label>
-                <Input id="academicYear" name="academicYear" value={formData.academicYear} onChange={handleChange} placeholder="3rd Year" />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="semester">Semester</Label>
-                <Input id="semester" name="semester" value={formData.semester} onChange={handleChange} placeholder="Sem 5" />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="section">Section</Label>
-                <Input id="section" name="section" value={formData.section} onChange={handleChange} placeholder="A" />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="graduation_year">Graduation Year</Label>
-                <Input id="graduation_year" name="graduation_year" type="number" value={formData.graduation_year} onChange={handleChange} placeholder="2027" />
-              </div>
-            </div>
-
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="location">Location</Label>
-                <Input id="location" name="location" value={formData.location} onChange={handleChange} placeholder="Bengaluru, IN" />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="skillsText">Skills (comma-separated)</Label>
-                <Input id="skillsText" name="skillsText" value={formData.skillsText} onChange={handleChange} placeholder="TypeScript, React, DSA, Python" />
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="university">University / College</Label>
+                  <Input id="university" name="university" value={formData.university} onChange={handleChange} placeholder="Stanford University" />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="department">Department / Branch</Label>
+                  <Input id="department" name="department" value={formData.department} onChange={handleChange} placeholder="Computer Science & Engineering" />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="degree">Degree</Label>
+                  <Input id="degree" name="degree" value={formData.degree} onChange={handleChange} placeholder="B.Tech / B.S." />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="academicYear">Academic Year</Label>
+                  <Input id="academicYear" name="academicYear" value={formData.academicYear} onChange={handleChange} placeholder="3rd Year" />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="semester">Semester</Label>
+                  <Input id="semester" name="semester" value={formData.semester} onChange={handleChange} placeholder="Sem 5" />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="section">Section</Label>
+                  <Input id="section" name="section" value={formData.section} onChange={handleChange} placeholder="A" />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="batch">Batch (Where Applicable)</Label>
+                  <Input id="batch" name="batch" value={formData.batch} onChange={handleChange} placeholder="2023-2027" />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="graduation_year">Graduation Year</Label>
+                  <Input id="graduation_year" name="graduation_year" type="number" value={formData.graduation_year} onChange={handleChange} placeholder="2027" />
+                  {fieldErrors.graduation_year && <p className="text-xs text-destructive">{fieldErrors.graduation_year}</p>}
+                </div>
               </div>
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="interestsText">Interests &amp; Study Topics (comma-separated)</Label>
-              <Input id="interestsText" name="interestsText" value={formData.interestsText} onChange={handleChange} placeholder="System Design, AI Research, Open Source" />
+              <Label htmlFor="location">Location</Label>
+              <Input id="location" name="location" value={formData.location} onChange={handleChange} placeholder="Bengaluru, IN" />
+            </div>
+
+            <div id="section-skills" className="space-y-4 pt-3 border-t">
+              <div>
+                <h4 className="text-sm font-semibold">Skills, Technologies &amp; Learning Interests</h4>
+                <p className="text-xs text-muted-foreground">Used for peer matching, study group recommendations, and discovery.</p>
+              </div>
+              <TagChipInput
+                id="profile-tech-skills"
+                label="Technical Skills"
+                value={technicalSkills}
+                onChange={setTechnicalSkills}
+                placeholder="TypeScript, React, Python..."
+                suggestions={["TypeScript", "React", "Python", "SQL", "Node.js"]}
+              />
+              <TagChipInput
+                id="profile-soft-skills"
+                label="Non-Technical Skills"
+                value={nonTechnicalSkills}
+                onChange={setNonTechnicalSkills}
+                placeholder="Communication, Leadership..."
+                suggestions={["Communication", "Leadership", "Technical Writing", "Problem Solving"]}
+              />
+              <TagChipInput
+                id="profile-pref-tech"
+                label="Preferred Technologies"
+                value={preferredTechnologies}
+                onChange={setPreferredTechnologies}
+                placeholder="Docker, MongoDB, AWS..."
+                suggestions={["Docker", "MongoDB", "PostgreSQL", "AWS", "Next.js"]}
+              />
+              <TagChipInput
+                id="profile-learning-interests"
+                label="Learning Interests"
+                value={learningInterests}
+                onChange={setLearningInterests}
+                placeholder="System Design, AI Research..."
+                suggestions={["System Design", "AI & Data Science", "Open Source", "Cloud & DevOps"]}
+              />
+            </div>
+
+            <div id="section-career" className="space-y-4 pt-3 border-t">
+              <div>
+                <h4 className="text-sm font-semibold">Career Interests &amp; Domains</h4>
+                <p className="text-xs text-muted-foreground">Power personalized internship, placement, and mentorship matches.</p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="targetRole">Target Role</Label>
+                <Input
+                  id="targetRole"
+                  name="targetRole"
+                  value={formData.targetRole}
+                  onChange={handleChange}
+                  placeholder="e.g., Full-Stack Engineer"
+                />
+              </div>
+              <TagChipInput
+                id="profile-career-interests"
+                label="Career Interests"
+                value={careerInterests}
+                onChange={setCareerInterests}
+                placeholder="Backend Engineering, ML Engineering..."
+                suggestions={["Software Engineering", "Full-Stack Development", "Data Science / ML", "Product Management"]}
+              />
+              <TagChipInput
+                id="profile-domains"
+                label="Domains of Interest"
+                value={domainsOfInterest}
+                onChange={setDomainsOfInterest}
+                placeholder="FinTech, EdTech, Developer Tools..."
+                suggestions={["FinTech", "EdTech", "HealthTech", "Cloud Infrastructure", "Developer Tools"]}
+              />
             </div>
 
             <div className="pt-2">

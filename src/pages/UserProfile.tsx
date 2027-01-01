@@ -503,6 +503,18 @@ export default function UserProfile() {
                           <p className="text-sm">{profile.degree}</p>
                         </div>
                       )}
+                      {(profile.academicYear || profile.semester || profile.section || profile.batch) && (
+                        <div>
+                          <h4 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                            Academic Cohort
+                          </h4>
+                          <p className="text-sm">
+                            {[profile.academicYear, profile.semester, profile.section ? `Sec ${profile.section}` : "", profile.batch ? `Batch ${profile.batch}` : ""]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </p>
+                        </div>
+                      )}
                     </div>
                   )}
                 </CardContent>
@@ -609,6 +621,36 @@ export default function UserProfile() {
                     <p className="text-sm text-muted-foreground">No skills listed yet.</p>
                   )}
 
+                  {Array.isArray(profile.nonTechnicalSkills) && profile.nonTechnicalSkills.length > 0 && (
+                    <div className="pt-2 border-t">
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">
+                        Non-Technical Skills
+                      </h4>
+                      <div className="flex flex-wrap gap-1.5">
+                        {profile.nonTechnicalSkills.map((tag: string) => (
+                          <Badge key={tag} variant="secondary" className="text-xs">
+                            {tag}
+                          </Badge>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {Array.isArray(profile.preferredTechnologies) && profile.preferredTechnologies.length > 0 && (
+                    <div className="pt-2 border-t">
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">
+                        Preferred Technologies
+                      </h4>
+                      <div className="flex flex-wrap gap-1.5">
+                        {profile.preferredTechnologies.map((tag: string) => (
+                          <Badge key={tag} variant="outline" className="text-xs">
+                            {tag}
+                          </Badge>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   {Array.isArray(profile.interestTags) && profile.interestTags.length > 0 && (
                     <div className="pt-2 border-t">
                       <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">
@@ -618,6 +660,33 @@ export default function UserProfile() {
                         {profile.interestTags.map((tag: string) => (
                           <Badge key={tag} variant="outline" className="text-xs">
                             {tag}
+                          </Badge>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {(profile.careerGoal?.targetRole ||
+                    (Array.isArray(profile.careerInterests) && profile.careerInterests.length > 0) ||
+                    (Array.isArray(profile.domainsOfInterest) && profile.domainsOfInterest.length > 0)) && (
+                    <div className="pt-2 border-t space-y-2">
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                        Career &amp; Domains
+                      </h4>
+                      {profile.careerGoal?.targetRole && (
+                        <p className="text-xs font-medium text-foreground">
+                          Target Role: {profile.careerGoal.targetRole}
+                        </p>
+                      )}
+                      <div className="flex flex-wrap gap-1.5">
+                        {(profile.careerInterests || []).map((c: string) => (
+                          <Badge key={`c-${c}`} variant="secondary" className="text-xs">
+                            {c}
+                          </Badge>
+                        ))}
+                        {(profile.domainsOfInterest || []).map((d: string) => (
+                          <Badge key={`d-${d}`} variant="outline" className="text-xs">
+                            {d}
                           </Badge>
                         ))}
                       </div>

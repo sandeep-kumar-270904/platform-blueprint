@@ -1,5 +1,24 @@
 import api from "@/lib/api";
 
+export interface ProfileCompletionSection {
+  id: string;
+  label: string;
+  completed: boolean;
+  optional: boolean;
+  missingFields: string[];
+  href: string;
+  onboardingStep: number;
+}
+
+export interface ProfileCompletionSummary {
+  percentage: number;
+  completedCount: number;
+  totalCoreCount: number;
+  optionalCompletedCount: number;
+  optionalTotalCount: number;
+  sections: ProfileCompletionSection[];
+}
+
 export interface OnboardingProgressState {
   currentStep: number;
   completedSteps: string[];
@@ -42,6 +61,7 @@ export interface SecurityOverviewResponse {
   email: string;
   isEmailVerified: boolean;
   authProvider: string;
+  hasPassword: boolean;
   connectedProviders: {
     google: boolean;
     github: boolean;
@@ -107,9 +127,19 @@ export async function fetchOnboardingState() {
     hasCompletedOnboarding: boolean;
     onboardingProgress: OnboardingProgressState;
     onboardingPreferences: Record<string, any>;
+    completion: ProfileCompletionSummary;
     completionPct: number;
     profile: Record<string, any>;
   }>("/users/me/onboarding");
+  return res.data;
+}
+
+export async function fetchProfileCompletion() {
+  const res = await api.get<{
+    completion: ProfileCompletionSummary;
+    completionPct: number;
+    institutionVerified: boolean;
+  }>("/users/me/completion");
   return res.data;
 }
 
@@ -178,6 +208,14 @@ export async function revokeSession(sessionId: string) {
 
 export async function revokeOtherSessions() {
   const res = await api.post<{ revokedCount: number }>("/settings/sessions/revoke-others");
+  return res.data;
+}
+
+export async function unlinkOAuthProvider(provider: "google" | "github" | "linkedin", currentPassword?: string) {
+  const res = await api.post<{ message: string; connectedProviders: SecurityOverviewResponse["connectedProviders"] }>(
+    `/settings/providers/${provider}/unlink`,
+    { currentPassword }
+  );
   return res.data;
 }
 
