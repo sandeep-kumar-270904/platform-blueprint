@@ -1,6 +1,7 @@
 import { io, Socket, ManagerOptions, SocketOptions } from 'socket.io-client';
+import { API_ORIGIN } from '@/lib/api';
 
-const DEFAULT_API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+const DEFAULT_API_URL = API_ORIGIN;
 
 export function getAuthToken(): string | null {
   try {

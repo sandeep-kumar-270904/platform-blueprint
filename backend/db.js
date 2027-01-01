@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const mongoose = require('mongoose');
 const dotenv = require('dotenv');
+const logger = require('./utils/logger');
 
 const envFile = process.env.NODE_ENV === 'production' ? '.env.production' :
                 process.env.NODE_ENV === 'staging' ? '.env.staging' : '.env';
@@ -12,11 +13,11 @@ if (fs.existsSync(envPath)) {
 
 const attachConnectionListeners = () => {
   mongoose.connection.on('error', err => {
-    console.error('MongoDB connection error:', err);
+    logger.error('MongoDB connection error', { error: logger.redactSensitiveText(err?.message || 'unknown') });
   });
 
   mongoose.connection.on('disconnected', () => {
-    console.warn('MongoDB disconnected. Attempting to reconnect...');
+    logger.warn('MongoDB disconnected. Attempting to reconnect...');
   });
 };
 
@@ -53,11 +54,12 @@ const connectDB = async () => {
       } catch (err) {
         const isProd = process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'staging';
         const allowLocalDevFallback = !isProd && process.env.ALLOW_LOCAL_DEV_DB !== 'false';
+        const safeErr = logger.redactSensitiveText(err?.message || 'connection failed');
         if (!allowLocalDevFallback) {
-          console.error(`Failed to connect to MongoDB (${err.message}).`);
+          logger.error(`Failed to connect to MongoDB (${safeErr}).`);
           process.exit(1);
         }
-        console.warn(`Primary MongoDB unavailable (${err.message}). Starting persistent local dev MongoDB...`);
+        logger.warn(`Primary MongoDB unavailable (${safeErr}). Starting persistent local dev MongoDB...`);
       }
     } else if (process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'staging') {
       console.error('MONGO_URI is required in deployed environments.');
@@ -82,7 +84,7 @@ const connectDB = async () => {
     console.log(`MongoDB (Persistent Local Dev) Connected: ${conn.connection.host} (${dbPath})`);
     attachConnectionListeners();
   } catch (error) {
-    console.error(`Error connecting to MongoDB: ${error.message}`);
+    logger.error(`Error connecting to MongoDB: ${logger.redactSensitiveText(error?.message || 'unknown')}`);
     process.exit(1);
   }
 };

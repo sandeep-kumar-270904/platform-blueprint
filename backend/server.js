@@ -27,6 +27,7 @@ const RoommateGroup = require('./models/RoommateGroup');
 const BrainstormSession = require('./models/BrainstormSession');
 const { requestContextMiddleware } = require('./middleware/requestContext');
 const { errorHandler } = require('./middleware/errorHandler');
+const { createHealthHandlers } = require('./config/health');
 const { getSessionSecret, validateDeploymentSecrets } = require('./config/secrets');
 const { validateStartupEnv, isCronDisabled } = require('./config/env');
 const { corsOriginValidator } = require('./config/cors');
@@ -604,64 +605,17 @@ app.use((req, res, next) => {
 app.get('/', (req, res) => res.send('Student Hub backend is running'));
 
 let isShuttingDown = false;
-
-function buildLivenessPayload() {
-  const dbState = mongoose.connection.readyState;
-  const dbStatus = dbState === 1 ? 'connected' : 'disconnected';
-  return {
-    status: isShuttingDown ? 'draining' : 'ok',
-    timestamp: new Date(),
-    database: dbStatus,
-    environment: process.env.NODE_ENV || 'development',
-    uptimeSeconds: Math.round(process.uptime())
-  };
-}
-
-function buildReadinessPayload() {
-  const dbReady = mongoose.connection.readyState === 1;
-  const ready = !isShuttingDown && dbReady;
-  const memMb = Math.round(process.memoryUsage().rss / (1024 * 1024));
-  if (!ready) {
-    return {
-      ok: false,
-      payload: {
-        status: isShuttingDown ? 'shutting_down' : 'not_ready',
-        database: dbReady ? 'connected' : 'disconnected',
-        timestamp: new Date()
-      }
-    };
-  }
-  return {
-    ok: true,
-    payload: {
-      status: 'ready',
-      database: 'connected',
-      uptimeSeconds: Math.round(process.uptime()),
-      memoryRssMb: memMb,
-      timestamp: new Date()
-    }
-  };
-}
+const { handleLivenessProbe, handleReadinessProbe } = createHealthHandlers({
+  getIsShuttingDown: () => isShuttingDown,
+  connection: mongoose.connection,
+  getDbReadyState: () => mongoose.connection.readyState,
+});
 
 // Liveness Health Check Endpoints
-const handleLivenessProbe = async (_req, res) => {
-  try {
-    if (isShuttingDown) {
-      return res.status(503).json(buildLivenessPayload());
-    }
-    return res.json(buildLivenessPayload());
-  } catch (error) {
-    return res.status(500).json({ status: 'error', message: 'Health check failed' });
-  }
-};
 app.get('/api/health', handleLivenessProbe);
 app.get(['/api/health/live', '/health', '/health/live'], handleLivenessProbe);
 
 // Readiness Probe Endpoints (503 when draining or MongoDB connection is unavailable)
-const handleReadinessProbe = (_req, res) => {
-  const { ok, payload } = buildReadinessPayload();
-  return res.status(ok ? 200 : 503).json(payload);
-};
 app.get('/api/ready', handleReadinessProbe);
 app.get(['/api/health/ready', '/health/ready'], handleReadinessProbe);
 

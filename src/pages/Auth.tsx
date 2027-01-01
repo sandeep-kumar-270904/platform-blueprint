@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
+import { API_ORIGIN } from "@/lib/api";
 import { useAuth } from "@/hooks/useAuth";
 import { useThemeToggle } from "@/hooks/useThemeToggle";
 import { toast } from "sonner";
@@ -188,8 +189,7 @@ const Auth = () => {
 
     if (activeTab === "forgot") {
       try {
-        const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:5000";
-        const res = await fetch(`${apiUrl}/api/auth/forgot-password`, {
+        const res = await fetch(`${API_ORIGIN}/api/auth/forgot-password`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ email }),
@@ -257,9 +257,7 @@ const Auth = () => {
   };
 
   const handleSocialLogin = (provider: string) => {
-    const rawApiUrl = import.meta.env.VITE_API_URL || "http://localhost:5000";
-    const apiUrl = rawApiUrl.replace(/\/+$/, "");
-    window.location.href = `${apiUrl}/api/auth/${provider}`;
+    window.location.href = `${API_ORIGIN}/api/auth/${provider}`;
   };
 
   if (loading) {

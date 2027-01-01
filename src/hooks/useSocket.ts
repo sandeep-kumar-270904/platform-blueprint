@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Socket } from 'socket.io-client';
 import { createAuthenticatedSocket, closeSocketCleanly } from '@/lib/socket';
+import { API_ORIGIN } from '@/lib/api';
 import { useAuth } from '@/hooks/useAuth';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
+const API_URL = API_ORIGIN;
 
 export const useSocket = () => {
   const { user, token } = useAuth();

@@ -156,4 +156,64 @@ describe('Backend Health, Readiness, Production Config & Security Headers', () =
     if (prevAllowed !== undefined) process.env.CORS_ALLOWED_ORIGINS = prevAllowed;
     else delete process.env.CORS_ALLOWED_ORIGINS;
   });
+
+  test('real health and readiness probe handlers enforce 200 healthy, 503 disconnected/ping-failed, and 503 shutting down without exposing secrets', async () => {
+    const { createHealthHandlers } = require('../config/health');
+    let shuttingDown = false;
+    let fakeConn = {
+      readyState: 1,
+      db: { admin: () => ({ ping: async () => ({ ok: 1 }) }) }
+    };
+
+    const { handleLivenessProbe, handleReadinessProbe } = createHealthHandlers({
+      getIsShuttingDown: () => shuttingDown,
+      connection: {
+        get readyState() {
+          return fakeConn.readyState;
+        },
+        get db() {
+          return fakeConn.db;
+        }
+      },
+      pingTimeoutMs: 250
+    });
+
+    const app = express();
+    app.get(['/health', '/health/live', '/api/health'], handleLivenessProbe);
+    app.get(['/health/ready', '/api/ready'], handleReadinessProbe);
+
+    // 1. Healthy DB
+    const liveOk = await request(app).get('/health/live');
+    expect(liveOk.statusCode).toBe(200);
+    expect(liveOk.body.status).toBe('ok');
+    expect(JSON.stringify(liveOk.body)).not.toMatch(/mongodb|secret|password/i);
+
+    const readyOk = await request(app).get('/health/ready');
+    expect(readyOk.statusCode).toBe(200);
+    expect(readyOk.body.status).toBe('ready');
+    expect(readyOk.body.database).toBe('connected');
+
+    // 2. Disconnected DB
+    fakeConn.readyState = 0;
+    const readyDown = await request(app).get('/api/ready');
+    expect(readyDown.statusCode).toBe(503);
+    expect(readyDown.body.status).toBe('not_ready');
+    expect(readyDown.body.database).toBe('disconnected');
+
+    // 3. Ping throws error even with readyState === 1
+    fakeConn.readyState = 1;
+    fakeConn.db = { admin: () => ({ ping: async () => { throw new Error('topology closed'); } }) };
+    const readyPingFail = await request(app).get('/health/ready');
+    expect(readyPingFail.statusCode).toBe(503);
+    expect(readyPingFail.body.database).toBe('degraded');
+
+    // 4. Graceful shutdown draining returns 503 for both live & ready
+    shuttingDown = true;
+    const liveDrain = await request(app).get('/health');
+    const readyDrain = await request(app).get('/health/ready');
+    expect(liveDrain.statusCode).toBe(503);
+    expect(liveDrain.body.status).toBe('draining');
+    expect(readyDrain.statusCode).toBe(503);
+    expect(readyDrain.body.status).toBe('shutting_down');
+  });
 });

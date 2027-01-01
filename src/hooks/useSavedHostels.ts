@@ -1,7 +1,8 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { API_ORIGIN } from '@/lib/api';
 import { Hostel } from './useHostels';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+const API_URL = `${API_ORIGIN}/api`;
 
 export const useSavedHostelIds = (userId: string | undefined) => {
   return useQuery({
