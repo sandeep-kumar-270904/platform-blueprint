@@ -904,29 +904,56 @@ router.get('/me/dashboard-preferences', authMiddleware, async (req, res) => {
   }
 });
 
+const ALLOWED_WIDGET_KEYS = Object.keys(DEFAULT_DASHBOARD_PREFERENCES.widgetVisibility);
+const ALLOWED_ORDER_KEYS = [...DEFAULT_DASHBOARD_PREFERENCES.widgetOrder];
+const ALLOWED_SHORTCUT_KEYS = ['learning', 'communities', 'classrooms', 'events', 'opportunities', 'ai', 'people', 'support'];
+
 // PUT /api/users/me/dashboard-preferences
 router.put('/me/dashboard-preferences', authMiddleware, async (req, res) => {
   try {
     const b = req.body || {};
-    const user = await User.findById(req.user.id);
-    if (!user) return res.status(404).json({ message: 'User not found' });
+    const prevUser = await User.findById(req.user.id).select('dashboardPreferences').lean();
+    if (!prevUser) return res.status(404).json({ message: 'User not found' });
 
-    const prev = user.dashboardPreferences?.toObject ? user.dashboardPreferences.toObject() : (user.dashboardPreferences || {});
-    user.dashboardPreferences = {
-      layout: ['balanced', 'compact', 'focus'].includes(b.layout) ? b.layout : (prev.layout || 'balanced'),
-      widgetVisibility: {
-        ...DEFAULT_DASHBOARD_PREFERENCES.widgetVisibility,
-        ...(prev.widgetVisibility || {}),
-        ...(b.widgetVisibility && typeof b.widgetVisibility === 'object' ? b.widgetVisibility : {}),
-      },
-      widgetOrder: Array.isArray(b.widgetOrder) ? b.widgetOrder.map(String).slice(0, 12) : (prev.widgetOrder || DEFAULT_DASHBOARD_PREFERENCES.widgetOrder),
-      quickShortcuts: Array.isArray(b.quickShortcuts) ? b.quickShortcuts.map(String).slice(0, 10) : (prev.quickShortcuts || DEFAULT_DASHBOARD_PREFERENCES.quickShortcuts),
-      preferredSubjects: Array.isArray(b.preferredSubjects) ? b.preferredSubjects.map((s) => String(s).trim()).filter(Boolean).slice(0, 20) : (prev.preferredSubjects || []),
-      opportunityInterests: Array.isArray(b.opportunityInterests) ? b.opportunityInterests.map((s) => String(s).trim()).filter(Boolean).slice(0, 20) : (prev.opportunityInterests || []),
-      communityInterests: Array.isArray(b.communityInterests) ? b.communityInterests.map((s) => String(s).trim()).filter(Boolean).slice(0, 20) : (prev.communityInterests || []),
+    const prev = prevUser.dashboardPreferences || {};
+    const nextVis = {
+      ...DEFAULT_DASHBOARD_PREFERENCES.widgetVisibility,
+      ...(prev.widgetVisibility || {}),
     };
-    await user.save();
-    res.json({ dashboardPreferences: user.dashboardPreferences });
+    if (b.widgetVisibility && typeof b.widgetVisibility === 'object') {
+      for (const k of ALLOWED_WIDGET_KEYS) {
+        if (typeof b.widgetVisibility[k] === 'boolean') {
+          nextVis[k] = b.widgetVisibility[k];
+        }
+      }
+    }
+
+    const nextOrder = Array.isArray(b.widgetOrder)
+      ? Array.from(new Set(b.widgetOrder.map(String).filter((k) => ALLOWED_ORDER_KEYS.includes(k))))
+      : (prev.widgetOrder || DEFAULT_DASHBOARD_PREFERENCES.widgetOrder);
+    for (const k of ALLOWED_ORDER_KEYS) {
+      if (!nextOrder.includes(k)) nextOrder.push(k);
+    }
+
+    const nextShortcuts = Array.isArray(b.quickShortcuts)
+      ? Array.from(new Set(b.quickShortcuts.map(String).filter((k) => ALLOWED_SHORTCUT_KEYS.includes(k)))).slice(0, 8)
+      : (prev.quickShortcuts || DEFAULT_DASHBOARD_PREFERENCES.quickShortcuts);
+
+    const nextDashboardPreferences = {
+      layout: ['balanced', 'compact', 'focus'].includes(b.layout) ? b.layout : (prev.layout || 'balanced'),
+      widgetVisibility: nextVis,
+      widgetOrder: nextOrder,
+      quickShortcuts: nextShortcuts,
+      preferredSubjects: Array.isArray(b.preferredSubjects) ? normalizeTagArray(b.preferredSubjects, 20, 60) : (prev.preferredSubjects || []),
+      opportunityInterests: Array.isArray(b.opportunityInterests) ? normalizeTagArray(b.opportunityInterests, 20, 60) : (prev.opportunityInterests || []),
+      communityInterests: Array.isArray(b.communityInterests) ? normalizeTagArray(b.communityInterests, 20, 60) : (prev.communityInterests || []),
+    };
+    const updated = await User.findByIdAndUpdate(
+      req.user.id,
+      { $set: { dashboardPreferences: nextDashboardPreferences } },
+      { returnDocument: 'after' }
+    ).select('dashboardPreferences').lean();
+    res.json({ dashboardPreferences: updated.dashboardPreferences });
   } catch (err) {
     res.status(500).json({ message: 'Failed to update dashboard preferences', error: err.message });
   }
@@ -975,6 +1002,14 @@ router.put('/me/preferences', authMiddleware, async (req, res) => {
     const prev = await User.findById(req.user.id).select('userPreferences locale').lean();
     if (!prev) return res.status(404).json({ message: 'User not found' });
 
+    if (typeof b.timezone === 'string' && b.timezone.trim()) {
+      try {
+        new Intl.DateTimeFormat('en-US', { timeZone: b.timezone.trim() });
+      } catch {
+        return res.status(400).json({ message: 'Invalid timezone identifier.' });
+      }
+    }
+
     const nextUserPreferences = {
       theme: ['light', 'dark', 'system'].includes(b.theme) ? b.theme : (prev.userPreferences?.theme || 'system'),
       timezone: typeof b.timezone === 'string' && b.timezone.trim() ? b.timezone.trim().slice(0, 64) : (prev.userPreferences?.timezone || 'UTC'),
@@ -985,8 +1020,8 @@ router.put('/me/preferences', authMiddleware, async (req, res) => {
       highContrast: typeof b.highContrast === 'boolean' ? b.highContrast : Boolean(prev.userPreferences?.highContrast),
     };
     const updateDoc = { userPreferences: nextUserPreferences };
-    if (b.locale && ['en', 'te'].includes(b.locale)) {
-      updateDoc.locale = b.locale;
+    if (b.locale === 'en') {
+      updateDoc.locale = 'en';
     }
     const updated = await User.findByIdAndUpdate(
       req.user.id,

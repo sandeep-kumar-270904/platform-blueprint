@@ -86,6 +86,9 @@ const NotificationPreferenceSchema = new mongoose.Schema({
       ai_goal_suggestions: { type: Boolean, default: false }
     },
     phase8: {
+      official_announcements: { type: Boolean, default: true },
+      moderation_updates: { type: Boolean, default: true },
+      support_ticket_updates: { type: Boolean, default: true },
       general_announcements: { type: Boolean, default: true },
       department_announcements: { type: Boolean, default: true },
       academic_announcements: { type: Boolean, default: true },

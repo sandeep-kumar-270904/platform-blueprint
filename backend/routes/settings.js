@@ -617,11 +617,23 @@ router.put('/notifications', auth, async (req, res) => {
       }
       if (preferences.quiet_hours) {
         const qh = preferences.quiet_hours;
+        const startStr = qh.start_time || qh.start || pref.quiet_hours?.start_time || '22:00';
+        const endStr = qh.end_time || qh.end || pref.quiet_hours?.end_time || '08:00';
+        const timeRegex = /^([01]\d|2[0-3]):[0-5]\d$/;
+        if (!timeRegex.test(String(startStr)) || !timeRegex.test(String(endStr))) {
+          return res.status(400).json({ message: 'Quiet hours must use valid 24-hour HH:mm times.' });
+        }
+        let tz = String(qh.timezone || pref.quiet_hours?.timezone || user.userPreferences?.timezone || 'UTC').trim() || 'UTC';
+        try {
+          new Intl.DateTimeFormat('en-US', { timeZone: tz });
+        } catch {
+          return res.status(400).json({ message: 'Invalid quiet hours timezone identifier.' });
+        }
         pref.quiet_hours = {
-          ...pref.quiet_hours,
-          ...qh,
-          start_time: qh.start_time || qh.start || pref.quiet_hours?.start_time || '22:00',
-          end_time: qh.end_time || qh.end || pref.quiet_hours?.end_time || '08:00',
+          enabled: qh.enabled !== undefined ? Boolean(qh.enabled) : Boolean(pref.quiet_hours?.enabled),
+          start_time: String(startStr),
+          end_time: String(endStr),
+          timezone: tz,
         };
       }
       await pref.save();

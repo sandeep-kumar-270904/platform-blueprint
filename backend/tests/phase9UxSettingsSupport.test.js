@@ -577,4 +577,85 @@ describe('Phase 9: Onboarding, Preferences, Privacy, Sessions, Support & Lifecyc
     expect(allowedUnlink.body.connectedProviders.google).toBe(false);
     expect(allowedUnlink.body.connectedProviders.github).toBe(true);
   });
+
+  test('Phase 9C: enforces widget allowlists, timezone validation, quiet hours timezone, email channel & daily digest rules', async () => {
+    // Unauthorized/unknown widgets are stripped by allowlist
+    const dashAllow = await request(app)
+      .put('/api/users/me/dashboard-preferences')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({
+        layout: 'focus',
+        widgetVisibility: { adminAuditPanel: true, statsOverview: false },
+        widgetOrder: ['careerSummary', 'hackWidget', 'learningSummary'],
+        quickShortcuts: ['learning', 'adminRoot'],
+      });
+    expect(dashAllow.status).toBe(200);
+    expect(dashAllow.body.dashboardPreferences.widgetVisibility.adminAuditPanel).toBeUndefined();
+    expect(dashAllow.body.dashboardPreferences.widgetVisibility.statsOverview).toBe(false);
+    expect(dashAllow.body.dashboardPreferences.widgetOrder).not.toContain('hackWidget');
+    expect(dashAllow.body.dashboardPreferences.quickShortcuts).toEqual(['learning']);
+
+    // Invalid IANA timezone rejected with 400
+    const badTz = await request(app)
+      .put('/api/users/me/preferences')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ timezone: 'Mars/Olympus_Mons' });
+    expect(badTz.status).toBe(400);
+
+    // Invalid quiet hours time format rejected with 400
+    const badQh = await request(app)
+      .put('/api/settings/notifications')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ preferences: { quiet_hours: { enabled: true, start_time: '25:99', end_time: '07:00' } } });
+    expect(badQh.status).toBe(400);
+
+    // Valid all-day quiet hours in Asia/Kolkata suppresses real-time non-security notification but allows critical security alert
+    const qhSave = await request(app)
+      .put('/api/settings/notifications')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({
+        preferences: {
+          channels: { in_app: true, email: false },
+          frequency: 'daily_digest',
+          quiet_hours: { enabled: true, start_time: '00:00', end_time: '23:59', timezone: 'Asia/Kolkata' },
+          toggles: { phase8: { official_announcements: false } },
+        },
+      });
+    expect(qhSave.status).toBe(200);
+
+    // Disabled category does not create notification
+    const suppressedCat = await notificationService.createNotification({
+      userId: studentA._id,
+      actorId: modAdmin._id,
+      type: 'platform_announcement',
+      title: 'Campus Event Notice',
+      message: 'Blocked because official_announcements=false',
+    });
+    expect(suppressedCat).toBeNull();
+
+    // Enabled non-security notification honors daily_digest + suppressedDuringQuietHours + skips email when channels.email=false
+    const quietedNotif = await notificationService.createNotification({
+      userId: studentA._id,
+      actorId: modAdmin._id,
+      type: 'alumni_connection_request',
+      title: 'Alumni Connect',
+      message: 'Should capture digest & quiet hours without email',
+    });
+    expect(quietedNotif).toBeTruthy();
+    expect(quietedNotif.deliveryChannels).not.toContain('email');
+    expect(quietedNotif.metadata.deliveryCadence).toBe('daily_digest');
+    expect(quietedNotif.metadata.suppressedDuringQuietHours).toBe(true);
+
+    // Critical security alert bypasses quiet hours suppression
+    const secNotif = await notificationService.createNotification({
+      userId: studentA._id,
+      actorId: modAdmin._id,
+      type: 'account_security_alert',
+      title: 'Critical Security Alert',
+      message: 'Password updated',
+      importantSecurityAlert: true,
+    });
+    expect(secNotif).toBeTruthy();
+    expect(secNotif.metadata?.suppressedDuringQuietHours).toBeUndefined();
+  });
 });

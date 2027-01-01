@@ -14,6 +14,44 @@ if (process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
 
 let _io = null;
 
+function isWithinQuietHours(quietHours, fallbackTimezone = 'UTC', now = new Date()) {
+  if (!quietHours || !quietHours.enabled || !quietHours.start_time || !quietHours.end_time) {
+    return false;
+  }
+  const tz = String(quietHours.timezone || fallbackTimezone || 'UTC').trim() || 'UTC';
+  let hh = now.getUTCHours();
+  let mm = now.getUTCMinutes();
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+      timeZone: tz,
+    }).formatToParts(now);
+    const hPart = parts.find((p) => p.type === 'hour')?.value;
+    const mPart = parts.find((p) => p.type === 'minute')?.value;
+    if (hPart !== undefined && mPart !== undefined) {
+      hh = parseInt(hPart, 10) % 24;
+      mm = parseInt(mPart, 10);
+    }
+  } catch {
+    hh = now.getUTCHours();
+    mm = now.getUTCMinutes();
+  }
+
+  const startParts = String(quietHours.start_time).split(':');
+  const endParts = String(quietHours.end_time).split(':');
+  const startMins = parseInt(startParts[0], 10) * 60 + parseInt(startParts[1] || '0', 10);
+  const endMins = parseInt(endParts[0], 10) * 60 + parseInt(endParts[1] || '0', 10);
+  if (Number.isNaN(startMins) || Number.isNaN(endMins)) return false;
+
+  const currentMins = hh * 60 + mm;
+  if (startMins < endMins) {
+    return currentMins >= startMins && currentMins <= endMins;
+  }
+  return currentMins >= startMins || currentMins <= endMins;
+}
+
 const init = (io) => {
   _io = io;
 };
@@ -193,8 +231,11 @@ const sendNotification = async (data) => {
         return null;
       }
 
-      // Phase 8 administrative announcement preferences
+      // Phase 8 administrative announcement, moderation & support preferences
       if (type === 'platform_announcement') {
+        if (pref.toggles?.phase8?.official_announcements === false) {
+          return null;
+        }
         const categoryMap = {
           general: 'general_announcements',
           department: 'department_announcements',
@@ -207,6 +248,12 @@ const sendNotification = async (data) => {
         if (pref.toggles?.phase8 && pref.toggles.phase8[catKey] === false) {
           return null;
         }
+      }
+      if ((type === 'support_ticket_created' || type === 'support_ticket_updated') && pref.toggles?.phase8?.support_ticket_updates === false) {
+        return null;
+      }
+      if (type && type.startsWith('moderation_') && pref.toggles?.phase8?.moderation_updates === false) {
+        return null;
       }
 
       // Phase 7 AI notifications strictly honor opt-in toggles (no unsolicited AI notifications)
@@ -241,7 +288,7 @@ const sendNotification = async (data) => {
          const defaultVal = alumniPrefKey === 'qa_responses' ? false : true;
          const isEnabled = pref.toggles?.alumniConnections?.[alumniPrefKey] ?? defaultVal;
          
-         if (isEnabled) {
+         if (isEnabled && pref.channels?.email !== false) {
            data.deliveryChannels = data.deliveryChannels || ['in_app'];
            if (!data.deliveryChannels.includes('email')) {
              data.deliveryChannels.push('email');
@@ -250,23 +297,23 @@ const sendNotification = async (data) => {
            data.emailStatus = 'pending';
          }
       }
-      
-      
-      if (pref.quiet_hours && pref.quiet_hours.enabled) {
-         const now = new Date();
-         const hh = now.getUTCHours();
-         const mm = now.getUTCMinutes();
-         const startParts = pref.quiet_hours.start_time.split(':');
-         const endParts = pref.quiet_hours.end_time.split(':');
-         const startMins = parseInt(startParts[0]) * 60 + parseInt(startParts[1]);
-         const endMins = parseInt(endParts[0]) * 60 + parseInt(endParts[1]);
-         const currentMins = hh * 60 + mm;
-         
-         if (startMins < endMins) {
-           if (currentMins >= startMins && currentMins <= endMins) isQuietHours = true;
-         } else {
-           if (currentMins >= startMins || currentMins <= endMins) isQuietHours = true;
-         }
+
+      // Enforce global email channel & frequency preferences cleanly (unless critical security alert)
+      if (!data.importantSecurityAlert) {
+        if (pref.channels?.email === false && Array.isArray(data.deliveryChannels)) {
+          data.deliveryChannels = data.deliveryChannels.filter((c) => c !== 'email');
+          if (data.emailStatus === 'pending') data.emailStatus = 'skipped';
+        }
+        if (pref.frequency === 'daily_digest') {
+          data.metadata = { ...(data.metadata || {}), deliveryCadence: 'daily_digest' };
+        }
+      }
+
+      if (!data.importantSecurityAlert && pref.quiet_hours?.enabled) {
+        isQuietHours = isWithinQuietHours(pref.quiet_hours, user?.userPreferences?.timezone || 'UTC');
+        if (isQuietHours) {
+          data.metadata = { ...(data.metadata || {}), suppressedDuringQuietHours: true };
+        }
       }
     }
 
