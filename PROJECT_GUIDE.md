@@ -24,7 +24,8 @@ This guide is designed so you can **explain StudentHub clearly** (in demos, inte
 | **Opportunities & Placement Drives** | Student opportunity discovery, honest eligibility evaluation, ATS resume tracking, placement drive registration, round progression, and placement admin review/scheduling (`/opportunities`, `/placement/drives`, `/placement/admin/drives`, `/admin/career-opportunities`). | `Job`, `PlacementDrive`, `PlacementRegistration`, `opportunities.js`, `placementDrives.js` |
 | **Learning Workspace** | Subject/course organization, study plans, learning goals, academic tasks, shared notes/resources, and progress tracking (`/learning`). | `StudyPlan`, `LearningGoal`, `AcademicTask`, `/api/learning` |
 | **AI Assistant & Vault** | Context-aware Gemini / OpenAI-compatible chat, 14+ academic & career tools, document/PDF intelligence, and AES-256-GCM encrypted key vault (`/ai`). | `AIProviderConfig`, `AIUsageRecord`, `aiAssistant.js`, `aiUsageService.js` |
-| **Governance & RBAC Admin** | 10-role / 23-permission RBAC governance, department-scoped admin isolation, user & institutional config, unified reporting/moderation center, targeted announcements with cron scheduler, immutable `GovernanceAuditLog`, live platform health, and scoped global search (`/admin`). | `rbac.js`, `adminGovernance.js`, `GovernanceAuditLog`, `PlatformAnnouncement`, `announcementCron.js` |
+| **Governance & RBAC Admin** | 10-role / 23-permission RBAC governance, department-scoped admin isolation, user & institutional config, unified reporting/moderation center, targeted announcements with cron scheduler, immutable `GovernanceAuditLog`, live platform health, support/feedback management, deletion queue, and scoped global search (`/admin`). | `rbac.js`, `adminGovernance.js`, `GovernanceAuditLog`, `PlatformAnnouncement`, `announcementCron.js` |
+| **Onboarding, Settings & Support** | 7-stage onboarding (`/onboarding`), central account/profile/privacy/security/preferences workspace (`/settings/*`), timezone-aware quiet hours & dashboard widget personalization, Help Center CMS (`/help`, `/help/:slug`), Support Tickets (`/support`, `/support/:id`), Product Feedback (`/feedback`), and 14-day self-service account deletion/cancellation (`/settings/account`). | `OnboardingFlow.tsx`, `SettingsLayout.tsx`, `HelpArticle`, `SupportTicket`, `ProductFeedback`, `settings.js`, `support.js`, `productFeedback.js` |
 | **People & Connections** | Student discovery, connection requests, mutual friends, 1:1 direct messages, and tokenized friend/group/community/classroom invites. | `Connection`, `DirectMessage`, `Invite` |
 
 ### Key Architecture Decisions You Should Highlight
@@ -46,20 +47,20 @@ This guide is designed so you can **explain StudentHub clearly** (in demos, inte
 ```text
 platform-blueprint/
 ├── src/                        # React 18 + TypeScript + Vite SPA
-│   ├── components/             # 349 reusable UI & domain components
+│   ├── components/             # 378 reusable UI & domain components
 │   ├── config/navigation.ts    # Centralized role-aware navigation & routes
-│   ├── hooks/                  # API hooks (useAuth, useCommandCenterData, usePhase1Social, usePhase2Communities, ...)
+│   ├── hooks/                  # API hooks (useAuth, useCommandCenterData, usePhase1Social, usePhase2Communities, usePhase9Ux, ...)
 │   ├── pages/                  # Route-level page modules
-│   └── tests/                  # Vitest + React Testing Library suites (25 test files, 103 tests)
-├── backend/                    # Express 5 + Mongoose 9 + Socket.IO server
+│   └── tests/                  # Vitest + React Testing Library suites (26 test files, 118 tests)
+├── backend/                    # Express 5 + Mongoose 9 + MongoDB 7 + Socket.IO server
 │   ├── config/secrets.js       # Production secret validation
 │   ├── controllers/            # Domain request handlers
 │   ├── jobs/ & workers/        # Cron reminders, announcement scheduler & slot/quote expiration cleanup
 │   ├── middleware/             # auth, optionalAuth, rbac, sanitize, rate limiters
-│   ├── models/                 # Mongoose schemas (including GovernanceAuditLog, InstitutionalConfig, PlatformAnnouncement)
+│   ├── models/                 # Mongoose schemas (including GovernanceAuditLog, HelpArticle, SupportTicket, ProductFeedback, ...)
 │   ├── routes/                 # Express route modules (server.js mounts all /api/* routes)
 │   ├── services/               # Domain services (RBAC, notifications, invites, email, Gemini, payments)
-│   └── tests/                  # Jest + Supertest + MongoMemoryServer suites (29 suites, 132 tests)
+│   └── tests/                  # Jest + Supertest + MongoMemoryServer suites (30 suites, 145 tests)
 ├── docs/                       # Architecture, DB, API, security, and audit runbooks
 ├── .github/workflows/ci.yml    # Automated lint, typecheck, test, syntax, and build CI gate
 ├── DEPLOYMENT_GUIDE.md         # Vercel + Render + MongoDB Atlas checklist
@@ -91,10 +92,10 @@ npm run verify
 What `npm run verify` runs in order:
 1. `npm run typecheck` — `tsc -p tsconfig.app.json --noEmit` (catches missing types, broken imports, prop mismatches)
 2. `npm run lint` — `eslint .` (catches hook/lint issues across `src/`, ignoring `dist/` and `coverage/`)
-3. `npm test` — `vitest run` (runs all `25` frontend test files / `103` tests)
+3. `npm test` — `vitest run` (runs all `26` frontend test files / `118` tests)
 4. `npm run check:backend` — validates JS syntax (`node --check`) on every `.js` file under `backend/`
 5. `npm run build` — compiles production Vite bundle + PWA service worker (`dist/` + `dist/sw.js`)
-6. `cd backend && npm test` — runs all `29` backend Jest integration & security suites (`132` tests) against `MongoMemoryServer`
+6. `cd backend && npm test` — runs all `30` backend Jest integration & security suites (`145` tests) against `MongoMemoryServer` (using `--experimental-vm-modules` for `mongodb@7.10.1` compatibility)
 
 ---
 
@@ -130,3 +131,4 @@ Follow this order whenever you build a new module so frontend, backend, permissi
 | Cross-origin CORS error on deployed site | Ensure `FRONTEND_URL` and `CORS_ALLOWED_ORIGINS` on the backend match the exact deployed Vercel URL (`https://...vercel.app`). |
 | `[EMAIL UNCONFIGURED]` in backend logs | Configure `SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS`, `RESEND_API_KEY`, or `EMAIL_USER`/`EMAIL_PASS` + `EMAIL_FROM` in `backend/.env` or Render Environment. Check status via `GET /api/admin/email-status`. |
 | ESLint complains about `coverage/` files | Already ignored in `eslint.config.js` (`dist`, `coverage`, `backend/coverage`, `node_modules`). |
+| Jest fails with `ERR_VM_DYNAMIC_IMPORT_CALLBACK_MISSING_FLAG` | `backend/package.json` runs Jest with `node --experimental-vm-modules ./node_modules/jest/bin/jest.js` so `mongodb@7.10.1` dynamic imports work cleanly inside Jest's VM. |
