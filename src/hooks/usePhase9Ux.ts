@@ -349,7 +349,29 @@ export async function reopenSupportTicket(ticketId: string, reason = "") {
   return res.data;
 }
 
-export async function fetchMyProductFeedback(params?: { page?: number; limit?: number }) {
+export type FeedbackCategory =
+  | "feature_request"
+  | "ui_feedback"
+  | "bug_report"
+  | "general_suggestion"
+  | "platform_experience";
+
+export async function uploadFeedbackAttachment(file: File) {
+  const fd = new FormData();
+  fd.append("file", file);
+  const res = await api.post<{ attachment: SupportAttachmentPayload }>("/product-feedback/attachments", fd, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+  return res.data;
+}
+
+export async function fetchMyProductFeedback(params?: {
+  status?: string;
+  category?: string;
+  module?: string;
+  page?: number;
+  limit?: number;
+}) {
   const res = await api.get<{ feedback: any[]; total: number; page: number; pages: number }>(
     "/product-feedback/mine",
     { params }
@@ -357,15 +379,30 @@ export async function fetchMyProductFeedback(params?: { page?: number; limit?: n
   return res.data;
 }
 
+export async function fetchMyProductFeedbackById(id: string) {
+  const res = await api.get<{ feedback: any }>(`/product-feedback/${encodeURIComponent(id)}`);
+  return res.data;
+}
+
 export async function submitProductFeedback(payload: {
-  category: "feature_request" | "ui_feedback" | "bug_report" | "general_suggestion";
+  category: FeedbackCategory;
+  module?: string;
   title: string;
   description: string;
   rating?: number | null;
   pageContext?: string;
   attachmentUrl?: string;
+  attachments?: SupportAttachmentPayload[];
 }) {
   const res = await api.post<{ feedback: any }>("/product-feedback", payload);
+  return res.data;
+}
+
+export async function addProductFeedbackFollowUp(feedbackId: string, message: string) {
+  const res = await api.post<{ feedback: any }>(
+    `/product-feedback/${encodeURIComponent(feedbackId)}/followups`,
+    { message }
+  );
   return res.data;
 }
 
@@ -447,17 +484,67 @@ export async function deleteAdminHelpArticle(id: string) {
   return res.data;
 }
 
-export async function fetchAdminProductFeedback(params?: { status?: string; category?: string; page?: number }) {
-  const res = await api.get<{ feedback: any[]; total: number; page: number; pages: number }>(
-    "/admin/governance/feedback",
-    { params }
-  );
+export async function fetchAdminProductFeedback(params?: {
+  status?: string;
+  category?: string;
+  module?: string;
+  priority?: string;
+  queue?: "all" | "mine" | "unassigned";
+  q?: string;
+  page?: number;
+}) {
+  const res = await api.get<{
+    feedback: any[];
+    total: number;
+    page: number;
+    pages: number;
+    staffAgents?: Array<{ _id: string; full_name?: string; username?: string; email?: string; governanceRole?: string }>;
+  }>("/admin/governance/feedback", { params });
+  return res.data;
+}
+
+export async function fetchAdminFeedbackAnalytics(params?: {
+  category?: string;
+  module?: string;
+  days?: number;
+}) {
+  const res = await api.get<{
+    windowDays: number;
+    totalSubmissions: number;
+    uniqueIssuesCount: number;
+    duplicateCount: number;
+    averageRating: number | null;
+    ratedCount: number;
+    byCategory: Array<{ _id: string; count: number; uniqueCount: number }>;
+    byModule: Array<{ _id: string; count: number; uniqueCount: number }>;
+    byStatus: Array<{ _id: string; count: number }>;
+    byPriority: Array<{ _id: string; count: number }>;
+    commonIssues: Array<{
+      module: string;
+      category: string;
+      count: number;
+      uniqueCount: number;
+      duplicateCount: number;
+      sampleTitle: string;
+    }>;
+    trend: Array<{ date: string; count: number; uniqueCount: number }>;
+  }>("/admin/governance/feedback/analytics", { params });
   return res.data;
 }
 
 export async function updateAdminProductFeedback(
   feedbackId: string,
-  payload: { status?: string; adminNote?: string }
+  payload: {
+    status?: string;
+    priority?: string;
+    module?: string;
+    assignedTo?: string | null;
+    duplicateOf?: string | null;
+    adminNote?: string;
+    publicReply?: string;
+    internalNote?: string;
+    statusNote?: string;
+  }
 ) {
   const res = await api.patch<{ feedback: any }>(`/admin/governance/feedback/${feedbackId}`, payload);
   return res.data;

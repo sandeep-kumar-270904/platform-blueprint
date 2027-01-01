@@ -9,6 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   createAdminHelpArticle,
   deleteAdminHelpArticle,
+  fetchAdminFeedbackAnalytics,
   fetchAdminHelpArticles,
   fetchAdminProductFeedback,
   fetchAdminSupportTickets,
@@ -22,6 +23,7 @@ import { formatRegionalDateTime } from "@/lib/dateFormat";
 import { safeHref } from "@/lib/safeUrl";
 import {
   AlertTriangle,
+  BarChart3,
   BookOpen,
   Download,
   ExternalLink,
@@ -39,7 +41,7 @@ import { toast } from "sonner";
 async function downloadStaffAttachment(url: string, label: string) {
   const safe = safeHref(url, { allowRelative: true });
   if (!safe || safe === "#") return;
-  if (safe.includes("/api/support/attachments/")) {
+  if (safe.includes("/api/support/attachments/") || safe.includes("/api/product-feedback/attachments/")) {
     try {
       const apiPath = safe.startsWith("/api/") ? safe.replace(/^\/api/, "") : safe;
       const res = await api.get(apiPath, { responseType: "blob" });
@@ -69,6 +71,7 @@ export const GovernanceSupportFeedbackPanel = () => {
   const [tickets, setTickets] = useState<any[]>([]);
   const [staffAgents, setStaffAgents] = useState<any[]>([]);
   const [feedbackItems, setFeedbackItems] = useState<any[]>([]);
+  const [feedbackAnalytics, setFeedbackAnalytics] = useState<any | null>(null);
   const [helpArticles, setHelpArticles] = useState<any[]>([]);
   const [helpCategories, setHelpCategories] = useState<Array<{ id: string; label: string }>>([]);
 
@@ -76,6 +79,17 @@ export const GovernanceSupportFeedbackPanel = () => {
   const [statusFilter, setStatusFilter] = useState("");
   const [priorityFilter, setPriorityFilter] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+
+  // Feedback filters & drafts
+  const [fbQueueFilter, setFbQueueFilter] = useState<"all" | "mine" | "unassigned">("all");
+  const [fbStatusFilter, setFbStatusFilter] = useState("");
+  const [fbCategoryFilter, setFbCategoryFilter] = useState("");
+  const [fbModuleFilter, setFbModuleFilter] = useState("");
+  const [fbPriorityFilter, setFbPriorityFilter] = useState("");
+  const [fbSearchQuery, setFbSearchQuery] = useState("");
+  const [fbPublicDrafts, setFbPublicDrafts] = useState<Record<string, string>>({});
+  const [fbInternalDrafts, setFbInternalDrafts] = useState<Record<string, string>>({});
+  const [fbDupDrafts, setFbDupDrafts] = useState<Record<string, string>>({});
 
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
@@ -113,14 +127,33 @@ export const GovernanceSupportFeedbackPanel = () => {
   const loadFeedback = useCallback(async () => {
     setFeedbackLoading(true);
     try {
-      const data = await fetchAdminProductFeedback();
+      const [data, analytics] = await Promise.all([
+        fetchAdminProductFeedback({
+          queue: fbQueueFilter,
+          status: fbStatusFilter || undefined,
+          category: fbCategoryFilter || undefined,
+          module: fbModuleFilter || undefined,
+          priority: fbPriorityFilter || undefined,
+          q: fbSearchQuery.trim() || undefined,
+        }),
+        typeof fetchAdminFeedbackAnalytics === "function"
+          ? fetchAdminFeedbackAnalytics({
+              category: fbCategoryFilter || undefined,
+              module: fbModuleFilter || undefined,
+            }).catch(() => null)
+          : Promise.resolve(null),
+      ]);
       setFeedbackItems(data.feedback || []);
+      if (Array.isArray(data.staffAgents) && data.staffAgents.length > 0) {
+        setStaffAgents(data.staffAgents);
+      }
+      if (analytics) setFeedbackAnalytics(analytics);
     } catch (err: any) {
       toast.error(err?.response?.data?.message || "Could not load product feedback");
     } finally {
       setFeedbackLoading(false);
     }
-  }, []);
+  }, [fbQueueFilter, fbStatusFilter, fbCategoryFilter, fbModuleFilter, fbPriorityFilter, fbSearchQuery]);
 
   const loadArticles = useCallback(async () => {
     setArticlesLoading(true);
@@ -175,12 +208,34 @@ export const GovernanceSupportFeedbackPanel = () => {
     }
   };
 
-  const handleFeedbackUpdate = async (id: string, status: string, adminNote?: string) => {
+  const handleFeedbackUpdate = async (
+    id: string,
+    payload: {
+      status?: string;
+      priority?: string;
+      assignedTo?: string | null;
+      duplicateOf?: string | null;
+      adminNote?: string;
+      publicReply?: string;
+      internalNote?: string;
+    }
+  ) => {
     setUpdatingId(id);
     try {
-      const res = await updateAdminProductFeedback(id, { status, adminNote });
+      const res = await updateAdminProductFeedback(id, payload);
       setFeedbackItems((prev) => prev.map((f) => (f._id === id ? res.feedback : f)));
-      toast.success("Feedback status updated");
+      if (payload.publicReply) setFbPublicDrafts((prev) => ({ ...prev, [id]: "" }));
+      if (payload.internalNote) setFbInternalDrafts((prev) => ({ ...prev, [id]: "" }));
+      if (payload.duplicateOf) setFbDupDrafts((prev) => ({ ...prev, [id]: "" }));
+      toast.success("Feedback updated");
+      if (typeof fetchAdminFeedbackAnalytics === "function") {
+        fetchAdminFeedbackAnalytics({
+          category: fbCategoryFilter || undefined,
+          module: fbModuleFilter || undefined,
+        })
+          .then((a) => setFeedbackAnalytics(a))
+          .catch(() => {});
+      }
     } catch (err: any) {
       toast.error(err?.response?.data?.message || "Failed to update feedback");
     } finally {
@@ -761,7 +816,176 @@ export const GovernanceSupportFeedbackPanel = () => {
           )}
         </TabsContent>
 
-        <TabsContent value="feedback" className="space-y-4 mt-4">
+        <TabsContent value="feedback" className="space-y-5 mt-4">
+          {feedbackAnalytics && (
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base flex items-center gap-2">
+                  <BarChart3 className="h-4 w-4 text-primary" /> Feedback Analytics (Last {feedbackAnalytics.windowDays} Days)
+                </CardTitle>
+                <CardDescription>
+                  Computed directly from submitted feedback records with duplicate submissions separated.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                  <div className="rounded-lg border p-3">
+                    <div className="text-xs text-muted-foreground">Total Submissions</div>
+                    <div className="text-2xl font-bold">{feedbackAnalytics.totalSubmissions}</div>
+                  </div>
+                  <div className="rounded-lg border p-3">
+                    <div className="text-xs text-muted-foreground">Unique Feedback</div>
+                    <div className="text-2xl font-bold">{feedbackAnalytics.uniqueIssuesCount}</div>
+                  </div>
+                  <div className="rounded-lg border p-3">
+                    <div className="text-xs text-muted-foreground">Marked Duplicates</div>
+                    <div className="text-2xl font-bold">{feedbackAnalytics.duplicateCount}</div>
+                  </div>
+                  <div className="rounded-lg border p-3">
+                    <div className="text-xs text-muted-foreground">Avg Experience Rating</div>
+                    <div className="text-2xl font-bold">
+                      {feedbackAnalytics.averageRating !== null
+                        ? `${feedbackAnalytics.averageRating} / 5`
+                        : "Not rated"}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                  <div className="rounded-md border p-3 space-y-1.5">
+                    <div className="font-semibold">By Category</div>
+                    {(feedbackAnalytics.byCategory || []).length === 0 ? (
+                      <p className="text-muted-foreground">No records</p>
+                    ) : (
+                      feedbackAnalytics.byCategory.map((c: any) => (
+                        <div key={c._id} className="flex justify-between capitalize">
+                          <span>{String(c._id).replace(/_/g, " ")}</span>
+                          <span className="font-mono">{c.uniqueCount} unique ({c.count} total)</span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  <div className="rounded-md border p-3 space-y-1.5">
+                    <div className="font-semibold">By Module</div>
+                    {(feedbackAnalytics.byModule || []).length === 0 ? (
+                      <p className="text-muted-foreground">No records</p>
+                    ) : (
+                      feedbackAnalytics.byModule.slice(0, 6).map((m: any) => (
+                        <div key={m._id} className="flex justify-between capitalize">
+                          <span>{String(m._id).replace(/_/g, " ")}</span>
+                          <span className="font-mono">{m.uniqueCount} unique</span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  <div className="rounded-md border p-3 space-y-1.5">
+                    <div className="font-semibold">Status Distribution &amp; Common Issues</div>
+                    {(feedbackAnalytics.byStatus || []).map((s: any) => (
+                      <div key={s._id} className="flex justify-between capitalize">
+                        <span>{String(s._id).replace(/_/g, " ")}</span>
+                        <span className="font-mono">{s.count}</span>
+                      </div>
+                    ))}
+                    {(feedbackAnalytics.commonIssues || []).length > 0 && (
+                      <div className="pt-2 border-t mt-2 space-y-1">
+                        <div className="font-semibold">Top Issue Areas</div>
+                        {feedbackAnalytics.commonIssues.slice(0, 3).map((ci: any, idx: number) => (
+                          <div key={idx} className="text-muted-foreground truncate">
+                            • {String(ci.module).replace(/_/g, " ")} ({String(ci.category).replace(/_/g, " ")}): {ci.uniqueCount}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
+          <div className="flex flex-wrap gap-2">
+            <select
+              aria-label="Feedback queue filter"
+              className="h-10 px-3 rounded-md border bg-background text-sm"
+              value={fbQueueFilter}
+              onChange={(e) => setFbQueueFilter(e.target.value as any)}
+            >
+              <option value="all">All Queues</option>
+              <option value="mine">Assigned to Me</option>
+              <option value="unassigned">Unassigned</option>
+            </select>
+            <Input
+              value={fbSearchQuery}
+              onChange={(e) => setFbSearchQuery(e.target.value)}
+              placeholder="Search ref, title, description..."
+              className="max-w-xs"
+            />
+            <select
+              aria-label="Filter feedback category"
+              className="h-10 px-3 rounded-md border bg-background text-sm"
+              value={fbCategoryFilter}
+              onChange={(e) => setFbCategoryFilter(e.target.value)}
+            >
+              <option value="">All Categories</option>
+              <option value="feature_request">Feature Request</option>
+              <option value="bug_report">Bug Report</option>
+              <option value="ui_feedback">UI / UX Feedback</option>
+              <option value="general_suggestion">General Suggestion</option>
+              <option value="platform_experience">Platform Experience</option>
+            </select>
+            <select
+              aria-label="Filter feedback module"
+              className="h-10 px-3 rounded-md border bg-background text-sm"
+              value={fbModuleFilter}
+              onChange={(e) => setFbModuleFilter(e.target.value)}
+            >
+              <option value="">All Modules</option>
+              <option value="dashboard">Dashboard</option>
+              <option value="learning_workspace">Learning Workspace</option>
+              <option value="communities">Communities</option>
+              <option value="virtual_classrooms">Virtual Classrooms</option>
+              <option value="events_calendar">Events &amp; Calendar</option>
+              <option value="opportunities_placements">Opportunities</option>
+              <option value="ai_assistant">AI Assistant</option>
+              <option value="people_messaging">People &amp; Messaging</option>
+              <option value="profile_settings">Profile &amp; Settings</option>
+              <option value="help_support">Help &amp; Support</option>
+              <option value="other">Other</option>
+            </select>
+            <select
+              aria-label="Filter feedback status"
+              className="h-10 px-3 rounded-md border bg-background text-sm"
+              value={fbStatusFilter}
+              onChange={(e) => setFbStatusFilter(e.target.value)}
+            >
+              <option value="">All Statuses</option>
+              <option value="new">New</option>
+              <option value="submitted">Submitted</option>
+              <option value="under_review">Under Review</option>
+              <option value="planned">Planned</option>
+              <option value="in_progress">In Progress</option>
+              <option value="completed">Completed</option>
+              <option value="declined">Declined</option>
+              <option value="duplicate">Duplicate</option>
+            </select>
+            <select
+              aria-label="Filter feedback priority"
+              className="h-10 px-3 rounded-md border bg-background text-sm"
+              value={fbPriorityFilter}
+              onChange={(e) => setFbPriorityFilter(e.target.value)}
+            >
+              <option value="">All Priorities</option>
+              <option value="critical">Critical</option>
+              <option value="high">High</option>
+              <option value="medium">Medium</option>
+              <option value="low">Low</option>
+            </select>
+            <Button variant="secondary" onClick={loadFeedback}>
+              Apply
+            </Button>
+          </div>
+
           {feedbackLoading ? (
             <div className="flex justify-center py-8">
               <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
@@ -769,41 +993,218 @@ export const GovernanceSupportFeedbackPanel = () => {
           ) : feedbackItems.length === 0 ? (
             <Card>
               <CardContent className="py-8 text-center text-sm text-muted-foreground">
-                No product feedback submitted yet.
+                No product feedback matches your filters.
               </CardContent>
             </Card>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-4">
               {feedbackItems.map((item) => (
                 <Card key={item._id}>
-                  <CardContent className="p-4 space-y-2">
+                  <CardContent className="p-4 space-y-3">
                     <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          {item.feedbackRef && (
+                            <Badge variant="outline" className="font-mono text-[11px]">
+                              {item.feedbackRef}
+                            </Badge>
+                          )}
+                          <Badge variant="secondary" className="text-[10px] capitalize">
+                            {String(item.module || "other").replace(/_/g, " ")}
+                          </Badge>
+                          <Badge variant="outline" className="text-[10px] capitalize">
+                            {item.priority || "medium"}
+                          </Badge>
+                        </div>
                         <p className="font-semibold text-sm flex items-center gap-2">
                           <MessageSquarePlus className="h-4 w-4 text-primary" />
                           {item.title}
                         </p>
                         <p className="text-xs text-muted-foreground">
                           {item.userId?.full_name || item.userId?.username || "Student"} · Category:{" "}
-                          {item.category}
+                          {String(item.category).replace(/_/g, " ")}
                           {item.rating ? ` · Rating: ${item.rating}/5` : ""}
                         </p>
                       </div>
-                      <select
-                        aria-label="Feedback status"
-                        className="h-8 px-2 rounded-md border bg-background text-xs"
-                        value={item.status}
-                        disabled={updatingId === item._id}
-                        onChange={(e) => handleFeedbackUpdate(item._id, e.target.value)}
-                      >
-                        <option value="submitted">Submitted</option>
-                        <option value="under_review">Under Review</option>
-                        <option value="planned">Planned</option>
-                        <option value="completed">Completed</option>
-                        <option value="declined">Declined</option>
-                      </select>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <select
+                          aria-label="Assign feedback"
+                          className="h-8 px-2 rounded-md border bg-background text-xs"
+                          value={item.assignedTo?._id || item.assignedTo || ""}
+                          disabled={updatingId === item._id}
+                          onChange={(e) =>
+                            handleFeedbackUpdate(item._id, { assignedTo: e.target.value || null })
+                          }
+                        >
+                          <option value="">Unassigned</option>
+                          {staffAgents.map((agent) => (
+                            <option key={agent._id} value={agent._id}>
+                              {agent.full_name || agent.username || agent.email}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          aria-label="Feedback priority"
+                          className="h-8 px-2 rounded-md border bg-background text-xs"
+                          value={item.priority || "medium"}
+                          disabled={updatingId === item._id}
+                          onChange={(e) =>
+                            handleFeedbackUpdate(item._id, { priority: e.target.value })
+                          }
+                        >
+                          <option value="low">Low</option>
+                          <option value="medium">Medium</option>
+                          <option value="high">High</option>
+                          <option value="critical">Critical</option>
+                        </select>
+                        <select
+                          aria-label="Feedback status"
+                          className="h-8 px-2 rounded-md border bg-background text-xs"
+                          value={item.status}
+                          disabled={updatingId === item._id}
+                          onChange={(e) => handleFeedbackUpdate(item._id, { status: e.target.value })}
+                        >
+                          <option value="new">New</option>
+                          <option value="submitted">Submitted</option>
+                          <option value="under_review">Under Review</option>
+                          <option value="planned">Planned</option>
+                          <option value="in_progress">In Progress</option>
+                          <option value="completed">Completed</option>
+                          <option value="declined">Declined</option>
+                          <option value="duplicate">Duplicate</option>
+                        </select>
+                      </div>
                     </div>
+
                     <p className="text-sm text-muted-foreground whitespace-pre-wrap">{item.description}</p>
+
+                    {item.duplicateOf && (
+                      <div className="text-xs rounded border bg-muted/40 px-2.5 py-1.5">
+                        Marked duplicate of:{" "}
+                        <span className="font-mono">
+                          {item.duplicateOf.feedbackRef || item.duplicateOf._id}
+                        </span>{" "}
+                        ({item.duplicateOf.title})
+                      </div>
+                    )}
+
+                    {Array.isArray(item.attachments) && item.attachments.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {item.attachments.map((att: any, idx: number) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => downloadStaffAttachment(att.url, att.label)}
+                            className="inline-flex items-center gap-1 rounded-md border bg-muted/40 px-2 py-1 text-[11px] hover:bg-muted"
+                          >
+                            {att.url?.includes("/api/product-feedback/attachments/") ? (
+                              <Download className="h-3 w-3" />
+                            ) : (
+                              <ExternalLink className="h-3 w-3" />
+                            )}
+                            <span>{att.label || "Attachment"}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Private Staff-Only Internal Notes */}
+                    <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-2.5 space-y-2">
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
+                        <Lock className="h-3.5 w-3.5" />
+                        <span>Private Internal Notes ({(item.internalNotes || []).length}) — Staff Only</span>
+                      </div>
+                      {(item.internalNotes || []).map((n: any, idx: number) => (
+                        <div key={n._id || idx} className="rounded border bg-background/80 p-2 text-xs">
+                          <span className="font-medium text-muted-foreground">{n.authorName}: </span>
+                          <span>{n.note}</span>
+                        </div>
+                      ))}
+                      <div className="flex gap-2">
+                        <Input
+                          value={fbInternalDrafts[item._id] || ""}
+                          onChange={(e) =>
+                            setFbInternalDrafts((prev) => ({ ...prev, [item._id]: e.target.value }))
+                          }
+                          placeholder="Add private internal note (never exposed to students)..."
+                          className="h-8 text-xs"
+                        />
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-8 text-xs shrink-0"
+                          disabled={updatingId === item._id || !(fbInternalDrafts[item._id] || "").trim()}
+                          onClick={() =>
+                            handleFeedbackUpdate(item._id, {
+                              internalNote: fbInternalDrafts[item._id].trim(),
+                            })
+                          }
+                        >
+                          Save Note
+                        </Button>
+                      </div>
+                    </div>
+
+                    {/* Public Response + Duplicate Link */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2 pt-1 border-t">
+                      <div className="flex gap-1.5">
+                        <Input
+                          value={fbPublicDrafts[item._id] || ""}
+                          onChange={(e) =>
+                            setFbPublicDrafts((prev) => ({ ...prev, [item._id]: e.target.value }))
+                          }
+                          placeholder="Public response visible to student..."
+                          className="h-8 text-xs"
+                        />
+                        <Button
+                          size="sm"
+                          className="h-8 text-xs shrink-0"
+                          disabled={updatingId === item._id || !(fbPublicDrafts[item._id] || "").trim()}
+                          onClick={() =>
+                            handleFeedbackUpdate(item._id, {
+                              publicReply: fbPublicDrafts[item._id].trim(),
+                              adminNote: fbPublicDrafts[item._id].trim(),
+                            })
+                          }
+                        >
+                          <Send className="h-3 w-3 mr-1" /> Respond
+                        </Button>
+                      </div>
+
+                      <div className="flex gap-1.5">
+                        <select
+                          aria-label="Link duplicate feedback"
+                          className="h-8 flex-1 px-2 rounded-md border bg-background text-xs"
+                          value={fbDupDrafts[item._id] || ""}
+                          onChange={(e) =>
+                            setFbDupDrafts((prev) => ({ ...prev, [item._id]: e.target.value }))
+                          }
+                        >
+                          <option value="">Link duplicate to original...</option>
+                          {feedbackItems
+                            .filter((cand) => cand._id !== item._id)
+                            .map((cand) => (
+                              <option key={cand._id} value={cand._id}>
+                                {cand.feedbackRef || cand._id} — {cand.title}
+                              </option>
+                            ))}
+                        </select>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-8 text-xs shrink-0"
+                          disabled={updatingId === item._id || !fbDupDrafts[item._id]}
+                          onClick={() =>
+                            handleFeedbackUpdate(item._id, {
+                              status: "duplicate",
+                              duplicateOf: fbDupDrafts[item._id],
+                            })
+                          }
+                        >
+                          Mark Duplicate
+                        </Button>
+                      </div>
+                    </div>
                   </CardContent>
                 </Card>
               ))}

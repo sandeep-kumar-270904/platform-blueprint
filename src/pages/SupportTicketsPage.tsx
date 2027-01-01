@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Header } from "@/components/layout/Header";
 import { SectionHeader } from "@/components/ui/section-header";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -29,7 +29,9 @@ import api from "@/lib/api";
 import { formatRegionalDateTime } from "@/lib/dateFormat";
 import { safeHref } from "@/lib/safeUrl";
 import {
+  addProductFeedbackFollowUp,
   createSupportTicket,
+  FeedbackCategory,
   fetchMyProductFeedback,
   fetchMySupportTicketById,
   fetchMySupportTickets,
@@ -37,6 +39,7 @@ import {
   replySupportTicket,
   submitProductFeedback,
   SupportAttachmentPayload,
+  uploadFeedbackAttachment,
   uploadSupportAttachment,
 } from "@/hooks/usePhase9Ux";
 
@@ -54,7 +57,12 @@ async function triggerAttachmentDownload(att: SupportAttachmentPayload) {
     toast.error("Attachment URL is invalid.");
     return;
   }
-  if (safe.startsWith("/api/support/attachments/") || safe.includes("/api/support/attachments/")) {
+  if (
+    safe.startsWith("/api/support/attachments/") ||
+    safe.includes("/api/support/attachments/") ||
+    safe.startsWith("/api/product-feedback/attachments/") ||
+    safe.includes("/api/product-feedback/attachments/")
+  ) {
     try {
       const apiRelPath = safe.startsWith("/api/") ? safe.replace(/^\/api/, "") : safe;
       const res = await api.get(apiRelPath, { responseType: "blob" });
@@ -79,7 +87,9 @@ function AttachmentChips({ attachments }: { attachments?: SupportAttachmentPaylo
   return (
     <div className="flex flex-wrap gap-1.5 pt-1">
       {attachments.map((att, idx) => {
-        const isApiUpload = att.url?.includes("/api/support/attachments/");
+        const isApiUpload =
+          att.url?.includes("/api/support/attachments/") ||
+          att.url?.includes("/api/product-feedback/attachments/");
         return (
           <button
             key={`${att.docId || att.url}-${idx}`}
@@ -98,10 +108,20 @@ function AttachmentChips({ attachments }: { attachments?: SupportAttachmentPaylo
 
 export default function SupportTicketsPage() {
   const { id: routeTicketId } = useParams<{ id?: string }>();
+  const location = useLocation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialTab = searchParams.get("tab") === "feedback" ? "feedback" : "support";
+  const initialTab =
+    searchParams.get("tab") === "feedback" || location.pathname === "/feedback"
+      ? "feedback"
+      : "support";
   const [activeTab, setActiveTab] = useState(initialTab);
+
+  useEffect(() => {
+    if (searchParams.get("tab") === "feedback" || location.pathname === "/feedback") {
+      setActiveTab("feedback");
+    }
+  }, [searchParams, location.pathname]);
 
   // Support tickets state
   const [tickets, setTickets] = useState<any[]>([]);
@@ -127,14 +147,19 @@ export default function SupportTicketsPage() {
 
   // Feedback state
   const [feedbackList, setFeedbackList] = useState<any[]>([]);
-  const [fbCategory, setFbCategory] = useState<
-    "feature_request" | "ui_feedback" | "bug_report" | "general_suggestion"
-  >("feature_request");
+  const [selectedFeedback, setSelectedFeedback] = useState<any>(null);
+  const [fbCategory, setFbCategory] = useState<FeedbackCategory>("feature_request");
+  const [fbModule, setFbModule] = useState("dashboard");
   const [fbTitle, setFbTitle] = useState("");
   const [fbDesc, setFbDesc] = useState("");
   const [fbRating, setFbRating] = useState<string>("5");
   const [fbContext, setFbContext] = useState("");
+  const [fbAttachmentUrl, setFbAttachmentUrl] = useState("");
+  const [fbAttachments, setFbAttachments] = useState<SupportAttachmentPayload[]>([]);
+  const [uploadingFbAtt, setUploadingFbAtt] = useState(false);
   const [submittingFb, setSubmittingFb] = useState(false);
+  const [fbFollowUpText, setFbFollowUpText] = useState("");
+  const [sendingFbFollowUp, setSendingFbFollowUp] = useState(false);
 
   const loadAll = useCallback(async () => {
     setLoadingTickets(true);
@@ -146,7 +171,17 @@ export default function SupportTicketsPage() {
       ]);
       const list = tRes.tickets || [];
       setTickets(list);
-      setFeedbackList(fRes.feedback || []);
+      const fbItems = fRes.feedback || [];
+      setFeedbackList(fbItems);
+      const fidParam = searchParams.get("fid");
+      if (fbItems.length > 0) {
+        setSelectedFeedback((prev: any) => {
+          if (fidParam) return fbItems.find((f: any) => f._id === fidParam) || prev || fbItems[0];
+          return prev ? fbItems.find((f: any) => f._id === prev._id) || fbItems[0] : fbItems[0];
+        });
+      } else {
+        setSelectedFeedback(null);
+      }
 
       if (routeTicketId) {
         const inList = list.find((t: any) => t._id === routeTicketId);
@@ -276,26 +311,69 @@ export default function SupportTicketsPage() {
     }
   };
 
+  const handleFeedbackFileUpload = async (file: File | null) => {
+    if (!file) return;
+    setUploadingFbAtt(true);
+    try {
+      const res = await uploadFeedbackAttachment(file);
+      setFbAttachments((prev) => [...prev.slice(0, 4), res.attachment]);
+      toast.success(`Attached "${res.attachment.label}"`);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Failed to upload feedback attachment.");
+    } finally {
+      setUploadingFbAtt(false);
+    }
+  };
+
   const handleSubmitFeedback = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (fbTitle.trim().length < 4 || fbDesc.trim().length < 10) {
+      toast.error("Please enter a title (4+ chars) and details (10+ chars).");
+      return;
+    }
     setSubmittingFb(true);
     try {
       const res = await submitProductFeedback({
         category: fbCategory,
-        title: fbTitle,
-        description: fbDesc,
+        module: fbModule,
+        title: fbTitle.trim(),
+        description: fbDesc.trim(),
         rating: fbRating ? Number(fbRating) : null,
-        pageContext: fbContext,
+        pageContext: fbContext.trim(),
+        attachmentUrl: fbAttachmentUrl.trim(),
+        attachments: fbAttachments,
       });
-      toast.success("Thank you! Your feedback has been submitted privately to StudentHub admins.");
+      toast.success(
+        `Thank you! Feedback ${res.feedback.feedbackRef || ""} submitted privately to StudentHub.`
+      );
       setFbTitle("");
       setFbDesc("");
       setFbContext("");
+      setFbAttachmentUrl("");
+      setFbAttachments([]);
       setFeedbackList((prev) => [res.feedback, ...prev]);
+      setSelectedFeedback(res.feedback);
     } catch (err: any) {
       toast.error(err?.response?.data?.message || "Failed to submit feedback.");
     } finally {
       setSubmittingFb(false);
+    }
+  };
+
+  const handleSendFeedbackFollowUp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedFeedback || !fbFollowUpText.trim()) return;
+    setSendingFbFollowUp(true);
+    try {
+      const res = await addProductFeedbackFollowUp(selectedFeedback._id, fbFollowUpText.trim());
+      setFbFollowUpText("");
+      setSelectedFeedback(res.feedback);
+      setFeedbackList((prev) => prev.map((f) => (f._id === res.feedback._id ? res.feedback : f)));
+      toast.success("Follow-up added to feedback submission.");
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Failed to send follow-up.");
+    } finally {
+      setSendingFbFollowUp(false);
     }
   };
 
@@ -705,12 +783,12 @@ export default function SupportTicketsPage() {
           </TabsContent>
 
           <TabsContent value="feedback" className="space-y-6 pt-4">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <Card>
                 <CardHeader>
                   <CardTitle className="text-base">Submit Product Feedback</CardTitle>
                   <CardDescription>
-                    Private to you and StudentHub administrators. Share ideas, UI improvements, or bug reports.
+                    Private to you and StudentHub administrators. Report bugs, suggest improvements, or rate platform experience.
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -718,16 +796,38 @@ export default function SupportTicketsPage() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="space-y-1">
                         <Label htmlFor="fb-cat">Category</Label>
-                        <Select value={fbCategory} onValueChange={(v) => setFbCategory(v as any)}>
+                        <Select value={fbCategory} onValueChange={(v) => setFbCategory(v as FeedbackCategory)}>
                           <SelectTrigger id="fb-cat"><SelectValue /></SelectTrigger>
                           <SelectContent>
                             <SelectItem value="feature_request">Feature Request</SelectItem>
-                            <SelectItem value="ui_feedback">UI / UX Feedback</SelectItem>
                             <SelectItem value="bug_report">Bug Report</SelectItem>
+                            <SelectItem value="ui_feedback">UI / UX Feedback</SelectItem>
                             <SelectItem value="general_suggestion">General Suggestion</SelectItem>
+                            <SelectItem value="platform_experience">Platform Experience</SelectItem>
                           </SelectContent>
                         </Select>
                       </div>
+                      <div className="space-y-1">
+                        <Label htmlFor="fb-module">Relevant Module</Label>
+                        <Select value={fbModule} onValueChange={setFbModule}>
+                          <SelectTrigger id="fb-module"><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="dashboard">Dashboard</SelectItem>
+                            <SelectItem value="learning_workspace">Learning Workspace</SelectItem>
+                            <SelectItem value="communities">Communities</SelectItem>
+                            <SelectItem value="virtual_classrooms">Virtual Classrooms</SelectItem>
+                            <SelectItem value="events_calendar">Events &amp; Calendar</SelectItem>
+                            <SelectItem value="opportunities_placements">Opportunities &amp; Placements</SelectItem>
+                            <SelectItem value="ai_assistant">AI Assistant</SelectItem>
+                            <SelectItem value="people_messaging">People &amp; Messaging</SelectItem>
+                            <SelectItem value="profile_settings">Profile &amp; Settings</SelectItem>
+                            <SelectItem value="help_support">Help &amp; Support</SelectItem>
+                            <SelectItem value="other">Other</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="space-y-1">
                         <Label htmlFor="fb-rating">Experience Rating (1-5)</Label>
                         <Select value={fbRating} onValueChange={setFbRating}>
@@ -741,20 +841,78 @@ export default function SupportTicketsPage() {
                           </SelectContent>
                         </Select>
                       </div>
+                      <div className="space-y-1">
+                        <Label htmlFor="fb-ctx">Page / Route (Optional)</Label>
+                        <Input id="fb-ctx" value={fbContext} onChange={(e) => setFbContext(e.target.value)} placeholder="/calendar or Dashboard" />
+                      </div>
                     </div>
                     <div className="space-y-1">
                       <Label htmlFor="fb-title">Title *</Label>
-                      <Input id="fb-title" value={fbTitle} onChange={(e) => setFbTitle(e.target.value)} required placeholder="Keyboard shortcut for calendar view" />
+                      <Input
+                        id="fb-title"
+                        value={fbTitle}
+                        onChange={(e) => setFbTitle(e.target.value)}
+                        required
+                        minLength={4}
+                        placeholder="Keyboard shortcut for calendar view"
+                      />
                     </div>
                     <div className="space-y-1">
                       <Label htmlFor="fb-desc">Details *</Label>
-                      <Textarea id="fb-desc" rows={3} value={fbDesc} onChange={(e) => setFbDesc(e.target.value)} required placeholder="Tell us what worked well or what could improve..." />
+                      <Textarea
+                        id="fb-desc"
+                        rows={3}
+                        value={fbDesc}
+                        onChange={(e) => setFbDesc(e.target.value)}
+                        required
+                        minLength={10}
+                        placeholder="Tell us what worked well or what could improve..."
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="fb-file">Attachment (Optional · Image/PDF/Doc/TXT)</Label>
+                      <div className="flex items-center gap-2">
+                        <Input
+                          id="fb-file"
+                          type="file"
+                          accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.doc,.docx,.txt,.csv"
+                          disabled={uploadingFbAtt || fbAttachments.length >= 5}
+                          onChange={(e) => {
+                            const f = e.target.files?.[0] || null;
+                            handleFeedbackFileUpload(f);
+                            e.target.value = "";
+                          }}
+                        />
+                        {uploadingFbAtt && <Loader2 className="h-4 w-4 animate-spin shrink-0" />}
+                      </div>
+                      {fbAttachments.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          {fbAttachments.map((att, idx) => (
+                            <Badge key={idx} variant="secondary" className="gap-1 text-[11px]">
+                              <Paperclip className="h-3 w-3" />
+                              <span className="max-w-[140px] truncate">{att.label}</span>
+                              <button
+                                type="button"
+                                aria-label={`Remove ${att.label}`}
+                                onClick={() => setFbAttachments((prev) => prev.filter((_, i) => i !== idx))}
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            </Badge>
+                          ))}
+                        </div>
+                      )}
                     </div>
                     <div className="space-y-1">
-                      <Label htmlFor="fb-ctx">Page / Module (Optional)</Label>
-                      <Input id="fb-ctx" value={fbContext} onChange={(e) => setFbContext(e.target.value)} placeholder="/calendar or Dashboard" />
+                      <Label htmlFor="fb-att-url">Or Reference URL (Optional)</Label>
+                      <Input
+                        id="fb-att-url"
+                        value={fbAttachmentUrl}
+                        onChange={(e) => setFbAttachmentUrl(e.target.value)}
+                        placeholder="https://..."
+                      />
                     </div>
-                    <Button type="submit" disabled={submittingFb}>
+                    <Button type="submit" className="w-full" disabled={submittingFb}>
                       {submittingFb && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
                       Submit Feedback
                     </Button>
@@ -762,34 +920,125 @@ export default function SupportTicketsPage() {
                 </CardContent>
               </Card>
 
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-base">My Feedback History</CardTitle>
-                  <CardDescription>Track review status of your private submissions.</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-2.5">
-                  {feedbackList.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">No feedback submitted yet.</p>
-                  ) : (
-                    feedbackList.map((fb) => (
-                      <div key={fb._id} className="rounded-md border p-3 space-y-1 text-sm">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-medium">{fb.title}</span>
-                          <Badge variant="outline" className="capitalize text-[10px]">
-                            {String(fb.status).replace("_", " ")}
-                          </Badge>
-                        </div>
-                        <p className="text-xs text-muted-foreground">{fb.description}</p>
-                        {fb.adminNote && (
-                          <div className="text-xs bg-muted/40 rounded p-2 mt-1">
-                            <span className="font-medium">Admin Note:</span> {fb.adminNote}
+              <div className="lg:col-span-2 space-y-4">
+                <h3 className="font-semibold text-sm">My Feedback History</h3>
+                {feedbackList.length === 0 ? (
+                  <Card>
+                    <CardContent className="p-6 text-sm text-muted-foreground">
+                      No feedback submitted yet.
+                    </CardContent>
+                  </Card>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      {feedbackList.map((fb) => (
+                        <button
+                          key={fb._id}
+                          type="button"
+                          onClick={() => setSelectedFeedback(fb)}
+                          className={`w-full text-left rounded-lg border p-3 transition ${
+                            selectedFeedback?._id === fb._id
+                              ? "border-primary bg-primary/5 ring-1 ring-primary"
+                              : "hover:bg-muted/40"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-mono text-muted-foreground">
+                              {fb.feedbackRef || "Submission"}
+                            </span>
+                            <Badge variant="outline" className="capitalize text-[10px]">
+                              {String(fb.status).replace(/_/g, " ")}
+                            </Badge>
                           </div>
-                        )}
-                      </div>
-                    ))
-                  )}
-                </CardContent>
-              </Card>
+                          <div className="font-medium text-sm mt-1 truncate">{fb.title}</div>
+                          <div className="text-[11px] text-muted-foreground mt-0.5 capitalize">
+                            {String(fb.category).replace(/_/g, " ")} · {String(fb.module || "other").replace(/_/g, " ")}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+
+                    {selectedFeedback && (
+                      <Card>
+                        <CardHeader className="pb-3 space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <Badge variant="outline" className="font-mono text-[11px]">
+                              {selectedFeedback.feedbackRef || "Feedback"}
+                            </Badge>
+                            <Badge variant="secondary" className="capitalize text-[10px]">
+                              {String(selectedFeedback.status).replace(/_/g, " ")}
+                            </Badge>
+                          </div>
+                          <CardTitle className="text-base">{selectedFeedback.title}</CardTitle>
+                          <CardDescription className="whitespace-pre-wrap">
+                            {selectedFeedback.description}
+                          </CardDescription>
+                          <div className="text-[11px] text-muted-foreground flex flex-wrap gap-x-3 gap-y-1">
+                            <span className="capitalize">
+                              Category: {String(selectedFeedback.category).replace(/_/g, " ")}
+                            </span>
+                            <span className="capitalize">
+                              Module: {String(selectedFeedback.module || "other").replace(/_/g, " ")}
+                            </span>
+                            {selectedFeedback.rating && <span>Rating: {selectedFeedback.rating}/5</span>}
+                            {selectedFeedback.createdAt && (
+                              <span>Submitted {formatRegionalDateTime(selectedFeedback.createdAt)}</span>
+                            )}
+                          </div>
+                          <AttachmentChips attachments={selectedFeedback.attachments} />
+                        </CardHeader>
+                        <CardContent className="space-y-3">
+                          {selectedFeedback.adminNote && (
+                            <div className="rounded-md border border-primary/25 bg-primary/5 p-2.5 text-xs space-y-0.5">
+                              <div className="font-semibold">Administrative Response</div>
+                              <p className="whitespace-pre-wrap">{selectedFeedback.adminNote}</p>
+                            </div>
+                          )}
+
+                          {(selectedFeedback.followUps || []).length > 0 && (
+                            <div className="space-y-2 max-h-56 overflow-y-auto">
+                              {selectedFeedback.followUps.map((fu: any, idx: number) => (
+                                <div
+                                  key={fu._id || idx}
+                                  className={`rounded-md border p-2.5 text-xs space-y-1 ${
+                                    fu.isAdminResponse ? "bg-primary/5 border-primary/30" : "bg-muted/20"
+                                  }`}
+                                >
+                                  <div className="flex justify-between gap-2 font-medium">
+                                    <span>{fu.authorName} {fu.isAdminResponse ? "(Admin)" : "(You)"}</span>
+                                    <span className="text-muted-foreground shrink-0">
+                                      {formatRegionalDateTime(fu.createdAt)}
+                                    </span>
+                                  </div>
+                                  <p className="whitespace-pre-wrap">{fu.message}</p>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          {!["completed", "declined", "duplicate"].includes(selectedFeedback.status) && (
+                            <form onSubmit={handleSendFeedbackFollowUp} className="space-y-2 pt-2 border-t">
+                              <Textarea
+                                rows={2}
+                                value={fbFollowUpText}
+                                onChange={(e) => setFbFollowUpText(e.target.value)}
+                                placeholder="Add follow-up context or clarification..."
+                              />
+                              <Button
+                                type="submit"
+                                size="sm"
+                                disabled={sendingFbFollowUp || !fbFollowUpText.trim()}
+                              >
+                                <Send className="h-3.5 w-3.5 mr-1.5" /> Send Follow-Up
+                              </Button>
+                            </form>
+                          )}
+                        </CardContent>
+                      </Card>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           </TabsContent>
         </Tabs>

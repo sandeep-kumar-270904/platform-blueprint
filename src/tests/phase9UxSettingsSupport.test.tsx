@@ -222,8 +222,15 @@ vi.mock("@/hooks/usePhase9Ux", () => ({
   createSupportTicket: (...args: any[]) => mockCreateSupportTicket(...args),
   replySupportTicket: vi.fn().mockResolvedValue({ ticket: {} }),
   reopenSupportTicket: vi.fn().mockResolvedValue({ ticket: {} }),
+  uploadFeedbackAttachment: vi.fn().mockResolvedValue({
+    attachment: { docId: "fb_doc_1", label: "bug.png", url: "/api/product-feedback/attachments/fb_doc_1/download" },
+  }),
   fetchMyProductFeedback: vi.fn().mockResolvedValue({ feedback: [], total: 0, page: 1, pages: 1 }),
-  submitProductFeedback: vi.fn().mockResolvedValue({ feedback: { _id: "fb_1", title: "Idea" } }),
+  fetchMyProductFeedbackById: vi.fn().mockResolvedValue({ feedback: null }),
+  submitProductFeedback: vi.fn().mockResolvedValue({
+    feedback: { _id: "fb_1", feedbackRef: "FB-2027-AA11BB", title: "Idea", category: "platform_experience", module: "dashboard", status: "new" },
+  }),
+  addProductFeedbackFollowUp: vi.fn().mockResolvedValue({ feedback: {} }),
   fetchAdminSupportTickets: vi.fn().mockResolvedValue({
     tickets: [
       {
@@ -267,13 +274,31 @@ vi.mock("@/hooks/usePhase9Ux", () => ({
     feedback: [
       {
         _id: "fb_1",
+        feedbackRef: "FB-2027-111111",
         title: "Add keyboard cheat sheet",
         category: "feature_request",
+        module: "dashboard",
+        priority: "high",
         description: "Would help power users",
-        status: "submitted",
+        status: "new",
         userId: { full_name: "Alex" },
+        internalNotes: [{ _id: "fin_1", authorName: "Staff", note: "Internal review note" }],
       },
     ],
+  }),
+  fetchAdminFeedbackAnalytics: vi.fn().mockResolvedValue({
+    windowDays: 30,
+    totalSubmissions: 3,
+    uniqueIssuesCount: 2,
+    duplicateCount: 1,
+    averageRating: 4.5,
+    ratedCount: 2,
+    byCategory: [{ _id: "feature_request", count: 2, uniqueCount: 2 }],
+    byModule: [{ _id: "dashboard", count: 2, uniqueCount: 1 }],
+    byStatus: [{ _id: "new", count: 2 }, { _id: "duplicate", count: 1 }],
+    byPriority: [{ _id: "high", count: 1 }],
+    commonIssues: [],
+    trend: [{ date: "2027-01-01", count: 3, uniqueCount: 2 }],
   }),
   updateAdminProductFeedback: vi.fn().mockResolvedValue({ feedback: { _id: "fb_1", status: "planned" } }),
 }));
@@ -478,5 +503,16 @@ describe("Phase 9 Frontend UX, Onboarding, Preferences, Help & Support", () => {
         escalationReason: "Escalated for specialist review",
       })
     );
+  });
+
+  it("Phase 9E: Admin Feedback workspace displays real analytics summary and private internal notes", async () => {
+    wrap(<GovernanceSupportFeedbackPanel />);
+    const fbTab = screen.getByRole("tab", { name: /Product Feedback/i });
+    fireEvent.mouseDown(fbTab);
+    fireEvent.click(fbTab);
+    await waitFor(() => expect(screen.getByText(/Feedback Analytics/i)).toBeTruthy());
+    expect(screen.getByText(/Marked Duplicates/i)).toBeTruthy();
+    expect(screen.getByText(/Internal review note/i)).toBeTruthy();
+    expect(screen.getByText(/FB-2027-111111/i)).toBeTruthy();
   });
 });
