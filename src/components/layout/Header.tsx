@@ -51,6 +51,9 @@ import {
   MessageSquare,
   ArrowRight,
   Sparkles,
+  HelpCircle,
+  LifeBuoy,
+  GraduationCap as LearningIcon,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -88,6 +91,7 @@ const TOP_NAV_GROUPS: TopNavGroup[] = [
     title: "Learning",
     variant: "compact",
     items: [
+      { title: "Learning Workspace", href: "/learning", desc: "Courses, personal notes, planner & tasks", icon: LearningIcon, featured: true, requiresAuth: true },
       { title: "Virtual Classrooms", href: "/classrooms", desc: "Live learning sessions & recaps", icon: Radio, featured: true },
       { title: "Live Study Rooms", href: "/study-rooms", desc: "Peer focus rooms, timer & whiteboard", icon: Video, featured: true },
       { title: "Study Groups", href: "/study-groups", desc: "Peer study rooms & group sessions", icon: Users, featured: true },
@@ -104,6 +108,7 @@ const TOP_NAV_GROUPS: TopNavGroup[] = [
     variant: "rich",
     footerLink: { label: "Explore structured Career Roadmaps", href: "/roadmaps", icon: BookOpen },
     items: [
+      { title: "Opportunities Hub", href: "/opportunities", desc: "Internships, jobs & eligibility tracking", icon: Briefcase, featured: true },
       { title: "Placement Hub", href: "/placement", desc: "Company prep & readiness dashboard", icon: Briefcase, featured: true },
       { title: "DSA Practice", href: "/placement/dsa", desc: "Topic-wise coding & interview sets", icon: Code2, featured: true },
       { title: "Mock Interviews", href: "/placement/mock-interviews", desc: "Technical & group discussion practice", icon: MessageSquare, featured: true },
@@ -557,7 +562,41 @@ export const Header = () => {
                   <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                   <span>Ask AI</span>
                 </Button>
-                {isAdmin && (
+                <div className="space-y-1.5 pt-2 border-t border-border">
+              <h3 className="px-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Account &amp; Support
+              </h3>
+              {user && (
+                <Link
+                  to="/settings"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center gap-2 rounded-lg px-3 py-2.5 min-h-11 text-sm font-medium text-foreground hover:bg-muted"
+                >
+                  <Settings className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                  <span>Settings &amp; Profile</span>
+                </Link>
+              )}
+              <Link
+                to="/help"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center gap-2 rounded-lg px-3 py-2.5 min-h-11 text-sm font-medium text-foreground hover:bg-muted"
+              >
+                <HelpCircle className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                <span>Help Center</span>
+              </Link>
+              {user && (
+                <Link
+                  to="/support"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center gap-2 rounded-lg px-3 py-2.5 min-h-11 text-sm font-medium text-foreground hover:bg-muted"
+                >
+                  <LifeBuoy className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                  <span>Support &amp; Feedback</span>
+                </Link>
+              )}
+            </div>
+
+            {isAdmin && (
                   <Button
                     variant="outline"
                     size="sm"
@@ -655,7 +694,41 @@ export const Header = () => {
                         </Link>
                       </DropdownMenuItem>
                     )}
-                    {isAdmin && (
+                    <div className="space-y-1.5 pt-2 border-t border-border">
+              <h3 className="px-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Account &amp; Support
+              </h3>
+              {user && (
+                <Link
+                  to="/settings"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center gap-2 rounded-lg px-3 py-2.5 min-h-11 text-sm font-medium text-foreground hover:bg-muted"
+                >
+                  <Settings className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                  <span>Settings &amp; Profile</span>
+                </Link>
+              )}
+              <Link
+                to="/help"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center gap-2 rounded-lg px-3 py-2.5 min-h-11 text-sm font-medium text-foreground hover:bg-muted"
+              >
+                <HelpCircle className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                <span>Help Center</span>
+              </Link>
+              {user && (
+                <Link
+                  to="/support"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center gap-2 rounded-lg px-3 py-2.5 min-h-11 text-sm font-medium text-foreground hover:bg-muted"
+                >
+                  <LifeBuoy className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                  <span>Support &amp; Feedback</span>
+                </Link>
+              )}
+            </div>
+
+            {isAdmin && (
                       <DropdownMenuItem asChild className="p-2.5">
                         <Link to="/admin" className="cursor-pointer flex items-center w-full text-primary font-medium">
                           <ShieldCheck className="mr-2 h-4 w-4" />
@@ -667,6 +740,18 @@ export const Header = () => {
                       <Link to="/settings" className="cursor-pointer flex items-center w-full">
                         <Settings className="mr-2 h-4 w-4 text-muted-foreground" />
                         <span>Settings</span>
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild className="p-2.5">
+                      <Link to="/help" className="cursor-pointer flex items-center w-full">
+                        <HelpCircle className="mr-2 h-4 w-4 text-muted-foreground" />
+                        <span>Help Center</span>
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild className="p-2.5">
+                      <Link to="/support" className="cursor-pointer flex items-center w-full">
+                        <LifeBuoy className="mr-2 h-4 w-4 text-muted-foreground" />
+                        <span>Support &amp; Feedback</span>
                       </Link>
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
@@ -792,6 +877,40 @@ export const Header = () => {
                 </ul>
               </div>
             ))}
+
+            <div className="space-y-1.5 pt-2 border-t border-border">
+              <h3 className="px-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Account &amp; Support
+              </h3>
+              {user && (
+                <Link
+                  to="/settings"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center gap-2 rounded-lg px-3 py-2.5 min-h-11 text-sm font-medium text-foreground hover:bg-muted"
+                >
+                  <Settings className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                  <span>Settings &amp; Profile</span>
+                </Link>
+              )}
+              <Link
+                to="/help"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center gap-2 rounded-lg px-3 py-2.5 min-h-11 text-sm font-medium text-foreground hover:bg-muted"
+              >
+                <HelpCircle className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                <span>Help Center</span>
+              </Link>
+              {user && (
+                <Link
+                  to="/support"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center gap-2 rounded-lg px-3 py-2.5 min-h-11 text-sm font-medium text-foreground hover:bg-muted"
+                >
+                  <LifeBuoy className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                  <span>Support &amp; Feedback</span>
+                </Link>
+              )}
+            </div>
 
             {isAdmin && (
               <div className="space-y-1.5 pt-2 border-t border-border">

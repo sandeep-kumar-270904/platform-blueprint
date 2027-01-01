@@ -21,6 +21,7 @@ import {
   ThumbsUp,
 } from "lucide-react";
 import { fetchHelpArticleBySlug, fetchHelpArticles, voteHelpArticle } from "@/hooks/usePhase9Ux";
+import { SimpleBreadcrumbs } from "@/components/ui/breadcrumb";
 import { safeHref } from "@/lib/safeUrl";
 
 export default function HelpCenterPage() {
@@ -140,6 +141,13 @@ export default function HelpCenterPage() {
     <div className="min-h-screen bg-background">
       <Header />
       <main id="main-content" className="container mx-auto px-4 sm:px-6 lg:px-8 py-8 pt-24 space-y-6">
+        <SimpleBreadcrumbs
+          items={[
+            { label: "Dashboard", href: "/dashboard" },
+            { label: "Help Center", href: "/help" },
+            ...(activeArticle && routeSlug ? [{ label: activeArticle.title }] : []),
+          ]}
+        />
         <SectionHeader
           title="StudentHub Help Center"
           description="Verified guides, FAQs, and troubleshooting for StudentHub modules."

@@ -671,3 +671,21 @@ export async function fetchGovernanceAuditLogDetail(logId: string) {
   const res = await api.get<{ log: any }>(`/admin/governance/audit-logs/${logId}`);
   return res.data;
 }
+
+export async function fetchGovernanceDeletionRequests(status = "pending") {
+  const res = await api.get<{ requests: any[]; total: number }>("/admin/governance/deletion-requests", {
+    params: { status },
+  });
+  return res.data;
+}
+
+export async function processGovernanceDeletionRequest(
+  userId: string,
+  payload: { decision: "approve_anonymize" | "reject"; note?: string }
+) {
+  const res = await api.post<{ processed: boolean; decision: string; userId: string }>(
+    `/admin/governance/deletion-requests/${encodeURIComponent(userId)}/process`,
+    payload
+  );
+  return res.data;
+}

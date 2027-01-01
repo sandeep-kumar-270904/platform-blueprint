@@ -14,6 +14,7 @@ import { TagChipInput } from "@/components/profile/TagChipInput";
 import { ProfileCompletionCard } from "@/components/profile/ProfileCompletionCard";
 import PrivacySettings from "@/pages/PrivacySettings";
 import { SecuritySettings } from "@/components/dashboard/SecuritySettings";
+import AccountSettings from "@/pages/AccountSettings";
 import { formatRegionalDate, formatRegionalTime, isValidTimezone } from "@/lib/dateFormat";
 
 const mockFetchUser = vi.fn().mockResolvedValue(undefined);
@@ -301,6 +302,25 @@ vi.mock("@/hooks/usePhase9Ux", () => ({
     trend: [{ date: "2027-01-01", count: 3, uniqueCount: 2 }],
   }),
   updateAdminProductFeedback: vi.fn().mockResolvedValue({ feedback: { _id: "fb_1", status: "planned" } }),
+  fetchAccountLifecycleStatus: vi.fn().mockResolvedValue({
+    accountStatus: "active",
+    deactivatedAt: null,
+    deactivationReason: "",
+    deletionRequestStatus: "none",
+    deletionRequestedAt: null,
+    deletionScheduledFor: null,
+    deletionRequestReason: "",
+  }),
+  requestAccountDeletion: vi.fn().mockResolvedValue({
+    message: "Scheduled",
+    deletionRequestStatus: "pending",
+    deletionRequestedAt: "2027-01-01T12:00:00.000Z",
+    deletionScheduledFor: "2027-01-15T12:00:00.000Z",
+    deletionRequestReason: "Done",
+  }),
+  cancelAccountDeletionRequest: vi.fn().mockResolvedValue({ message: "Cancelled", deletionRequestStatus: "cancelled" }),
+  deactivateAccount: vi.fn().mockResolvedValue({ message: "Deactivated", deactivatedAt: "2027-01-01T12:00:00.000Z" }),
+  deleteAccountWithAuth: vi.fn().mockResolvedValue({ message: "Deleted" }),
 }));
 
 vi.mock("@/components/layout/Header", () => ({
@@ -514,5 +534,13 @@ describe("Phase 9 Frontend UX, Onboarding, Preferences, Help & Support", () => {
     expect(screen.getByText(/Marked Duplicates/i)).toBeTruthy();
     expect(screen.getByText(/Internal review note/i)).toBeTruthy();
     expect(screen.getByText(/FB-2027-111111/i)).toBeTruthy();
+  });
+
+  it("Phase 9F: AccountSettings displays scheduled deletion request (14-day grace), deactivation, and permanent deletion controls", async () => {
+    wrap(<AccountSettings />);
+    await waitFor(() => expect(screen.getByText(/Account Lifecycle & Deletion Requests/i)).toBeTruthy());
+    expect(screen.getByRole("button", { name: /Request Scheduled Deletion \(14-Day Grace\)/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Deactivate Account/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Delete Account Permanently/i })).toBeTruthy();
   });
 });

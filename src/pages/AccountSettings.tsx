@@ -5,10 +5,18 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { Loader2, Download, AlertTriangle, CheckCircle2, Mail, PauseCircle, ShieldAlert } from "lucide-react";
+import { Loader2, Download, AlertTriangle, CheckCircle2, Mail, PauseCircle, ShieldAlert, Clock, RotateCcw } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { SettingsLayout } from "./SettingsLayout";
-import { deactivateAccount, deleteAccountWithAuth } from "@/hooks/usePhase9Ux";
+import { formatRegionalDateTime } from "@/lib/dateFormat";
+import {
+  AccountLifecycleState,
+  cancelAccountDeletionRequest,
+  deactivateAccount,
+  deleteAccountWithAuth,
+  fetchAccountLifecycleStatus,
+  requestAccountDeletion,
+} from "@/hooks/usePhase9Ux";
 
 export default function AccountSettings() {
   const { user } = useAuth();
@@ -23,6 +31,15 @@ export default function AccountSettings() {
   const [deactivatePassword, setDeactivatePassword] = useState("");
   const [deactivateReason, setDeactivateReason] = useState("");
   const [showDeactivateConfirm, setShowDeactivateConfirm] = useState(false);
+
+  // Account Lifecycle & 14-day scheduled deletion request
+  const [lifecycle, setLifecycle] = useState<AccountLifecycleState | null>(null);
+  const [showScheduleDelForm, setShowScheduleDelForm] = useState(false);
+  const [schedEmail, setSchedEmail] = useState("");
+  const [schedPassword, setSchedPassword] = useState("");
+  const [schedReason, setSchedReason] = useState("");
+  const [schedLoading, setSchedLoading] = useState(false);
+  const [cancellingDel, setCancellingDel] = useState(false);
 
   // Referral State
   const [companies, setCompanies] = useState<any[]>([]);
@@ -75,6 +92,7 @@ export default function AccountSettings() {
       }
     };
     fetchReferralData();
+    fetchAccountLifecycleStatus().then(setLifecycle).catch(() => {});
   }, []);
 
   const handleOptIn = async () => {
@@ -205,6 +223,65 @@ export default function AccountSettings() {
       toast.error(e?.response?.data?.message || e?.message || "Failed to deactivate account");
     } finally {
       setDeactivateLoading(false);
+    }
+  };
+
+  const handleRequestScheduledDeletion = async () => {
+    if (schedEmail !== user?.email) {
+      toast.error("Confirmation email does not match");
+      return;
+    }
+    if (requiresLocalPassword && !schedPassword) {
+      toast.error("Please enter your current password to schedule account deletion");
+      return;
+    }
+    setSchedLoading(true);
+    try {
+      const res = await requestAccountDeletion({
+        email: schedEmail,
+        currentPassword: schedPassword || undefined,
+        reason: schedReason.trim() || undefined,
+      });
+      setLifecycle((prev) => ({
+        accountStatus: "deletion_requested",
+        deactivatedAt: prev?.deactivatedAt || null,
+        deactivationReason: prev?.deactivationReason || "",
+        deletionRequestStatus: res.deletionRequestStatus,
+        deletionRequestedAt: res.deletionRequestedAt,
+        deletionScheduledFor: res.deletionScheduledFor,
+        deletionRequestReason: res.deletionRequestReason,
+      }));
+      setShowScheduleDelForm(false);
+      setSchedEmail("");
+      setSchedPassword("");
+      setSchedReason("");
+      toast.success("Deletion request submitted with a 14-day recovery window.");
+    } catch (e: any) {
+      toast.error(e?.response?.data?.message || "Failed to request deletion");
+    } finally {
+      setSchedLoading(false);
+    }
+  };
+
+  const handleCancelScheduledDeletion = async () => {
+    setCancellingDel(true);
+    try {
+      await cancelAccountDeletionRequest();
+      setLifecycle((prev) =>
+        prev
+          ? {
+              ...prev,
+              accountStatus: prev.deactivatedAt ? "deactivated" : "active",
+              deletionRequestStatus: "cancelled",
+              deletionScheduledFor: null,
+            }
+          : prev
+      );
+      toast.success("Scheduled deletion request cancelled. Your account remains active.");
+    } catch (e: any) {
+      toast.error(e?.response?.data?.message || "Failed to cancel deletion request");
+    } finally {
+      setCancellingDel(false);
     }
   };
 
@@ -444,7 +521,105 @@ export default function AccountSettings() {
             </CardContent>
           </Card>
 
-          {/* Delete Account (Permanent + Anonymization) */}
+          {/* Scheduled Deletion Request (14-Day Cancellation Period) */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="flex items-center gap-2">
+                  <Clock className="h-5 w-5 text-primary" /> Account Lifecycle &amp; Deletion Requests
+                </span>
+                <Badge
+                  variant={lifecycle?.deletionRequestStatus === "pending" ? "destructive" : "secondary"}
+                  className="capitalize"
+                >
+                  {lifecycle?.deletionRequestStatus === "pending"
+                    ? "Deletion Pending (14-Day Window)"
+                    : (lifecycle?.accountStatus || "active").replace(/_/g, " ")}
+                </Badge>
+              </CardTitle>
+              <CardDescription>
+                Request permanent account deletion with a 14-day cancellation and recovery period, or cancel an active request.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {lifecycle?.deletionRequestStatus === "pending" ? (
+                <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 space-y-3 text-sm">
+                  <p className="font-medium text-destructive">
+                    Account Deletion Scheduled
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Requested:{" "}
+                    {lifecycle.deletionRequestedAt
+                      ? formatRegionalDateTime(lifecycle.deletionRequestedAt)
+                      : "Recently"}{" "}
+                    · Scheduled completion:{" "}
+                    {lifecycle.deletionScheduledFor
+                      ? formatRegionalDateTime(lifecycle.deletionScheduledFor)
+                      : "In 14 days"}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    When finalized, personal identifiers are anonymized while shared community discussions remain attributed to "Deleted User". You can cancel anytime before completion.
+                  </p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleCancelScheduledDeletion}
+                    disabled={cancellingDel}
+                  >
+                    {cancellingDel ? (
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    ) : (
+                      <RotateCcw className="h-4 w-4 mr-2" />
+                    )}
+                    Cancel Deletion Request
+                  </Button>
+                </div>
+              ) : !showScheduleDelForm ? (
+                <Button variant="outline" onClick={() => setShowScheduleDelForm(true)}>
+                  Request Scheduled Deletion (14-Day Grace)
+                </Button>
+              ) : (
+                <div className="space-y-3 rounded-lg border p-4 bg-muted/20">
+                  <p className="text-xs text-muted-foreground">
+                    Your account remains accessible during the 14-day grace window so you can cancel if you change your mind, or administrators can review pending deletion requests.
+                  </p>
+                  <Input
+                    value={schedEmail}
+                    onChange={(e) => setSchedEmail(e.target.value)}
+                    placeholder={`Confirm email (${user?.email || "your@email"})`}
+                  />
+                  {requiresLocalPassword && (
+                    <Input
+                      type="password"
+                      value={schedPassword}
+                      onChange={(e) => setSchedPassword(e.target.value)}
+                      placeholder="Current password (required)"
+                    />
+                  )}
+                  <Input
+                    value={schedReason}
+                    onChange={(e) => setSchedReason(e.target.value)}
+                    placeholder="Optional reason for leaving"
+                  />
+                  <div className="flex gap-2">
+                    <Button variant="outline" onClick={() => setShowScheduleDelForm(false)}>
+                      Cancel
+                    </Button>
+                    <Button
+                      variant="destructive"
+                      onClick={handleRequestScheduledDeletion}
+                      disabled={schedLoading || schedEmail !== user?.email}
+                    >
+                      {schedLoading && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+                      Submit Deletion Request
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Delete Account (Immediate Permanent Closure + Anonymization) */}
           <Card className="border-destructive/30">
             <CardHeader>
               <CardTitle className="text-destructive flex items-center gap-2"><AlertTriangle className="h-5 w-5" /> Danger Zone — Delete Account</CardTitle>

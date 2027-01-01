@@ -36,6 +36,7 @@ import {
 import {
   assignGovernanceRole,
   fetchGovernanceActivity,
+  fetchGovernanceDeletionRequests,
   fetchGovernanceUserDetail,
   fetchGovernanceUsers,
   fetchPublicInstitutionalConfig,
@@ -43,6 +44,7 @@ import {
   GovernanceOverviewData,
   GovernanceUserRow,
   InstitutionalStructure,
+  processGovernanceDeletionRequest,
   reactivateGovernanceUser,
   revokeAdminAccess,
   suspendGovernanceUser,
@@ -97,6 +99,8 @@ export const GovernanceUsersRbacPanel: React.FC<GovernanceUsersRbacPanelProps> =
 
   // RBAC Matrix, Expanded Role Permissions, History & Role Assignment modal
   const [rbacData, setRbacData] = useState<any>(null);
+  const [deletionRequests, setDeletionRequests] = useState<any[]>([]);
+  const [loadingDeletions, setLoadingDeletions] = useState(false);
   const [expandedRoles, setExpandedRoles] = useState<Record<string, boolean>>({});
   const [rbacHistory, setRbacHistory] = useState<GovernanceOverviewData["recentActivity"]>([]);
   const [roleModalUser, setRoleModalUser] = useState<GovernanceUserRow | null>(null);
@@ -144,7 +148,30 @@ export const GovernanceUsersRbacPanel: React.FC<GovernanceUsersRbacPanelProps> =
     loadUsers(1);
     loadRbacData();
     fetchPublicInstitutionalConfig().then(setInstConfig).catch(() => {});
-  }, [loadUsers, loadRbacData]);
+    if (hasPermission("manage_users")) {
+      setLoadingDeletions(true);
+      fetchGovernanceDeletionRequests("all")
+        .then((res) => setDeletionRequests(res.requests || []))
+        .catch(() => {})
+        .finally(() => setLoadingDeletions(false));
+    }
+  }, [loadUsers, loadRbacData, hasPermission]);
+
+  const handleProcessDeletion = async (userId: string, decision: "approve_anonymize" | "reject") => {
+    try {
+      await processGovernanceDeletionRequest(userId, { decision });
+      toast.success(
+        decision === "approve_anonymize"
+          ? "Account anonymized and deletion completed."
+          : "Deletion request cancelled."
+      );
+      const res = await fetchGovernanceDeletionRequests("all");
+      setDeletionRequests(res.requests || []);
+      loadUsers(page);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Failed to process deletion request");
+    }
+  };
 
   const handleInspect = async (userId: string) => {
     try {
@@ -254,6 +281,11 @@ export const GovernanceUsersRbacPanel: React.FC<GovernanceUsersRbacPanelProps> =
           <TabsList>
             <TabsTrigger value="directory">User Directory ({total})</TabsTrigger>
             <TabsTrigger value="rbac">Roles &amp; Permission Matrix</TabsTrigger>
+            {hasPermission("manage_users") && (
+              <TabsTrigger value="deletions">
+                Deletion Requests ({deletionRequests.filter((r) => r.deletionRequestStatus === "pending").length})
+              </TabsTrigger>
+            )}
           </TabsList>
         </div>
 
@@ -645,6 +677,73 @@ export const GovernanceUsersRbacPanel: React.FC<GovernanceUsersRbacPanelProps> =
             </CardContent>
           </Card>
         </TabsContent>
+
+        {hasPermission("manage_users") && (
+          <TabsContent value="deletions" className="space-y-4 mt-4">
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Account Deletion Requests</CardTitle>
+                <CardDescription>
+                  Review user-submitted deletion requests, anonymize eligible accounts, or cancel pending requests. All actions are logged cleanly.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {loadingDeletions ? (
+                  <p className="text-sm text-muted-foreground">Loading deletion requests...</p>
+                ) : deletionRequests.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No account deletion requests recorded.</p>
+                ) : (
+                  <div className="space-y-3">
+                    {deletionRequests.map((reqItem) => (
+                      <div
+                        key={reqItem._id}
+                        className="rounded-lg border p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-medium text-sm">
+                              {reqItem.full_name || reqItem.username || "User"}
+                            </span>
+                            <Badge
+                              variant={reqItem.deletionRequestStatus === "pending" ? "destructive" : "outline"}
+                              className="capitalize text-[10px]"
+                            >
+                              {reqItem.deletionRequestStatus}
+                            </Badge>
+                          </div>
+                          <p className="text-xs text-muted-foreground">
+                            {reqItem.email} · {reqItem.department || "No department"}
+                          </p>
+                          {reqItem.deletionRequestReason && (
+                            <p className="text-xs text-muted-foreground">Reason: {reqItem.deletionRequestReason}</p>
+                          )}
+                        </div>
+                        {reqItem.deletionRequestStatus === "pending" && (
+                          <div className="flex flex-wrap gap-2 shrink-0">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleProcessDeletion(reqItem._id, "reject")}
+                            >
+                              Cancel Request
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="destructive"
+                              onClick={() => handleProcessDeletion(reqItem._id, "approve_anonymize")}
+                            >
+                              Approve &amp; Anonymize
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+        )}
       </Tabs>
 
       {/* Quick Account Summary & Capability Dialog */}

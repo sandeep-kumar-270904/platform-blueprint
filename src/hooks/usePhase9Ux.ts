@@ -223,6 +223,43 @@ export async function unlinkOAuthProvider(provider: "google" | "github" | "linke
   return res.data;
 }
 
+export interface AccountLifecycleState {
+  accountStatus: "active" | "deactivated" | "deletion_requested" | "deleted";
+  deactivatedAt: string | null;
+  deactivationReason: string;
+  deletionRequestStatus: "none" | "pending" | "cancelled" | "completed";
+  deletionRequestedAt: string | null;
+  deletionScheduledFor: string | null;
+  deletionRequestReason: string;
+}
+
+export async function fetchAccountLifecycleStatus() {
+  const res = await api.get<AccountLifecycleState>("/settings/account-lifecycle");
+  return res.data;
+}
+
+export async function requestAccountDeletion(payload: {
+  email: string;
+  currentPassword?: string;
+  reason?: string;
+}) {
+  const res = await api.post<{
+    message: string;
+    deletionRequestStatus: "pending";
+    deletionRequestedAt: string;
+    deletionScheduledFor: string;
+    deletionRequestReason: string;
+  }>("/settings/deletion-request", payload);
+  return res.data;
+}
+
+export async function cancelAccountDeletionRequest() {
+  const res = await api.post<{ message: string; deletionRequestStatus: "cancelled" }>(
+    "/settings/deletion-request/cancel"
+  );
+  return res.data;
+}
+
 export async function deactivateAccount(payload: {
   currentPassword?: string;
   confirmText: string;

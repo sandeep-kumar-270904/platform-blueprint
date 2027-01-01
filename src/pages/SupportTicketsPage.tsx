@@ -26,6 +26,7 @@ import {
   X,
 } from "lucide-react";
 import api from "@/lib/api";
+import { SimpleBreadcrumbs } from "@/components/ui/breadcrumb";
 import { formatRegionalDateTime } from "@/lib/dateFormat";
 import { safeHref } from "@/lib/safeUrl";
 import {
@@ -381,6 +382,18 @@ export default function SupportTicketsPage() {
     <div className="min-h-screen bg-background">
       <Header />
       <main id="main-content" className="container mx-auto px-4 sm:px-6 lg:px-8 py-8 pt-24 space-y-6">
+        <SimpleBreadcrumbs
+          items={[
+            { label: "Dashboard", href: "/dashboard" },
+            {
+              label: activeTab === "feedback" ? "Product Feedback" : "Support Tickets",
+              href: activeTab === "feedback" ? "/feedback" : "/support",
+            },
+            ...(activeTab === "support" && selectedTicket && routeTicketId
+              ? [{ label: selectedTicket.ticketNumber || "Ticket" }]
+              : []),
+          ]}
+        />
         <SectionHeader
           title="Support & Product Feedback"
           description="Open support requests, upload supporting evidence, track replies, or submit private product suggestions."

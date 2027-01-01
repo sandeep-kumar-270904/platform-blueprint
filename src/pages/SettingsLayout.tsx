@@ -2,6 +2,7 @@ import React from "react";
 import { Header } from "@/components/layout/Header";
 import { Link, useLocation } from "react-router-dom";
 import { User, Bell, Shield, Sparkles, Code2, Lock, SlidersHorizontal, LifeBuoy, UserCog } from "lucide-react";
+import { SimpleBreadcrumbs } from "@/components/ui/breadcrumb";
 import { cn } from "@/lib/utils";
 
 const sidebarNavItems = [
@@ -59,12 +60,24 @@ interface SettingsLayoutProps {
 export function SettingsLayout({ children }: SettingsLayoutProps) {
   const location = useLocation();
   const currentTarget = `${location.pathname}${location.search}`;
+  const activeNavItem = sidebarNavItems.find(
+    (item) => currentTarget === item.href || location.pathname === item.href
+  );
 
   return (
     <div className="min-h-screen bg-background">
       <Header />
       <div className="container mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-8 pt-24">
-        <div className="mb-8">
+        <div className="mb-8 space-y-2">
+          <SimpleBreadcrumbs
+            items={[
+              { label: "Dashboard", href: "/dashboard" },
+              { label: "Settings", href: "/settings" },
+              ...(activeNavItem && activeNavItem.href !== "/settings"
+                ? [{ label: activeNavItem.title }]
+                : []),
+            ]}
+          />
           <h2 className="text-3xl font-bold tracking-tight">Settings</h2>
           <p className="text-muted-foreground mt-2">
             Manage your profile, privacy, notifications, AI preferences, and developer settings.
