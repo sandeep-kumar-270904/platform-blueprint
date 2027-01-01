@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [ "main", "master" ]
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -33,7 +37,7 @@ jobs:
         run: npm audit --omit=dev --audit-level=high && cd backend && npm audit --omit=dev --audit-level=high
 
       - name: Check Tracked Files for Accidental API Key Literals
-        run: "! git grep -nE 'AIza[0-9A-Za-z_-]{35}' -- . ':!package-lock.json' ':!backend/package-lock.json'"
+        run: "! git grep -nE 'AIza[0-9A-Za-z_-]{32,}' -- . ':!package-lock.json' ':!backend/package-lock.json'"
 
       - name: Run Frontend ESLint Gate
         run: npm run lint
@@ -47,8 +51,8 @@ jobs:
       - name: Run Frontend Unit & Integration Tests (Vitest)
         run: npm run test
 
-      - name: Run Backend Unit, Integration & Security Tests (Jest)
-        run: cd backend && npm test -- --runInBand
+      - name: Run Backend Unit, Integration & Security Tests (Jest CI)
+        run: cd backend && npm run test:ci
 
-      - name: Build Frontend
-        run: npm run build
+      - name: Build Frontend & Verify Bundle Artifacts
+        run: npm run build && test -f dist/index.html && test -f dist/sw.js
