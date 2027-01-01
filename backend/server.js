@@ -26,6 +26,7 @@ const RoommateConnection = require('./models/RoommateConnection');
 const RoommateGroup = require('./models/RoommateGroup');
 const BrainstormSession = require('./models/BrainstormSession');
 const { getSessionSecret, validateDeploymentSecrets } = require('./config/secrets');
+const { validateStartupEnv, isCronDisabled } = require('./config/env');
 const { corsOriginValidator } = require('./config/cors');
 const {
   authenticateSocket,
@@ -41,18 +42,11 @@ if (fs.existsSync(envPath)) {
   dotenv.config({ path: envPath, quiet: true });
 }
 
-// Fail fast in deployed environments if required secrets are missing or weak
-validateDeploymentSecrets();
-
-// Start Cron Jobs
-startCron();
-startStudyGroupCron();
-startFraudDetectionCron();
-startSlotExpirationWorker();
-startQuoteExpirationWorker();
-startLearningResourceCron();
-startCareerRemindersCron();
-startLearningRemindersCron();
+// Fail fast in deployed environments if required secrets or core env vars are missing/invalid
+const startupEnvSummary = validateStartupEnv();
+if (startupEnvSummary.warnings.length > 0) {
+  startupEnvSummary.warnings.forEach((w) => logger.warn(w));
+}
 
 const http = require('http');
 const salaryRoutes = require('./routes/salary');
@@ -89,11 +83,23 @@ app.set('io', io);
 // Connect to MongoDB
 connectDB().then(async () => {
   try {
-    const cronService = require('./services/cronService');
-    cronService.init(io);
-    startRoommateDigestCron(io);
-    startAnnouncementCron(io);
-    
+    if (!isCronDisabled()) {
+      const cronService = require('./services/cronService');
+      cronService.init(io);
+      startCron();
+      startStudyGroupCron();
+      startFraudDetectionCron();
+      startSlotExpirationWorker();
+      startQuoteExpirationWorker();
+      startLearningResourceCron();
+      startCareerRemindersCron();
+      startLearningRemindersCron();
+      startRoommateDigestCron(io);
+      startAnnouncementCron(io);
+    } else {
+      logger.info('Background cron jobs disabled (DISABLE_CRONS=true or test environment).');
+    }
+
     const notificationService = require('./services/notificationService');
     notificationService.init(io);
 
@@ -591,41 +597,67 @@ app.use((req, res, next) => {
 // Define Routes
 app.get('/', (req, res) => res.send('Student Hub backend is running'));
 
-// Liveness Health Check Endpoint
-app.get('/api/health', async (req, res) => {
-  try {
-    const dbState = mongoose.connection.readyState;
-    const dbStatus = dbState === 1 ? 'connected' : 'disconnected';
-    res.json({
-      status: 'ok',
-      timestamp: new Date(),
-      database: dbStatus,
-      environment: process.env.NODE_ENV || 'development'
-    });
-  } catch (error) {
-    res.status(500).json({ status: 'error', message: 'Health check failed' });
-  }
-});
+let isShuttingDown = false;
 
-// Readiness Probe Endpoint (503 when MongoDB connection is unavailable)
-app.get('/api/ready', (req, res) => {
+function buildLivenessPayload() {
+  const dbState = mongoose.connection.readyState;
+  const dbStatus = dbState === 1 ? 'connected' : 'disconnected';
+  return {
+    status: isShuttingDown ? 'draining' : 'ok',
+    timestamp: new Date(),
+    database: dbStatus,
+    environment: process.env.NODE_ENV || 'development',
+    uptimeSeconds: Math.round(process.uptime())
+  };
+}
+
+function buildReadinessPayload() {
   const dbReady = mongoose.connection.readyState === 1;
+  const ready = !isShuttingDown && dbReady;
   const memMb = Math.round(process.memoryUsage().rss / (1024 * 1024));
-  if (!dbReady) {
-    return res.status(503).json({
-      status: 'not_ready',
-      database: 'disconnected',
-      timestamp: new Date()
-    });
+  if (!ready) {
+    return {
+      ok: false,
+      payload: {
+        status: isShuttingDown ? 'shutting_down' : 'not_ready',
+        database: dbReady ? 'connected' : 'disconnected',
+        timestamp: new Date()
+      }
+    };
   }
-  return res.json({
-    status: 'ready',
-    database: 'connected',
-    uptimeSeconds: Math.round(process.uptime()),
-    memoryRssMb: memMb,
-    timestamp: new Date()
-  });
-});
+  return {
+    ok: true,
+    payload: {
+      status: 'ready',
+      database: 'connected',
+      uptimeSeconds: Math.round(process.uptime()),
+      memoryRssMb: memMb,
+      timestamp: new Date()
+    }
+  };
+}
+
+// Liveness Health Check Endpoints
+const handleLivenessProbe = async (_req, res) => {
+  try {
+    if (isShuttingDown) {
+      return res.status(503).json(buildLivenessPayload());
+    }
+    return res.json(buildLivenessPayload());
+  } catch (error) {
+    return res.status(500).json({ status: 'error', message: 'Health check failed' });
+  }
+};
+app.get('/api/health', handleLivenessProbe);
+app.get(['/api/health/live', '/health', '/health/live'], handleLivenessProbe);
+
+// Readiness Probe Endpoints (503 when draining or MongoDB connection is unavailable)
+const handleReadinessProbe = (_req, res) => {
+  const { ok, payload } = buildReadinessPayload();
+  return res.status(ok ? 200 : 503).json(payload);
+};
+app.get('/api/ready', handleReadinessProbe);
+app.get(['/api/health/ready', '/health/ready'], handleReadinessProbe);
 
 const gdRoutes = require('./routes/gd');
 const gdLiveRoutes = require('./routes/gdLive');
@@ -1660,7 +1692,6 @@ const PORT = Number(process.env.PORT) || 5000;
 
 const serverInstance = server.listen(PORT, () => {
   logger.info(`Server started on port ${PORT} in ${process.env.NODE_ENV || 'development'} mode`);
-  startCron();
 });
 
 // Align HTTP keep-alive timeouts above common reverse proxy defaults (Render/ALB = 60s)
@@ -1668,11 +1699,16 @@ serverInstance.keepAliveTimeout = 65000;
 serverInstance.headersTimeout = 66000;
 
 // Graceful Shutdown Logic
-let isShuttingDown = false;
+const { stopAnnouncementCron } = require('./jobs/announcementCron');
 const shutdown = (signal) => {
   if (isShuttingDown) return;
   isShuttingDown = true;
   logger.info(`Received ${signal || 'shutdown'} signal, draining HTTP and Socket.IO connections...`);
+  try {
+    stopAnnouncementCron();
+  } catch {
+    // ignore
+  }
   try {
     io.close();
   } catch (ioErr) {

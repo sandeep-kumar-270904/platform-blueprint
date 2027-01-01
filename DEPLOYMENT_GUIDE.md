@@ -7,10 +7,11 @@ StudentHub consists of a React 18 + Vite PWA frontend (`src/`) and a stateful Ex
 ---
 
 ## 1. Prerequisites
-- Node.js `20.x` LTS (CI baseline) or newer LTS with `npm`
+- Node.js `22.x` / `24.x` LTS (CI baseline: `24.x`) with `npm`
 - MongoDB Atlas (M10+ recommended for production automated snapshots, or managed MongoDB 7+ with least-privilege application user)
 - Persistent volume mounted at `backend/uploads` & `backend/private_uploads` (or future object-storage migration) if hosting user uploads across restarts
 - External service accounts/keys for any enabled features (Stripe, Gemini, SMTP/OAuth, Daily.co, VAPID Web Push)
+- Optional external APM (`SENTRY_DSN` / `PROMETHEUS_ENDPOINT`) if centralized remote error tracking & uptime alerting are required
 
 ---
 
@@ -34,11 +35,12 @@ StudentHub consists of a React 18 + Vite PWA frontend (`src/`) and a stateful Ex
 2. Build & Start Commands:
    - **Build Command:** `npm ci`
    - **Start Command:** `npm start`
-   - **Health Check Path:** `/api/health` (liveness) and `/api/ready` (DB readiness)
-3. Configure ALL required environment variables using high-entropy secrets (see `backend/.env.example`):
+   - **Health Check Paths:** `/api/health` or `/health/live` (liveness) and `/api/ready` or `/health/ready` (DB readiness & graceful shutdown `503` gating)
+3. Configure ALL required environment variables using high-entropy secrets (validated on startup by `backend/config/env.js` & `backend/config/secrets.js`, see `backend/.env.example`):
    - `NODE_ENV=production`
    - `MONGO_URI=<least-privilege MongoDB connection string>`
    - `ALLOW_LOCAL_DEV_DB=false`
+   - `DISABLE_CRONS=false` (set to `true` only on extra stateless workerless replicas if scaling horizontally)
    - `JWT_SECRET`, `JWT_REFRESH_SECRET`, `SESSION_SECRET`, `ENCRYPTION_KEY` (validated strictly at startup by `config/secrets.js`)
    - `FRONTEND_URL=https://app.yourdomain.com`
    - `CORS_ALLOWED_ORIGINS=https://app.yourdomain.com`
@@ -60,7 +62,8 @@ StudentHub consists of a React 18 + Vite PWA frontend (`src/`) and a stateful Ex
 
 ---
 
-## 5. Post-Deployment Verification & Rollback
-- Verify `GET https://api.yourdomain.com/api/health` returns `200` and `GET https://api.yourdomain.com/api/ready` returns `200 {"status":"ready","database":"connected"}`.
+## 5. Backups, Incident Response & Rollback
+- **Post-Deploy Probes:** Run `node backend/scripts/opsHealthCheck.js https://api.yourdomain.com` (checks `/api/health` and `/api/ready` `{"status":"ready","database":"connected"}`).
 - Verify CORS preflight, HTTPS session login, `/settings/notifications`, and `/admin` role protection.
-- On deployment failure, trigger **Render Manual Rollback** to the previous passing deploy and **Vercel Instant Rollback** in parallel (`docs/audit/ROLLBACK_AND_RECOVERY_GUIDE.md`).
+- **Database Backups:** Use MongoDB Atlas Continuous Backups (M10+) with daily snapshots retained >= 7 days, or scheduled encrypted `mongodump --archive --gzip` runs to off-host storage; test restoration quarterly into a staging cluster (`docs/audit/BACKUP_AND_RESTORATION_POLICY.md`).
+- **Rollback & Incident Response:** On deployment regression, trigger **Render Manual Rollback** to the previous passing deploy and **Vercel Instant Rollback** in parallel without running destructive DB migrations (`docs/audit/ROLLBACK_AND_RECOVERY_GUIDE.md`, `docs/audit/INCIDENT_RESPONSE_RUNBOOK.md`).

@@ -29,6 +29,12 @@ jobs:
       - name: Install Backend Dependencies
         run: cd backend && npm ci
 
+      - name: Run Production Dependency Security Audit
+        run: npm audit --omit=dev --audit-level=high && cd backend && npm audit --omit=dev --audit-level=high
+
+      - name: Check Tracked Files for Accidental API Key Literals
+        run: "! git grep -nE 'AIza[0-9A-Za-z_-]{35}' -- . ':!package-lock.json' ':!backend/package-lock.json'"
+
       - name: Run Frontend ESLint Gate
         run: npm run lint
 

@@ -202,7 +202,7 @@ import { AlumniKnowledgePage } from './pages/AlumniKnowledgePage';
 import { AlumniOpportunitiesPage } from './pages/AlumniOpportunitiesPage';
 import { AlumniEventsPage } from './pages/AlumniEventsPage';
 import { ClaimAlumniProfile } from './pages/ClaimAlumniProfile';
-const Unauthorized = lazy(() => import("./pages/Unauthorized"));
+import { Unauthorized } from "./pages/Unauthorized";
 const OnboardingFlow = lazy(() => import("./pages/OnboardingFlow"));
 const LearningResources = lazy(() => import("./pages/LearningResources").then(m => ({ default: m.LearningResources })));
 const TechnologyPage = lazy(() => import("./pages/TechnologyPage").then(m => ({ default: m.TechnologyPage })));
