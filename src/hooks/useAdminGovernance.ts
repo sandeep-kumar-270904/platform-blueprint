@@ -752,3 +752,48 @@ export async function processGovernanceDeletionRequest(
   );
   return res.data;
 }
+
+export async function fetchGovernanceProductAnalytics(params?: { days?: number; institutionId?: string }) {
+  const res = await api.get<any>("/admin/governance/product-analytics", { params });
+  return res.data;
+}
+
+export async function fetchGovernanceInstitutions() {
+  const res = await api.get<{ institutions: any[] }>("/admin/governance/institutions");
+  return res.data;
+}
+
+export async function createGovernanceInstitution(payload: {
+  name: string;
+  domain: string;
+  billingContact: string;
+  seatLimit?: number;
+  status?: "trial" | "active" | "suspended";
+  adminEmail?: string;
+}) {
+  const res = await api.post<{ institution: any }>("/admin/governance/institutions", payload);
+  return res.data;
+}
+
+export async function fetchGovernanceInquiries() {
+  const res = await api.get<{ inquiries: any[] }>("/admin/governance/inquiries");
+  return res.data;
+}
+
+export async function updateGovernanceInquiry(id: string, payload: { status?: string; adminNotes?: string }) {
+  const res = await api.patch<{ inquiry: any }>(`/admin/governance/inquiries/${id}`, payload);
+  return res.data;
+}
+
+export async function fetchGovernanceAmbassadors() {
+  const res = await api.get<{ ambassadors: any[] }>("/admin/governance/ambassadors");
+  return res.data;
+}
+
+export async function updateGovernanceAmbassador(id: string, status: "approved" | "paused" | "none") {
+  const res = await api.patch<{ updated: boolean; ambassadorStatus: string }>(
+    `/admin/governance/ambassadors/${id}`,
+    { status }
+  );
+  return res.data;
+}

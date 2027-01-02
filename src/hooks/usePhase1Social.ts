@@ -98,6 +98,7 @@ export interface PrivacySettingsState {
   showSharedResources?: boolean;
   showCommunityMemberships?: boolean;
   showSkillsProfile?: boolean;
+  allowProductAnalytics?: boolean;
   allowMessagesFrom: 'everyone' | 'connections' | 'none';
 }
 

@@ -31,10 +31,15 @@ import {
 } from "lucide-react";
 import {
   cancelAnnouncement,
+  createGovernanceInstitution,
   fetchAiGovernanceOverview,
   fetchAnnouncements,
+  fetchGovernanceAmbassadors,
   fetchGovernanceAuditLogDetail,
   fetchGovernanceAuditLogs,
+  fetchGovernanceInquiries,
+  fetchGovernanceInstitutions,
+  fetchGovernanceProductAnalytics,
   fetchInstitutionalConfig,
   fetchOperationalHealth,
   fetchPlacementSummary,
@@ -43,6 +48,8 @@ import {
   InstitutionalStructure,
   previewAnnouncementAudience,
   publishAnnouncement,
+  updateGovernanceAmbassador,
+  updateGovernanceInquiry,
   retryAnnouncement,
   sendSavedAnnouncement,
   updateAiGovernancePolicy,
@@ -1512,6 +1519,298 @@ export const GovernanceAuditLogsPanel: React.FC = () => {
           )}
         </DialogContent>
       </Dialog>
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------------
+// 5. PHASE 11 PILOT ANALYTICS, MULTI-COLLEGE ONBOARDING & AMBASSADORS
+// ---------------------------------------------------------------------------
+
+export const GovernanceGrowthPilotPanel = ({
+  hasPermission,
+}: {
+  hasPermission: (p: string) => boolean;
+}) => {
+  const [days, setDays] = useState(30);
+  const [analytics, setAnalytics] = useState<any>(null);
+  const [institutions, setInstitutions] = useState<any[]>([]);
+  const [inquiries, setInquiries] = useState<any[]>([]);
+  const [ambassadors, setAmbassadors] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const [newName, setNewName] = useState("");
+  const [newDomain, setNewDomain] = useState("");
+  const [newContact, setNewContact] = useState("");
+  const [newAdminEmail, setNewAdminEmail] = useState("");
+  const [savingInst, setSavingInst] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [anRes, instRes, inqRes, ambRes] = await Promise.all([
+        fetchGovernanceProductAnalytics({ days }).catch(() => null),
+        hasPermission("manage_institutions")
+          ? fetchGovernanceInstitutions().catch(() => ({ institutions: [] }))
+          : Promise.resolve({ institutions: [] }),
+        hasPermission("manage_institutions")
+          ? fetchGovernanceInquiries().catch(() => ({ inquiries: [] }))
+          : Promise.resolve({ inquiries: [] }),
+        hasPermission("view_users")
+          ? fetchGovernanceAmbassadors().catch(() => ({ ambassadors: [] }))
+          : Promise.resolve({ ambassadors: [] }),
+      ]);
+      setAnalytics(anRes);
+      setInstitutions(instRes.institutions || []);
+      setInquiries(inqRes.inquiries || []);
+      setAmbassadors(ambRes.ambassadors || []);
+    } finally {
+      setLoading(false);
+    }
+  }, [days, hasPermission]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const handleOnboardInstitution = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingInst(true);
+    try {
+      await createGovernanceInstitution({
+        name: newName,
+        domain: newDomain,
+        billingContact: newContact,
+        adminEmail: newAdminEmail || undefined,
+      });
+      toast.success("Institution provisioned with isolated College Config.");
+      setNewName("");
+      setNewDomain("");
+      setNewContact("");
+      setNewAdminEmail("");
+      await load();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Failed to provision institution.");
+    } finally {
+      setSavingInst(false);
+    }
+  };
+
+  const handleAmbassadorDecision = async (id: string, status: "approved" | "paused") => {
+    try {
+      await updateGovernanceAmbassador(id, status);
+      toast.success(`Ambassador marked ${status}.`);
+      await load();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Action failed.");
+    }
+  };
+
+  const handleInquiryStatus = async (id: string, status: string) => {
+    try {
+      await updateGovernanceInquiry(id, { status });
+      toast.success(`Inquiry updated to ${status}.`);
+      await load();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || "Could not update inquiry.");
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold tracking-tight">Pilot Adoption, Retention &amp; Multi-College Readiness</h2>
+          <p className="text-xs text-muted-foreground">
+            Privacy-conscious engagement metrics, onboarding drop-off funnel, multi-college tenants &amp; ambassador workflows.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Select value={String(days)} onValueChange={(v) => setDays(Number(v))}>
+            <SelectTrigger className="w-28 h-8 text-xs"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="7">Last 7d</SelectItem>
+              <SelectItem value="30">Last 30d</SelectItem>
+              <SelectItem value="90">Last 90d</SelectItem>
+            </SelectContent>
+          </Select>
+          <Button size="sm" variant="outline" onClick={load} disabled={loading}>
+            <RefreshCw className={`h-3.5 w-3.5 mr-1 ${loading ? "animate-spin" : ""}`} /> Refresh
+          </Button>
+        </div>
+      </div>
+
+      {analytics && (
+        <>
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+            <Card><CardContent className="p-4"><div className="text-xs text-muted-foreground">Registered Users</div><div className="text-2xl font-bold">{analytics.engagement.totalRegistered}</div><div className="text-[11px] text-muted-foreground">{analytics.engagement.pilotParticipants} pilot participants</div></CardContent></Card>
+            <Card><CardContent className="p-4"><div className="text-xs text-muted-foreground">WAU / MAU</div><div className="text-2xl font-bold">{analytics.engagement.wau} / {analytics.engagement.mau}</div><div className="text-[11px] text-muted-foreground">Stickiness: {analytics.engagement.stickinessPct !== null ? `${analytics.engagement.stickinessPct}%` : "Unavailable"}</div></CardContent></Card>
+            <Card><CardContent className="p-4"><div className="text-xs text-muted-foreground">Onboarding Rate</div><div className="text-2xl font-bold">{analytics.engagement.onboardingCompletionPct !== null ? `${analytics.engagement.onboardingCompletionPct}%` : "N/A"}</div><div className="text-[11px] text-muted-foreground">{analytics.engagement.completedOnboarding} completed</div></CardContent></Card>
+            <Card><CardContent className="p-4"><div className="text-xs text-muted-foreground">Day-7 Retention</div><div className="text-2xl font-bold">{analytics.engagement.day7RetentionPct !== null ? `${analytics.engagement.day7RetentionPct}%` : "Unavailable"}</div><div className="text-[11px] text-muted-foreground">Cohort size: {analytics.engagement.day7CohortSize}</div></CardContent></Card>
+            <Card><CardContent className="p-4"><div className="text-xs text-muted-foreground">Attributed Signups</div><div className="text-2xl font-bold">{analytics.growth.referralsAttributedCount}</div><div className="text-[11px] text-muted-foreground">{analytics.growth.approvedAmbassadorsCount} approved ambassadors</div></CardContent></Card>
+          </div>
+
+          <Card className="border-primary/30 bg-primary/5">
+            <CardHeader className="pb-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <CardTitle className="text-sm font-semibold">Pilot Rollout &amp; Expansion Recommendation</CardTitle>
+                <Badge className="uppercase">{String(analytics.pilotHealth.expansionRecommendation).replace(/_/g, " ")}</Badge>
+              </div>
+              <CardDescription>{analytics.pilotHealth.expansionReason}</CardDescription>
+            </CardHeader>
+            <CardContent className="text-xs text-muted-foreground space-y-1">
+              <div>Open Bug Reports: {analytics.pilotHealth.openBugReportsCount} · Open Support Tickets: {analytics.pilotHealth.openTicketsCount}</div>
+              <div>{analytics.measurementNote}</div>
+            </CardContent>
+          </Card>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium">Module Adoption &amp; Underused Modules ({analytics.windowDays}d)</CardTitle>
+                <CardDescription>Real database records created plus consented telemetry events per module.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2 text-xs">
+                {analytics.moduleBreakdown.map((m: any) => (
+                  <div key={m.module} className="flex items-center justify-between border-b pb-1.5 last:border-b-0">
+                    <div>
+                      <span className="font-medium">{m.label}</span>
+                      <span className="text-muted-foreground ml-2">({m.recordsCreated} records · {m.trackedEvents} events)</span>
+                    </div>
+                    <Badge variant={m.isUnderused ? "outline" : "secondary"}>
+                      {m.isUnderused ? "Underused" : `${m.totalSignal} active`}
+                    </Badge>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium">Onboarding Step Funnel</CardTitle>
+                <CardDescription>Drop-off progression across the 7 onboarding stages.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2 text-xs">
+                {analytics.onboardingFunnel.map((s: any) => (
+                  <div key={s.stepId} className="flex items-center justify-between border-b pb-1.5 last:border-b-0">
+                    <span>{s.label}</span>
+                    <span className="font-mono">
+                      {s.completedCount} completed ({s.completionPct !== null ? `${s.completionPct}%` : "N/A"})
+                    </span>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          </div>
+        </>
+      )}
+
+      {hasPermission("manage_institutions") && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm font-medium">Onboarded Institutions ({institutions.length})</CardTitle>
+              <CardDescription>Multi-college tenant boundaries with scoped College Admin configs.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2 text-xs">
+                {institutions.length === 0 ? (
+                  <p className="text-muted-foreground">No separate Institution tenants created yet (using default single-campus config).</p>
+                ) : (
+                  institutions.map((inst) => (
+                    <div key={inst._id} className="border rounded-lg p-2.5 flex items-center justify-between gap-2">
+                      <div>
+                        <div className="font-semibold">{inst.name}</div>
+                        <div className="text-muted-foreground">{inst.domain} · {inst.actualUsersCount} users · seats {inst.seatsUsed}/{inst.seatLimit}</div>
+                      </div>
+                      <Badge variant="outline" className="capitalize">{inst.status}</Badge>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <form onSubmit={handleOnboardInstitution} className="pt-3 border-t space-y-2.5">
+                <div className="text-xs font-semibold">Provision New Institution Tenant</div>
+                <div className="grid grid-cols-2 gap-2">
+                  <Input placeholder="Institution Name" value={newName} onChange={(e) => setNewName(e.target.value)} required className="h-8 text-xs" />
+                  <Input placeholder="Domain (college.edu)" value={newDomain} onChange={(e) => setNewDomain(e.target.value)} required className="h-8 text-xs" />
+                  <Input placeholder="Contact Email" value={newContact} onChange={(e) => setNewContact(e.target.value)} required className="h-8 text-xs" />
+                  <Input placeholder="Existing Admin Email (opt)" value={newAdminEmail} onChange={(e) => setNewAdminEmail(e.target.value)} className="h-8 text-xs" />
+                </div>
+                <Button size="sm" type="submit" disabled={savingInst}>
+                  {savingInst ? "Provisioning..." : "Create Institution"}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm font-medium">Institutional Inquiries &amp; Ambassadors</CardTitle>
+              <CardDescription>Campus onboarding requests and student outreach applications.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4 text-xs">
+              <div className="space-y-2">
+                <div className="font-semibold">Recent Campus Inquiries ({inquiries.length})</div>
+                {inquiries.length === 0 ? (
+                  <p className="text-muted-foreground">No institutional inquiries queued yet.</p>
+                ) : (
+                  inquiries.slice(0, 4).map((inq) => (
+                    <div key={inq._id} className="border rounded-lg p-2 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-medium truncate">{inq.institutionName} ({inq.domain || "no domain"})</div>
+                        <div className="text-muted-foreground truncate">{inq.contactName} · {inq.contactEmail}</div>
+                      </div>
+                      <Select value={inq.status} onValueChange={(v) => handleInquiryStatus(inq._id, v)}>
+                        <SelectTrigger className="w-28 h-7 text-[11px]"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="new">New</SelectItem>
+                          <SelectItem value="reviewing">Reviewing</SelectItem>
+                          <SelectItem value="onboarding">Onboarding</SelectItem>
+                          <SelectItem value="approved">Approved</SelectItem>
+                          <SelectItem value="declined">Declined</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              {hasPermission("manage_users") && (
+                <div className="space-y-2 pt-2 border-t">
+                  <div className="font-semibold">Campus Ambassadors ({ambassadors.length})</div>
+                  {ambassadors.length === 0 ? (
+                    <p className="text-muted-foreground">No ambassador applications yet.</p>
+                  ) : (
+                    ambassadors.slice(0, 5).map((amb) => (
+                      <div key={amb._id} className="border rounded-lg p-2 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-medium truncate">{amb.full_name || amb.email} ({amb.ambassadorStatus})</div>
+                          <div className="text-muted-foreground truncate">
+                            Referred: {amb.totalReferred} ({amb.onboardedReferred} onboarded)
+                          </div>
+                        </div>
+                        <div className="flex gap-1 shrink-0">
+                          {amb.ambassadorStatus !== "approved" && (
+                            <Button size="sm" variant="outline" className="h-7 text-[11px]" onClick={() => handleAmbassadorDecision(amb._id, "approved")}>
+                              Approve
+                            </Button>
+                          )}
+                          {amb.ambassadorStatus === "approved" && (
+                            <Button size="sm" variant="ghost" className="h-7 text-[11px]" onClick={() => handleAmbassadorDecision(amb._id, "paused")}>
+                              Pause
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      )}
     </div>
   );
 };

@@ -13,6 +13,7 @@ const authMiddleware = require('../middleware/auth');
 const verifyCaptcha = require('../middleware/captcha');
 const { getJwtSecret, getJwtRefreshSecret } = require('../config/secrets');
 const { resolveGovernanceRole } = require('../config/rbac');
+const { recordProductEvent } = require('../services/productAnalyticsService');
 
 const hashToken = (token) => crypto.createHash('sha256').update(String(token)).digest('hex');
 
@@ -109,7 +110,7 @@ router.get('/config', (req, res) => {
 
 router.post('/register', verifyCaptcha, async (req, res) => {
   try {
-    const { email, password, username, full_name, consent } = req.body;
+    const { email, password, username, full_name, consent, referralCode, pilotCohort } = req.body;
 
     if (!email || typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       return res.status(400).json({ message: 'Valid email is required' });
@@ -169,6 +170,23 @@ router.post('/register', verifyCaptcha, async (req, res) => {
       resolvedUsername = `${rawUsernameBase}_${crypto.randomBytes(2).toString('hex')}`;
     }
 
+    let referrerDoc = null;
+    const cleanRefCode = typeof referralCode === 'string' ? referralCode.trim().toUpperCase().slice(0, 40) : '';
+    if (cleanRefCode.length >= 6) {
+      referrerDoc = await User.findOne({
+        referralCode: cleanRefCode,
+        deletedAt: null,
+        banned: { $ne: true },
+      })
+        .select('_id')
+        .lean();
+    }
+
+    const cleanPilotCohort =
+      typeof pilotCohort === 'string' && pilotCohort.trim()
+        ? pilotCohort.trim().slice(0, 60)
+        : '';
+
     user = new User({
       email: normalizedEmail,
       password: hashedPassword,
@@ -177,6 +195,8 @@ router.post('/register', verifyCaptcha, async (req, res) => {
       role: 'user',
       authProvider: 'local',
       emailVerificationToken: verificationToken,
+      ...(referrerDoc ? { referredBy: referrerDoc._id, referredAt: new Date() } : {}),
+      ...(cleanPilotCohort ? { isPilotParticipant: true, pilotCohort: cleanPilotCohort } : {}),
       consent: {
         accepted_at: new Date(),
         terms_version: 'v1.0',
@@ -185,6 +205,28 @@ router.post('/register', verifyCaptcha, async (req, res) => {
     });
 
     await user.save();
+
+    recordProductEvent({
+      userId: user._id,
+      eventType: 'registration_completed',
+      module: 'auth',
+      dedupeKey: `reg:${user._id}`,
+      metadata: {
+        isPilot: Boolean(cleanPilotCohort),
+        source: referrerDoc ? 'referral_signup' : 'direct_signup',
+      },
+    }).catch(() => {});
+
+    if (referrerDoc) {
+      recordProductEvent({
+        userId: user._id,
+        eventType: 'referral_attributed',
+        module: 'referrals',
+        targetId: String(referrerDoc._id),
+        dedupeKey: `ref_attr:${user._id}`,
+        metadata: { source: 'signup' },
+      }).catch(() => {});
+    }
 
     emailService
       .sendWelcomeEmail(normalizedEmail, user.full_name || resolvedUsername, verificationToken)

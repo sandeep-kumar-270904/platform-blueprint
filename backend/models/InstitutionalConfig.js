@@ -36,6 +36,7 @@ const batchSchema = new mongoose.Schema(
 const institutionalConfigSchema = new mongoose.Schema(
   {
     configKey: { type: String, unique: true, default: 'default' },
+    institutionId: { type: mongoose.Schema.Types.ObjectId, ref: 'Institution', default: null, index: true },
     institutionName: { type: String, trim: true, default: 'StudentHub Campus Network' },
     shortCode: { type: String, trim: true, uppercase: true, default: 'CAMPUS' },
     domain: { type: String, trim: true, lowercase: true, default: '' },

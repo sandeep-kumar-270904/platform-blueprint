@@ -148,10 +148,26 @@ function checkDepartmentScope(gov, targetDepartment) {
   return Boolean(resDept && actorDept === resDept);
 }
 
+/**
+ * Enforces institution-level isolation for scoped `college_admin` accounts.
+ * `super_admin` and `platform_admin` operate cross-institutionally.
+ */
+function checkInstitutionScope(gov, targetInstitutionId) {
+  if (!gov || !gov.user) return false;
+  if (gov.role !== 'college_admin') return true;
+  const actorInst = gov.user.institutionId ? String(gov.user.institutionId) : '';
+  const targetInst = targetInstitutionId ? String(targetInstitutionId) : '';
+  if (actorInst) {
+    return Boolean(targetInst && actorInst === targetInst);
+  }
+  return !targetInst;
+}
+
 module.exports = {
   loadGovernanceIdentity,
   requireGovernanceAccess,
   requirePermission,
   requireAnyPermission,
   checkDepartmentScope,
+  checkInstitutionScope,
 };

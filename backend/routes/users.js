@@ -2,6 +2,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const router = express.Router();
 const authMiddleware = require('../middleware/auth');
+const { recordProductEvent } = require('../services/productAnalyticsService');
 const User = require('../models/User');
 const Connection = require('../models/Connection');
 const StudyGroup = require('../models/StudyGroup');
@@ -416,6 +417,7 @@ router.put('/me/privacy', authMiddleware, async (req, res) => {
       showSharedResources,
       showCommunityMemberships,
       showSkillsProfile,
+      allowProductAnalytics,
       allowMessagesFrom
     } = req.body;
 
@@ -438,6 +440,7 @@ router.put('/me/privacy', authMiddleware, async (req, res) => {
       showSharedResources: typeof showSharedResources === 'boolean' ? showSharedResources : current.showSharedResources,
       showCommunityMemberships: typeof showCommunityMemberships === 'boolean' ? showCommunityMemberships : current.showCommunityMemberships,
       showSkillsProfile: nextShowSkills,
+      allowProductAnalytics: typeof allowProductAnalytics === 'boolean' ? allowProductAnalytics : current.allowProductAnalytics,
       allowMessagesFrom: ['everyone', 'connections', 'none'].includes(allowMessagesFrom)
         ? allowMessagesFrom
         : current.allowMessagesFrom
@@ -871,6 +874,23 @@ router.put('/me/onboarding', authMiddleware, async (req, res) => {
     }
 
     await user.save();
+    if (hasCompletedOnboarding === true) {
+      recordProductEvent({
+        userId: user._id,
+        eventType: 'onboarding_completed',
+        module: 'onboarding',
+        dedupeKey: `onb_done:${user._id}`,
+        metadata: { isPilot: Boolean(user.isPilotParticipant) },
+      }).catch(() => {});
+    } else if (onboardingProgress?.currentStep) {
+      recordProductEvent({
+        userId: user._id,
+        eventType: 'onboarding_step_completed',
+        module: 'onboarding',
+        dedupeKey: `onb_step:${user._id}:${onboardingProgress.currentStep}`,
+        metadata: { stepId: `step_${onboardingProgress.currentStep}`, isPilot: Boolean(user.isPilotParticipant) },
+      }).catch(() => {});
+    }
     const safeUser = await User.findById(user._id).select('-password -refreshToken -resetPasswordToken -emailVerificationToken').lean();
     res.json({
       message: 'Onboarding progress saved',

@@ -38,6 +38,8 @@ const Auth = () => {
   const urlError = searchParams.get("error");
   const urlMethod = searchParams.get("method");
   const urlMode = searchParams.get("mode");
+  const urlRefCode = searchParams.get("ref") || "";
+  const urlPilotCohort = searchParams.get("pilot") || "";
 
   const hasInitialMode =
     urlMode === "signup" || urlMode === "signin" || urlError === "linking_required";
@@ -221,6 +223,8 @@ const Auth = () => {
           full_name: fullName,
           consent,
           captchaToken,
+          ...(urlRefCode ? { referralCode: urlRefCode } : {}),
+          ...(urlPilotCohort ? { pilotCohort: urlPilotCohort } : {}),
         });
         toast.success("Account created! Let's personalize your workspace.");
         navigate("/onboarding", { replace: true });

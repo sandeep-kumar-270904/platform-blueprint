@@ -1684,4 +1684,98 @@ router.get('/activity-feed', authMiddleware, async (req, res) => {
   }
 });
 
+// GET /api/dashboard/recommendations - Authorized activation & contextual next-step recommendations
+router.get('/recommendations', authMiddleware, async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const user = await User.findById(userId)
+      .select(
+        'department university hasCompletedOnboarding onboardingProgress interestTags careerInterests preferredSubjects institutionId isPilotParticipant notificationPreferences'
+      )
+      .lean();
+    if (!user) return res.status(404).json({ message: 'User not found' });
+
+    const Job = require('../models/Job');
+    const NotificationPreference = require('../models/NotificationPreference');
+    const [memberships, registeredEvts, notifPref] = await Promise.all([
+      CommunityMembership.find({ user: userId, status: 'active' }).select('community').lean(),
+      EventRegistration.find({ userId, status: 'registered' }).select('eventId').lean(),
+      NotificationPreference.findOne({ user_id: userId }).lean(),
+    ]);
+
+    const joinedCommIds = memberships.map((m) => m.community);
+    const regEventIds = registeredEvts.map((r) => r.eventId);
+
+    const [recommendedCommunities, upcomingEvents, recentOpportunities] = await Promise.all([
+      Community.find({
+        visibility: 'public',
+        ...(joinedCommIds.length ? { _id: { $nin: joinedCommIds } } : {}),
+      })
+        .sort({ memberCount: -1, createdAt: -1 })
+        .limit(3)
+        .select('name slug category description memberCount')
+        .lean(),
+      Event.find({
+        status: 'approved',
+        draft: { $ne: true },
+        lifecycleStatus: { $ne: 'cancelled' },
+        visibility: { $in: ['public', 'college', null] },
+        startDate: { $gte: new Date() },
+        ...(regEventIds.length ? { _id: { $nin: regEventIds } } : {}),
+      })
+        .sort({ startDate: 1 })
+        .limit(3)
+        .select('title eventType startDate venue isVirtual')
+        .lean(),
+      Job.find({ status: 'published' })
+        .sort({ createdAt: -1 })
+        .limit(3)
+        .select('title company location workMode jobType applicationDeadline')
+        .lean(),
+    ]);
+
+    const nextActions = [];
+    if (!user.hasCompletedOnboarding) {
+      nextActions.push({
+        id: 'complete_onboarding',
+        title: 'Finish your 2-minute academic onboarding',
+        description: 'Set your department, subjects, and career interests so your workspace adapts accurately.',
+        href: '/onboarding',
+        ctaLabel: 'Continue Onboarding',
+      });
+    }
+    if (joinedCommIds.length === 0) {
+      nextActions.push({
+        id: 'join_first_community',
+        title: 'Join your first study community or space',
+        description: 'Ask subject questions and share lecture notes with peers in public spaces.',
+        href: '/communities',
+        ctaLabel: 'Explore Communities',
+      });
+    }
+    if (!user.isPilotParticipant) {
+      nextActions.push({
+        id: 'pilot_program',
+        title: 'Join the StudentHub Pilot Programme',
+        description: 'Share usability feedback directly with the engineering team and shape upcoming releases.',
+        href: '/pilot',
+        ctaLabel: 'View Pilot Programme',
+      });
+    }
+
+    res.json({
+      nextActions: nextActions.slice(0, 3),
+      recommendedCommunities,
+      upcomingEvents,
+      recentOpportunities,
+      reminderStatus: {
+        remindersPaused: Boolean(notifPref?.global_mute || notifPref?.categories?.events?.enabled === false),
+        quietHoursEnabled: Boolean(notifPref?.quiet_hours?.enabled),
+      },
+    });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to load recommendations', error: err.message });
+  }
+});
+
 module.exports = router;

@@ -32,6 +32,7 @@ const {
   requireAnyPermission,
   loadGovernanceIdentity,
   checkDepartmentScope,
+  checkInstitutionScope,
 } = require('../middleware/rbac');
 const {
   PERMISSION_CATALOG,
@@ -55,6 +56,9 @@ const {
 const HelpArticleFeedback = require('../models/HelpArticleFeedback');
 const GovernanceReport = require('../models/GovernanceReport');
 const InstitutionalConfig = require('../models/InstitutionalConfig');
+const Institution = require('../models/Institution');
+const InstitutionalInquiry = require('../models/InstitutionalInquiry');
+const { computeProductEngagementMetrics } = require('../services/productAnalyticsService');
 const PlatformAnnouncement = require('../models/PlatformAnnouncement');
 
 const User = require('../models/User');
@@ -260,7 +264,8 @@ router.use((req, res, next) => {
 function buildDashboardCacheKey(req, prefix) {
   const perms = [...(req.governance?.permissions || [])].sort().join(',');
   const dept = req.governance?.role === 'department_admin' ? req.governance?.user?.department || '' : '*';
-  return `${prefix}|role:${req.governance?.role}|dept:${dept}|perms:${perms}|q:${JSON.stringify(req.query || {})}`;
+  const inst = req.governance?.role === 'college_admin' ? req.governance?.user?.institutionId || 'default' : '*';
+  return `${prefix}|role:${req.governance?.role}|inst:${inst}|dept:${dept}|perms:${perms}|q:${JSON.stringify(req.query || {})}`;
 }
 
 function getCachedDashboardPayload(req, key) {
@@ -376,7 +381,15 @@ router.get('/overview', async (req, res) => {
       req.governance.role === 'department_admin' && req.governance.user?.department
         ? req.governance.user.department
         : null;
-    const baseUserMatch = { deletedAt: null, ...(deptScope ? { department: deptScope } : {}) };
+    const instScope =
+      req.governance.role === 'college_admin' && req.governance.user?.institutionId
+        ? req.governance.user.institutionId
+        : null;
+    const baseUserMatch = {
+      deletedAt: null,
+      ...(deptScope ? { department: deptScope } : {}),
+      ...(instScope ? { institutionId: instScope } : {}),
+    };
 
     const activityFilter = canViewAllAudit ? {} : { actorId: req.governance.userId };
     if (range !== 'all') activityFilter.createdAt = { $gte: since };
@@ -659,7 +672,15 @@ router.get('/analytics', requireAnyPermission('view_analytics', 'view_admin_dash
       req.governance.role === 'department_admin' && req.governance.user?.department
         ? req.governance.user.department
         : null;
-    const baseUserMatch = { deletedAt: null, ...(deptScope ? { department: deptScope } : {}) };
+    const instScope =
+      req.governance.role === 'college_admin' && req.governance.user?.institutionId
+        ? req.governance.user.institutionId
+        : null;
+    const baseUserMatch = {
+      deletedAt: null,
+      ...(deptScope ? { department: deptScope } : {}),
+      ...(instScope ? { institutionId: instScope } : {}),
+    };
 
     const [
       regBuckets,
@@ -1291,6 +1312,15 @@ router.get('/users', requirePermission('view_users'), async (req, res) => {
     } else if (department && department !== 'all') {
       andClauses.push({ department });
     }
+    if (req.governance.role === 'college_admin') {
+      if (req.governance.user?.institutionId) {
+        andClauses.push({ institutionId: req.governance.user.institutionId });
+      } else {
+        andClauses.push({ $or: [{ institutionId: null }, { institutionId: { $exists: false } }] });
+      }
+    } else if (req.query.institutionId && mongoose.Types.ObjectId.isValid(req.query.institutionId)) {
+      andClauses.push({ institutionId: req.query.institutionId });
+    }
     if (academicYear && academicYear !== 'all') {
       andClauses.push({ academicYear });
     }
@@ -1374,6 +1404,9 @@ router.get('/users/:id', requirePermission('view_users'), async (req, res) => {
       )
       .lean();
     if (!target) return res.status(404).json({ message: 'User not found' });
+    if (!checkInstitutionScope(req.governance, target.institutionId)) {
+      return res.status(403).json({ message: 'Access restricted to your assigned institution.' });
+    }
     if (!checkDepartmentScope(req.governance, target.department)) {
       return res.status(403).json({ message: 'Access restricted to your assigned department.' });
     }
@@ -1425,6 +1458,9 @@ router.patch('/users/:id/profile', requirePermission('manage_users'), async (req
     }
     const target = await User.findById(req.params.id);
     if (!target || target.deletedAt) return res.status(404).json({ message: 'User not found' });
+    if (!checkInstitutionScope(req.governance, target.institutionId)) {
+      return res.status(403).json({ message: 'College admins can only edit profiles within their assigned institution.' });
+    }
     if (!checkDepartmentScope(req.governance, target.department)) {
       return res.status(403).json({ message: 'Department admins can only edit profiles in their own department.' });
     }
@@ -1520,6 +1556,9 @@ router.post('/users/:id/verify', requirePermission('verify_profiles'), async (re
     }
     const target = await User.findById(req.params.id);
     if (!target || target.deletedAt) return res.status(404).json({ message: 'User not found' });
+    if (!checkInstitutionScope(req.governance, target.institutionId)) {
+      return res.status(403).json({ message: 'College admins can only verify students within their assigned institution.' });
+    }
     if (!checkDepartmentScope(req.governance, target.department)) {
       return res.status(403).json({ message: 'Department admins can only verify students in their own department.' });
     }
@@ -1575,6 +1614,9 @@ router.post('/users/:id/suspend', requirePermission('manage_users'), async (req,
 
     const target = await User.findById(req.params.id);
     if (!target || target.deletedAt) return res.status(404).json({ message: 'User not found' });
+    if (!checkInstitutionScope(req.governance, target.institutionId)) {
+      return res.status(403).json({ message: 'College admins can only manage users within their assigned institution.' });
+    }
     if (!checkDepartmentScope(req.governance, target.department)) {
       return res.status(403).json({ message: 'Department admins can only manage users in their own department.' });
     }
@@ -1625,6 +1667,9 @@ router.post('/users/:id/reactivate', requirePermission('manage_users'), async (r
     }
     const target = await User.findById(req.params.id);
     if (!target || target.deletedAt) return res.status(404).json({ message: 'User not found' });
+    if (!checkInstitutionScope(req.governance, target.institutionId)) {
+      return res.status(403).json({ message: 'College admins can only reactivate users within their assigned institution.' });
+    }
     if (!checkDepartmentScope(req.governance, target.department)) {
       return res.status(403).json({ message: 'Department admins can only reactivate users in their own department.' });
     }
@@ -1668,6 +1713,9 @@ router.patch('/users/:id/capabilities', requirePermission('manage_users'), async
     }
     const target = await User.findById(req.params.id);
     if (!target || target.deletedAt) return res.status(404).json({ message: 'User not found' });
+    if (!checkInstitutionScope(req.governance, target.institutionId)) {
+      return res.status(403).json({ message: 'College admins can only modify capabilities within their assigned institution.' });
+    }
     if (!checkDepartmentScope(req.governance, target.department)) {
       return res.status(403).json({ message: 'Department admins can only modify capabilities in their own department.' });
     }
@@ -2712,13 +2760,28 @@ router.patch('/reports/:id/lifecycle', requirePermission('moderate_reports'), as
 // 9. INSTITUTIONAL & DEPARTMENT CONFIGURATION (NO HARDCODED COLLEGE)
 // ---------------------------------------------------------------------------
 
-async function getOrCreateInstitutionalConfig() {
-  let cfg = await InstitutionalConfig.findOne({ configKey: 'default' });
+async function getOrCreateInstitutionalConfig(institutionId = null) {
+  const validInstId = institutionId && mongoose.Types.ObjectId.isValid(institutionId) ? String(institutionId) : null;
+  const configKey = validInstId ? `inst_${validInstId}` : 'default';
+  let cfg = await InstitutionalConfig.findOne({ configKey });
   if (!cfg) {
+    let defaultName = 'StudentHub Campus Network';
+    let defaultCode = 'CAMPUS';
+    let defaultDomain = '';
+    if (validInstId) {
+      const instDoc = await Institution.findById(validInstId).select('name domain').lean();
+      if (instDoc) {
+        defaultName = instDoc.name;
+        defaultCode = instDoc.name.replace(/[^A-Za-z0-9]/g, '').slice(0, 8).toUpperCase() || 'CAMPUS';
+        defaultDomain = instDoc.domain || '';
+      }
+    }
     cfg = await InstitutionalConfig.create({
-      configKey: 'default',
-      institutionName: 'StudentHub Campus Network',
-      shortCode: 'CAMPUS',
+      configKey,
+      institutionId: validInstId,
+      institutionName: defaultName,
+      shortCode: defaultCode,
+      domain: defaultDomain,
       departments: [
         { code: 'CSE', name: 'Computer Science & Engineering', active: true },
         { code: 'ECE', name: 'Electronics & Communication Engineering', active: true },
@@ -2733,9 +2796,20 @@ async function getOrCreateInstitutionalConfig() {
   return cfg;
 }
 
-router.get('/institution', async (_req, res) => {
+router.get('/institution', async (req, res) => {
   try {
-    const cfg = await getOrCreateInstitutionalConfig();
+    const requestedInst = req.query?.institutionId ? String(req.query.institutionId) : null;
+    if (requestedInst && !mongoose.Types.ObjectId.isValid(requestedInst)) {
+      return res.status(400).json({ message: 'Invalid institutionId' });
+    }
+    if (requestedInst && !checkInstitutionScope(req.governance, requestedInst)) {
+      return res.status(403).json({ message: 'Access restricted to your assigned institution.' });
+    }
+    const effectiveInst =
+      req.governance.role === 'college_admin' && req.governance.user?.institutionId
+        ? String(req.governance.user.institutionId)
+        : requestedInst;
+    const cfg = await getOrCreateInstitutionalConfig(effectiveInst);
     res.json(cfg);
   } catch (err) {
     res.status(500).json({ message: 'Failed to load institutional config', error: err.message });
@@ -2744,7 +2818,18 @@ router.get('/institution', async (_req, res) => {
 
 router.put('/institution', requirePermission('manage_institutions'), async (req, res) => {
   try {
-    const cfg = await getOrCreateInstitutionalConfig();
+    const requestedInst = req.body?.institutionId || req.query?.institutionId || null;
+    if (requestedInst && !mongoose.Types.ObjectId.isValid(requestedInst)) {
+      return res.status(400).json({ message: 'Invalid institutionId' });
+    }
+    if (requestedInst && !checkInstitutionScope(req.governance, requestedInst)) {
+      return res.status(403).json({ message: 'College admins can only update their assigned institution config.' });
+    }
+    const effectiveInst =
+      req.governance.role === 'college_admin' && req.governance.user?.institutionId
+        ? String(req.governance.user.institutionId)
+        : requestedInst;
+    const cfg = await getOrCreateInstitutionalConfig(effectiveInst);
     const b = req.body || {};
 
     if (b.institutionName !== undefined) {
@@ -4550,6 +4635,324 @@ router.patch('/feedback/:id', requirePermission('moderate_reports'), async (req,
     res.json({ feedback: updated });
   } catch (err) {
     res.status(500).json({ message: 'Failed to update product feedback', error: err.message });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 13. PHASE 11: PRODUCT ENGAGEMENT ANALYTICS, MULTI-COLLEGE & AMBASSADORS
+// ---------------------------------------------------------------------------
+
+// GET /api/admin/governance/product-analytics - Real engagement, retention, funnel & pilot expansion evaluation
+router.get('/product-analytics', requireAnyPermission('view_analytics', 'view_admin_dashboard'), async (req, res) => {
+  try {
+    const days = Math.min(180, Math.max(7, parseInt(String(req.query.days || '30'), 10) || 30));
+    const requestedInst = req.query?.institutionId ? String(req.query.institutionId) : null;
+
+    if (requestedInst && !mongoose.Types.ObjectId.isValid(requestedInst)) {
+      return res.status(400).json({ message: 'Invalid institutionId' });
+    }
+    if (requestedInst && !checkInstitutionScope(req.governance, requestedInst)) {
+      return res.status(403).json({ message: 'Access restricted to your assigned institution.' });
+    }
+
+    const effectiveInst =
+      req.governance.role === 'college_admin' && req.governance.user?.institutionId
+        ? String(req.governance.user.institutionId)
+        : requestedInst;
+
+    const metrics = await computeProductEngagementMetrics({ days, institutionId: effectiveInst });
+    res.json(metrics);
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to compute product engagement analytics', error: err.message });
+  }
+});
+
+// GET /api/admin/governance/institutions - Multi-college list (scoped cleanly for college_admin vs super/platform admin)
+router.get('/institutions', requirePermission('manage_institutions'), async (req, res) => {
+  try {
+    const filter = {};
+    if (req.governance.role === 'college_admin') {
+      if (req.governance.user?.institutionId) {
+        filter._id = req.governance.user.institutionId;
+      } else {
+        return res.json({ institutions: [], scoped: true });
+      }
+    }
+
+    const institutions = await Institution.find(filter)
+      .sort({ createdAt: -1 })
+      .populate('adminUserIds', 'full_name email username governanceRole')
+      .lean();
+
+    const instIds = institutions.map((i) => i._id);
+    const memberCounts = instIds.length
+      ? await User.aggregate([
+          { $match: { institutionId: { $in: instIds }, deletedAt: null } },
+          { $group: { _id: '$institutionId', usersCount: { $sum: 1 }, verifiedCount: { $sum: { $cond: ['$institutionVerified', 1, 0] } } } },
+        ])
+      : [];
+    const countMap = new Map(memberCounts.map((c) => [String(c._id), c]));
+
+    res.json({
+      institutions: institutions.map((inst) => ({
+        ...inst,
+        actualUsersCount: countMap.get(String(inst._id))?.usersCount || 0,
+        actualVerifiedCount: countMap.get(String(inst._id))?.verifiedCount || 0,
+      })),
+    });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to load institutions', error: err.message });
+  }
+});
+
+// POST /api/admin/governance/institutions - Provision a new Institution tenant (platform/super admin only)
+router.post('/institutions', requirePermission('manage_institutions'), async (req, res) => {
+  try {
+    if (!['super_admin', 'platform_admin'].includes(req.governance.role)) {
+      return res.status(403).json({ message: 'Only platform or super administrators can onboard new institutions.' });
+    }
+    const b = req.body || {};
+    const name = String(b.name || '').trim().slice(0, 140);
+    const domain = String(b.domain || '').trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0].slice(0, 120);
+    const billingContact = String(b.billingContact || '').trim().slice(0, 160);
+    const seatLimit = Math.max(10, Math.min(200000, Number(b.seatLimit) || 500));
+    const status = ['trial', 'active', 'suspended'].includes(b.status) ? b.status : 'trial';
+
+    if (name.length < 2 || !domain || !billingContact) {
+      return res.status(400).json({ message: 'Institution name, official domain, and contact email are required.' });
+    }
+
+    const existing = await Institution.findOne({ domain }).select('_id').lean();
+    if (existing) {
+      return res.status(409).json({ message: `An institution with domain "${domain}" already exists.` });
+    }
+
+    const adminUserIds = [];
+    if (b.adminEmail && typeof b.adminEmail === 'string') {
+      const candidateAdmin = await User.findOne({ email: b.adminEmail.trim().toLowerCase(), deletedAt: null });
+      if (candidateAdmin) {
+        adminUserIds.push(candidateAdmin._id);
+      }
+    }
+
+    const inst = await Institution.create({
+      name,
+      domain,
+      seatLimit,
+      billingContact,
+      status,
+      adminUserIds,
+    });
+
+    await getOrCreateInstitutionalConfig(inst._id);
+
+    if (adminUserIds.length > 0) {
+      await User.updateOne(
+        { _id: adminUserIds[0] },
+        {
+          $set: {
+            institutionId: inst._id,
+            institutionVerified: true,
+            governanceRole: 'college_admin',
+            role: 'admin',
+          },
+        }
+      );
+    }
+
+    await recordAuditLog({
+      actorId: req.governance.userId,
+      actorEmail: req.governance.user.email,
+      actorRole: req.governance.role,
+      action: 'institution_onboarded',
+      category: 'institution',
+      targetType: 'institution',
+      targetId: String(inst._id),
+      targetLabel: `${inst.name} (${inst.domain})`,
+      metadata: { seatLimit: inst.seatLimit, status: inst.status, assignedAdmin: adminUserIds.length > 0 },
+      req,
+    });
+
+    res.status(201).json({ institution: inst });
+  } catch (err) {
+    res.status(400).json({ message: err.message || 'Failed to onboard institution' });
+  }
+});
+
+// PATCH /api/admin/governance/institutions/:id - Update institution status/seats or assign verified college admin
+router.patch('/institutions/:id', requirePermission('manage_institutions'), async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid institution ID' });
+    }
+    if (!checkInstitutionScope(req.governance, req.params.id)) {
+      return res.status(403).json({ message: 'Access restricted to your assigned institution.' });
+    }
+
+    const inst = await Institution.findById(req.params.id);
+    if (!inst) return res.status(404).json({ message: 'Institution not found' });
+
+    const b = req.body || {};
+    if (b.name && typeof b.name === 'string') inst.name = b.name.trim().slice(0, 140);
+    if (['trial', 'active', 'suspended'].includes(b.status) && ['super_admin', 'platform_admin'].includes(req.governance.role)) {
+      inst.status = b.status;
+    }
+    if (b.seatLimit !== undefined && ['super_admin', 'platform_admin'].includes(req.governance.role)) {
+      const limitNum = Number(b.seatLimit);
+      if (Number.isFinite(limitNum) && limitNum >= 1) inst.seatLimit = Math.min(200000, Math.round(limitNum));
+    }
+
+    await inst.save();
+    res.json({ institution: inst });
+  } catch (err) {
+    res.status(400).json({ message: err.message || 'Failed to update institution' });
+  }
+});
+
+// GET /api/admin/governance/inquiries - List institutional pilot/onboarding inquiries
+router.get('/inquiries', requirePermission('manage_institutions'), async (req, res) => {
+  try {
+    if (!['super_admin', 'platform_admin'].includes(req.governance.role)) {
+      return res.status(403).json({ message: 'Institutional inquiry queue is limited to platform administrators.' });
+    }
+    const inquiries = await InstitutionalInquiry.find()
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .lean();
+    res.json({ inquiries });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to load institutional inquiries', error: err.message });
+  }
+});
+
+// PATCH /api/admin/governance/inquiries/:id - Update institutional inquiry review status
+router.patch('/inquiries/:id', requirePermission('manage_institutions'), async (req, res) => {
+  try {
+    if (!['super_admin', 'platform_admin'].includes(req.governance.role)) {
+      return res.status(403).json({ message: 'Only platform or super administrators can triage institutional inquiries.' });
+    }
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid inquiry ID' });
+    }
+    const inquiry = await InstitutionalInquiry.findById(req.params.id);
+    if (!inquiry) return res.status(404).json({ message: 'Inquiry not found' });
+
+    const { status, adminNotes } = req.body || {};
+    if (['new', 'reviewing', 'onboarding', 'approved', 'declined'].includes(status)) {
+      inquiry.status = status;
+    }
+    if (typeof adminNotes === 'string') {
+      inquiry.adminNotes = adminNotes.trim().slice(0, 1000);
+    }
+    inquiry.reviewedBy = req.governance.userId;
+    inquiry.reviewedAt = new Date();
+    await inquiry.save();
+
+    await recordAuditLog({
+      actorId: req.governance.userId,
+      actorEmail: req.governance.user.email,
+      actorRole: req.governance.role,
+      action: 'institutional_inquiry_updated',
+      category: 'institution',
+      targetType: 'institutional_inquiry',
+      targetId: String(inquiry._id),
+      targetLabel: inquiry.institutionName,
+      metadata: { status: inquiry.status },
+      req,
+    });
+
+    res.json({ inquiry });
+  } catch (err) {
+    res.status(400).json({ message: err.message || 'Failed to update inquiry' });
+  }
+});
+
+// GET /api/admin/governance/ambassadors - Review Student Ambassador applications & aggregate attribution counts
+router.get('/ambassadors', requireAnyPermission('view_users', 'manage_users'), async (req, res) => {
+  try {
+    const filter = {
+      deletedAt: null,
+      ambassadorStatus: { $in: ['pending', 'approved', 'paused'] },
+      ...(req.governance.role === 'college_admin' && req.governance.user?.institutionId
+        ? { institutionId: req.governance.user.institutionId }
+        : {}),
+    };
+    const applicants = await User.find(filter)
+      .sort({ ambassadorAppliedAt: -1 })
+      .limit(50)
+      .select('full_name username email university department institutionId referralCode ambassadorStatus ambassadorMotivation ambassadorAppliedAt ambassadorApprovedAt')
+      .lean();
+
+    const applicantIds = applicants.map((a) => a._id);
+    const refCounts = applicantIds.length
+      ? await User.aggregate([
+          { $match: { referredBy: { $in: applicantIds }, deletedAt: null } },
+          {
+            $group: {
+              _id: '$referredBy',
+              totalReferred: { $sum: 1 },
+              onboardedReferred: { $sum: { $cond: ['$hasCompletedOnboarding', 1, 0] } },
+            },
+          },
+        ])
+      : [];
+    const countMap = new Map(refCounts.map((r) => [String(r._id), r]));
+
+    res.json({
+      ambassadors: applicants.map((a) => ({
+        ...a,
+        totalReferred: countMap.get(String(a._id))?.totalReferred || 0,
+        onboardedReferred: countMap.get(String(a._id))?.onboardedReferred || 0,
+      })),
+    });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to load ambassadors', error: err.message });
+  }
+});
+
+// PATCH /api/admin/governance/ambassadors/:id - Approve or pause a Student Ambassador (no elevated admin privileges granted)
+router.patch('/ambassadors/:id', requirePermission('manage_users'), async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid user ID' });
+    }
+    const target = await User.findById(req.params.id);
+    if (!target || target.deletedAt) return res.status(404).json({ message: 'User not found' });
+    if (!checkInstitutionScope(req.governance, target.institutionId)) {
+      return res.status(403).json({ message: 'College admins can only manage ambassadors within their assigned institution.' });
+    }
+
+    const nextStatus = req.body?.status;
+    if (!['approved', 'paused', 'none'].includes(nextStatus)) {
+      return res.status(400).json({ message: 'Invalid ambassador status. Expected approved, paused, or none.' });
+    }
+
+    target.ambassadorStatus = nextStatus;
+    if (nextStatus === 'approved') {
+      target.ambassadorApprovedAt = new Date();
+      target.ambassadorApprovedBy = req.governance.userId;
+    }
+    await target.save();
+
+    await recordAuditLog({
+      actorId: req.governance.userId,
+      actorEmail: req.governance.user.email,
+      actorRole: req.governance.role,
+      action: 'ambassador_status_updated',
+      category: 'user',
+      targetType: 'user',
+      targetId: String(target._id),
+      targetLabel: target.email,
+      metadata: { ambassadorStatus: nextStatus },
+      req,
+    });
+
+    res.json({
+      updated: true,
+      ambassadorStatus: target.ambassadorStatus,
+    });
+  } catch (err) {
+    res.status(500).json({ message: 'Failed to update ambassador status', error: err.message });
   }
 });
 

@@ -247,156 +247,66 @@ const COMMUNITY_LINKS = [
   { label: "Creators Zone", href: "/creators", icon: Compass, bg: "bg-[#4F46E5] text-white" },
 ];
 
-const TESTIMONIAL_CARDS = [
+const VERIFIED_WORKFLOW_CARDS = [
   {
-    id: "t1",
-    quote:
-      "StudentHub keeps my lecture notes, study group discussions, and upcoming hackathon deadlines organized in one calm space. Before exams I can jump straight into peer-reviewed notes and shared revision sessions in seconds.",
-    name: "Ananya R.",
-    role: "Computer Science Track",
-    initials: "AR",
-    avatarTone: "bg-[#DBEAFE] text-[#1D4ED8] dark:bg-[#1E3A8A] dark:text-[#93C5FD]",
-    tag: "Notes Hub",
+    id: "w1",
+    summary:
+      "Organize subjects, personal notes, weekly study plans, flashcard decks, and study session logs in one owner-scoped workspace tailored to your semester.",
+    title: "Academic Learning Workspace",
+    capability: "Personal productivity & revision",
+    href: "/learning",
+    tag: "Learning",
+    tone: "bg-[#DBEAFE] text-[#1D4ED8] dark:bg-[#1E3A8A] dark:text-[#93C5FD]",
   },
   {
-    id: "t2",
-    quote:
-      "Having ATS resume drafting, topic-wise DSA sets, and mock interview practice connected directly to the placement dashboard saves hours every week. Everything stays focused and clutter-free while tracking deadlines.",
-    name: "Rohan V.",
-    role: "Final-Year Placement Prep",
-    initials: "RV",
-    avatarTone: "bg-[#E0F2FE] text-[#0369A1] dark:bg-[#0C4A6E] dark:text-[#7DD3FC]",
-    tag: "Placement",
-  },
-  {
-    id: "t3",
-    quote:
-      "Finding reliable teammates for weekend hackathons and booking 1:1 mentor sessions used to take days of cold messaging. Having Team Hunt, Events, and alumni guidance side by side makes collaborating effortless.",
-    name: "Meera K.",
-    role: "Product & UI Design Lead",
-    initials: "MK",
-    avatarTone: "bg-[#FFEDD5] text-[#C2410C] dark:bg-[#7C2D12] dark:text-[#FDBA74]",
-    tag: "Team Hunt",
-  },
-  {
-    id: "t4",
-    quote:
-      "Virtual classrooms keep live session notes, recordings, and attendance follow-ups in one clean flow. Joining a catch-up session between labs takes a single click without digging through email threads.",
-    name: "Karthik N.",
-    role: "Information Technology",
-    initials: "KN",
-    avatarTone: "bg-[#E0E7FF] text-[#4338CA] dark:bg-[#312E81] dark:text-[#A5B4FC]",
+    id: "w2",
+    summary:
+      "Host scheduled classrooms or instant study rooms with pre-join camera/mic checks, shared whiteboard, focus timer, polls, Q&A, and session recaps.",
+    title: "Virtual Classrooms & Study Rooms",
+    capability: "Real-time audio/video & collaboration",
+    href: "/classrooms",
     tag: "Classrooms",
+    tone: "bg-[#E0E7FF] text-[#4338CA] dark:bg-[#312E81] dark:text-[#A5B4FC]",
   },
   {
-    id: "t5",
-    quote:
-      "Our study group runs weekly algorithm sprints inside dedicated rooms with shared sheets and timed quiz challenges. Everyone stays accountable without switching across five different chat apps.",
-    name: "Divya S.",
-    role: "Data Structures Mentor",
-    initials: "DS",
-    avatarTone: "bg-[#DCFCE7] text-[#15803D] dark:bg-[#14532D] dark:text-[#86EFAC]",
-    tag: "Study Groups",
+    id: "w3",
+    summary:
+      "Browse internships, placement drives, and roles with honest eligibility breakdowns, track application stages, and draft ATS-ready resumes and cover letters.",
+    title: "Opportunities & Placement Hub",
+    capability: "Career tracking, DSA & mock prep",
+    href: "/opportunities",
+    tag: "Placements",
+    tone: "bg-[#E0F2FE] text-[#0369A1] dark:bg-[#0C4A6E] dark:text-[#7DD3FC]",
   },
   {
-    id: "t6",
-    quote:
-      "Exploring company-specific interview topics alongside curated aptitude drills helped me identify weak areas early in the semester instead of cramming two nights before campus drives.",
-    name: "Siddharth M.",
-    role: "Software Engineering Prep",
-    initials: "SM",
-    avatarTone: "bg-[#DBEAFE] text-[#1E40AF] dark:bg-[#1E3A8A] dark:text-[#BFDBFE]",
-    tag: "DSA Practice",
+    id: "w4",
+    summary:
+      "Join subject-based communities and role-scoped spaces for discussions, peer notes, technical Q&A threads, and moderated campus knowledge sharing.",
+    title: "Communities & Collaborative Spaces",
+    capability: "Subject hubs & moderation controls",
+    href: "/communities",
+    tag: "Communities",
+    tone: "bg-[#DCFCE7] text-[#15803D] dark:bg-[#14532D] dark:text-[#86EFAC]",
   },
   {
-    id: "t7",
-    quote:
-      "Booking a 20-minute portfolio walkthrough with a graduate mentor gave me concrete edits I applied immediately in the Resume Builder. Having alumni insights integrated right next to career tools is super practical.",
-    name: "Pooja T.",
-    role: "Frontend Developer Track",
-    initials: "PT",
-    avatarTone: "bg-[#FCE7F3] text-[#BE185D] dark:bg-[#831843] dark:text-[#F9A8D4]",
-    tag: "Mentors",
-  },
-  {
-    id: "t8",
-    quote:
-      "Discovering regional workshops and inter-college hackathons in one calendar stopped us from missing registration cutoffs. Event pages surface schedule details, team links, and passes cleanly.",
-    name: "Arjun P.",
-    role: "Robotics & IoT Club",
-    initials: "AP",
-    avatarTone: "bg-[#FEF3C7] text-[#B45309] dark:bg-[#78350F] dark:text-[#FCD34D]",
+    id: "w5",
+    summary:
+      "Discover campus events and hackathons with capacity enforcement, QR attendance passes, unified personal calendar views, and configurable reminders.",
+    title: "Events & Unified Calendar",
+    capability: "Registrations, QR passes & reminders",
+    href: "/events",
     tag: "Events",
+    tone: "bg-[#FEF3C7] text-[#B45309] dark:bg-[#78350F] dark:text-[#FCD34D]",
   },
   {
-    id: "t9",
-    quote:
-      "Moving near a new campus was stressful until I compared verified hostel listings and filtered compatible roommates by study schedule and budget directly inside Housing Services.",
-    name: "Neha G.",
-    role: "First-Year Graduate Student",
-    initials: "NG",
-    avatarTone: "bg-[#CCFBF1] text-[#0F766E] dark:bg-[#134E4A] dark:text-[#5EEAD4]",
-    tag: "Hostels",
-  },
-  {
-    id: "t10",
-    quote:
-      "Swapping Figma UI reviews for Python debugging help through Skill Swap turned solo weekend projects into collaborative builds. The peer credit system keeps exchanges fair and responsive.",
-    name: "Vikram B.",
-    role: "Full-Stack Student Builder",
-    initials: "VB",
-    avatarTone: "bg-[#E0F2FE] text-[#0284C7] dark:bg-[#075985] dark:text-[#7DD3FC]",
-    tag: "Skill Swap",
-  },
-  {
-    id: "t11",
-    quote:
-      "Pitching early startup concepts in the Innovation Hub brought structured feedback from engineering and design peers within days, helping us shape a clean prototype before demo day.",
-    name: "Ishita L.",
-    role: "Campus Startup Founder",
-    initials: "IL",
-    avatarTone: "bg-[#F3E8FF] text-[#7E22CE] dark:bg-[#581C87] dark:text-[#D8B4FE]",
-    tag: "Innovation Hub",
-  },
-  {
-    id: "t12",
-    quote:
-      "When my laptop hinge gave out mid-semester, Campus Repair connected me to an authorized technician with transparent quote estimates so I could get back to coursework the next day.",
-    name: "Harsha D.",
-    role: "Electronics Engineering",
-    initials: "HD",
-    avatarTone: "bg-[#FFEDD5] text-[#C2410C] dark:bg-[#7C2D12] dark:text-[#FDBA74]",
-    tag: "Campus Repair",
-  },
-  {
-    id: "t13",
-    quote:
-      "Comparing colleges side by side with real student insights and scholarship timelines saved our family weeks of scattered spreadsheets during admissions season.",
-    name: "Shreya C.",
-    role: "Undergraduate Applicant",
-    initials: "SC",
-    avatarTone: "bg-[#DBEAFE] text-[#1D4ED8] dark:bg-[#1E3A8A] dark:text-[#93C5FD]",
-    tag: "College Insights",
-  },
-  {
-    id: "t14",
-    quote:
-      "Posting tricky OS and DBMS questions on the Q&A Board gets thoughtful peer explanations within minutes, and saving threads to my revision list keeps exam week calm.",
-    name: "Manish K.",
-    role: "Systems & Cloud Track",
-    initials: "MK",
-    avatarTone: "bg-[#DCFCE7] text-[#15803D] dark:bg-[#14532D] dark:text-[#86EFAC]",
-    tag: "Q&A Board",
-  },
-  {
-    id: "t15",
-    quote:
-      "Exporting clean ATS-formatted resumes right after updating project bullets and syncing application statuses from one hub keeps placement season organized from first shortlist to final offer.",
-    name: "Tanvi J.",
-    role: "B.Tech Final Year",
-    initials: "TJ",
-    avatarTone: "bg-[#E0E7FF] text-[#4338CA] dark:bg-[#312E81] dark:text-[#A5B4FC]",
-    tag: "Resume Builder",
+    id: "w6",
+    summary:
+      "Summarize uploaded study documents, generate revision tasks or flashcards, and confirm every suggested workspace change explicitly before saving.",
+    title: "Context-Aware AI Study Assistant",
+    capability: "Confirmation-gated workspace tools",
+    href: "/ai",
+    tag: "StudentHub AI",
+    tone: "bg-[#F3E8FF] text-[#7E22CE] dark:bg-[#581C87] dark:text-[#D8B4FE]",
   },
 ];
 
@@ -1002,13 +912,19 @@ const Index = () => {
                 </p>
               </ScrollReveal>
               <ScrollReveal distance={44} duration={0.92} delay={0.18}>
-                <div className="pt-2">
+                <div className="pt-2 flex flex-wrap items-center gap-4">
                   <Link
-                    to="/qa-board"
+                    to="/pilot"
                     className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#1D4ED8] dark:text-[#60A5FA] hover:underline"
                   >
-                    <span>Ask a question on the Q&amp;A Board</span>
+                    <span>Student Pilot &amp; Campus Onboarding</span>
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                  <Link
+                    to="/help"
+                    className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#3B5270] dark:text-[#B8D1EE] hover:underline"
+                  >
+                    <span>Help Center &amp; Guides</span>
                   </Link>
                 </div>
               </ScrollReveal>
@@ -1060,7 +976,7 @@ const Index = () => {
         </div>
       </section>
 
-      {/* Student Stories & Walkthrough — Filmora Card Design in Sky-Azure / Cobalt UI */}
+      {/* Honest Core Workflow Showcase — Verifiable Product Capabilities (No Fabricated Testimonials) */}
       <section className="relative overflow-hidden py-20 md:py-24 bg-white/50 dark:bg-[#081734]/70 border-t border-[#BBD9F8]/70 dark:border-[#1B3A70]">
         <ParallaxLayer
           mode="viewport"
@@ -1081,78 +997,55 @@ const Index = () => {
               </ScrollReveal>
               <ScrollReveal distance={40} duration={0.78} delay={0.1}>
                 <p className="text-sm sm:text-base text-[#3B5270] dark:text-[#B8D1EE] leading-relaxed">
-                  How students use notes, placement prep, and campus tools across daily academic life.
+                  Verified end-to-end workflows ready for students, study groups, and college cohorts today.
                 </p>
               </ScrollReveal>
             </div>
 
             <ScrollReveal distance={32} duration={0.78} delay={0.15}>
-              <span className="text-xs font-medium text-[#5B728E] dark:text-[#9FC2EA]">
-                Hover any card to pause
-              </span>
+              <Link
+                to="/pilot"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1D4ED8] dark:text-[#60A5FA] hover:underline"
+              >
+                <span>Join Student Pilot or Onboard a Campus</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
             </ScrollReveal>
           </div>
         </div>
 
-        {/* Continuous Slow & Steady Right-to-Left Marquee aligned to site container */}
         <ScrollReveal distance={52} duration={0.8} className="container relative z-10 w-full mx-auto">
-          <div className="marquee-shell marquee-fade-mask w-full overflow-hidden py-2">
-            <div className="animate-marquee-rtl">
-              {[0, 1].map((copyIndex) => (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 xl:gap-6">
+            {VERIFIED_WORKFLOW_CARDS.map((card) => (
+              <Link
+                key={card.id}
+                to={card.href}
+                className="group relative overflow-hidden rounded-[22px] p-5 sm:p-6 bg-white/95 dark:bg-[#0B1E42]/95 border border-[#C6E0FA]/90 dark:border-[#1E3D75] shadow-[0_12px_36px_-16px_rgba(15,53,112,0.16)] flex flex-col justify-between transition-all duration-300 hover:border-[#2C569F] dark:hover:border-[#60A5FA] hover:shadow-[0_20px_48px_-16px_rgba(8,25,61,0.45)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
+              >
                 <div
-                  key={copyIndex}
-                  aria-hidden={copyIndex === 1 ? "true" : undefined}
-                  className={`flex shrink-0 gap-5 xl:gap-6 pr-5 xl:pr-6 ${
-                    copyIndex === 1 ? "motion-reduce:hidden" : ""
-                  }`}
-                >
-                  {TESTIMONIAL_CARDS.map((card) => (
-                    <div
-                      key={`${copyIndex}-${card.id}`}
-                      tabIndex={copyIndex === 0 ? 0 : -1}
-                      className="group relative w-[320px] sm:w-[360px] lg:w-[380px] min-h-[240px] shrink-0 overflow-hidden rounded-[22px] p-5 sm:p-6 bg-white/95 dark:bg-[#0B1E42]/95 border border-[#C6E0FA]/90 dark:border-[#1E3D75] shadow-[0_12px_36px_-16px_rgba(15,53,112,0.16)] flex flex-col justify-between transition-all duration-300 hover:border-[#2C569F] dark:hover:border-[#60A5FA] hover:shadow-[0_20px_48px_-16px_rgba(8,25,61,0.45)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
-                    >
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-300 bg-gradient-to-br from-[#0F2F6B] via-[#0D2657] to-[#08193D]"
-                      />
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-0 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-300 bg-[radial-gradient(circle_at_85%_88%,rgba(96,165,250,0.34)_0%,transparent_65%)]"
-                      />
-
-                      <div className="relative z-10 flex-1">
-                        <p className="text-[13.5px] leading-[1.68] text-[#3B5270] dark:text-[#AFC8E8] group-hover:text-[#E2EEFF] group-focus-visible:text-[#E2EEFF] transition-colors duration-300">
-                          {card.quote}
-                        </p>
-                      </div>
-
-                      <div className="relative z-10 mt-4 pt-3.5 border-t border-[#E2EFFF] dark:border-[#1E3D75] group-hover:border-white/15 group-focus-visible:border-white/15 flex items-center justify-between gap-3 transition-colors duration-300">
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div
-                            className={`h-9 w-9 rounded-full shrink-0 flex items-center justify-center text-xs font-semibold ${card.avatarTone}`}
-                          >
-                            {card.initials}
-                          </div>
-                          <div className="min-w-0">
-                            <p className="text-sm font-semibold tracking-tight text-[#0A1628] dark:text-white group-hover:text-white group-focus-visible:text-white truncate transition-colors duration-300">
-                              {card.name}
-                            </p>
-                            <p className="text-[11.5px] text-[#5B728E] dark:text-[#9FC2EA] group-hover:text-[#BFDBFE] group-focus-visible:text-[#BFDBFE] truncate transition-colors duration-300">
-                              {card.role}
-                            </p>
-                          </div>
-                        </div>
-
-                        <span className="shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium bg-[#E8F2FF] dark:bg-[#143366] text-[#1D4ED8] dark:text-[#93C5FD] group-hover:bg-white/15 group-hover:text-white group-focus-visible:bg-white/15 group-focus-visible:text-white transition-colors duration-300">
-                          {card.tag}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-300 bg-gradient-to-br from-[#0F2F6B] via-[#0D2657] to-[#08193D]"
+                />
+                <div className="relative z-10 flex-1 space-y-2">
+                  <span className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-medium ${card.tone} group-hover:bg-white/15 group-hover:text-white transition-colors duration-300`}>
+                    {card.tag}
+                  </span>
+                  <h3 className="text-base font-semibold tracking-tight text-[#0A1628] dark:text-white group-hover:text-white transition-colors duration-300">
+                    {card.title}
+                  </h3>
+                  <p className="text-[13.5px] leading-[1.65] text-[#3B5270] dark:text-[#AFC8E8] group-hover:text-[#E2EEFF] transition-colors duration-300">
+                    {card.summary}
+                  </p>
                 </div>
-              ))}
-            </div>
+
+                <div className="relative z-10 mt-4 pt-3 border-t border-[#E2EFFF] dark:border-[#1E3D75] group-hover:border-white/15 flex items-center justify-between text-xs transition-colors duration-300">
+                  <span className="text-[#5B728E] dark:text-[#9FC2EA] group-hover:text-[#BFDBFE]">{card.capability}</span>
+                  <span className="font-semibold text-[#1D4ED8] dark:text-[#60A5FA] group-hover:text-white inline-flex items-center gap-1">
+                    Open <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </span>
+                </div>
+              </Link>
+            ))}
           </div>
         </ScrollReveal>
 
@@ -1236,11 +1129,12 @@ const Index = () => {
 
             <div>
               <h4 className="text-xs font-semibold uppercase tracking-wider text-[#3B5270] dark:text-[#93C5FD] mb-4">
-                Services & Legal
+                Services &amp; Pilot
               </h4>
               <ul className="space-y-2.5 text-sm text-[#425A78] dark:text-[#B8D1EE]">
+                <li><Link to="/pilot" className="hover:text-[#0A1628] dark:hover:text-white transition-colors">Pilot &amp; Campus Onboarding</Link></li>
                 <li><Link to="/college-insights" className="hover:text-[#0A1628] dark:hover:text-white transition-colors">College Insights</Link></li>
-                <li><Link to="/hostels" className="hover:text-[#0A1628] dark:hover:text-white transition-colors">Hostels & Housing</Link></li>
+                <li><Link to="/help" className="hover:text-[#0A1628] dark:hover:text-white transition-colors">Help Center</Link></li>
                 <li><Link to="/privacy" className="hover:text-[#0A1628] dark:hover:text-white transition-colors">Privacy Policy</Link></li>
                 <li><Link to="/terms" className="hover:text-[#0A1628] dark:hover:text-white transition-colors">Terms of Service</Link></li>
               </ul>

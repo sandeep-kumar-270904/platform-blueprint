@@ -52,7 +52,7 @@ platform-blueprint/
 │   ├── config/navigation.ts    # Centralized role-aware navigation & routes
 │   ├── hooks/                  # API hooks (useAuth, useCommandCenterData, usePhase1Social, usePhase2Communities, usePhase9Ux, ...)
 │   ├── pages/                  # Route-level page modules
-│   └── tests/                  # Vitest + React Testing Library suites (26 test files, 118 tests)
+│   └── tests/                  # Vitest + React Testing Library suites (27 test files, 120 tests)
 ├── backend/                    # Express 5 + Mongoose 9 + MongoDB 7 + Socket.IO server
 │   ├── config/secrets.js       # Production secret validation
 │   ├── controllers/            # Domain request handlers
@@ -61,7 +61,7 @@ platform-blueprint/
 │   ├── models/                 # Mongoose schemas (including GovernanceAuditLog, HelpArticle, SupportTicket, ProductFeedback, ...)
 │   ├── routes/                 # Express route modules (server.js mounts all /api/* routes)
 │   ├── services/               # Domain services (RBAC, notifications, invites, email, Gemini, payments)
-│   └── tests/                  # Jest + Supertest + MongoMemoryServer suites (37 suites, 172 tests)
+│   └── tests/                  # Jest + Supertest + MongoMemoryServer suites (38 suites, 177 tests)
 ├── docs/                       # Architecture, DB, API, security, and audit runbooks
 ├── .github/workflows/ci.yml    # Automated lint, typecheck, test, syntax, and build CI gate
 ├── DEPLOYMENT_GUIDE.md         # Vercel + Render + MongoDB Atlas checklist
@@ -93,10 +93,10 @@ npm run verify
 What `npm run verify` runs in order:
 1. `npm run typecheck` — `tsc -p tsconfig.app.json --noEmit` (catches missing types, broken imports, prop mismatches)
 2. `npm run lint` — `eslint .` (catches hook/lint issues across `src/`, ignoring `dist/` and `coverage/`)
-3. `npm test` — `vitest run` (runs all `26` frontend test files / `118` tests)
+3. `npm test` — `vitest run` (runs all `27` frontend test files / `120` tests)
 4. `npm run check:backend` — validates JS syntax (`node --check`) on every `.js` file under `backend/`
 5. `npm run build` — compiles production Vite bundle + PWA service worker (`dist/` + `dist/sw.js`)
-6. `cd backend && npm test` — runs all `37` backend Jest integration & security suites (`172` tests) against `MongoMemoryServer` (using `--experimental-vm-modules` for `mongodb@7.10.1` compatibility)
+6. `cd backend && npm test` — runs all `38` backend Jest integration & security suites (`177` tests) against `MongoMemoryServer` (using `--experimental-vm-modules` for `mongodb@7.10.1` compatibility)
 
 ---
 

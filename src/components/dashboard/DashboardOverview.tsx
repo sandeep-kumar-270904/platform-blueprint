@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton, SkeletonList } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/EmptyState";
 import { useAuth } from "@/hooks/useAuth";
+import api from "@/lib/api";
 import { formatRegionalDateTime } from "@/lib/dateFormat";
 import { useRecentModules } from "@/hooks/useRecentModules";
 import { useCommandCenterData } from "@/hooks/useCommandCenterData";
@@ -118,6 +119,13 @@ export const DashboardOverview = ({
     completionPct: number;
   } | null>(null);
   const [recentTickets, setRecentTickets] = useState<any[]>([]);
+  const [recommendations, setRecommendations] = useState<{
+    nextActions: Array<{ id: string; title: string; description: string; href: string; ctaLabel: string }>;
+    recommendedCommunities: Array<{ _id: string; name: string; slug: string; category: string; memberCount: number }>;
+    upcomingEvents: Array<{ _id: string; title: string; eventType: string; startDate: string }>;
+    recentOpportunities: Array<{ _id: string; title: string; company?: { name?: string }; workMode?: string }>;
+    reminderStatus?: { remindersPaused?: boolean; quietHoursEnabled?: boolean };
+  } | null>(null);
   const showAdminGovernance = isAdminUser(user);
 
   useEffect(() => {
@@ -127,7 +135,8 @@ export const DashboardOverview = ({
       fetchDashboardPreferences().catch(() => null),
       fetchOnboardingState().catch(() => null),
       fetchMySupportTickets({ limit: 3 }).catch(() => null),
-    ]).then(([prefsRes, onbRes, ticketsRes]) => {
+      api.get("/dashboard/recommendations").then((r) => r.data).catch(() => null),
+    ]).then(([prefsRes, onbRes, ticketsRes, recRes]) => {
       if (!active) return;
       if (prefsRes?.dashboardPreferences) setDashPrefs(prefsRes.dashboardPreferences);
       if (onbRes) {
@@ -139,6 +148,7 @@ export const DashboardOverview = ({
         });
       }
       if (ticketsRes?.tickets) setRecentTickets(ticketsRes.tickets);
+      if (recRes) setRecommendations(recRes);
     });
     return () => {
       active = false;
@@ -816,6 +826,65 @@ export const DashboardOverview = ({
             ))}
         </motion.div>
       )}
+
+      {recommendations &&
+        (recommendations.nextActions.length > 0 ||
+          recommendations.recommendedCommunities.length > 0 ||
+          recommendations.upcomingEvents.length > 0) && (
+          <motion.div
+            variants={itemVariants}
+            className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white/80 dark:bg-[#0D1A34]/80 p-4 space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+                  Recommended Next Steps
+                </h2>
+              </div>
+              {recommendations.reminderStatus?.remindersPaused && (
+                <Link to="/settings/notifications" className="text-[11px] text-amber-600 dark:text-amber-400 hover:underline">
+                  Event reminders paused in preferences
+                </Link>
+              )}
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {recommendations.nextActions.slice(0, 2).map((act) => (
+                <Link
+                  key={act.id}
+                  to={act.href}
+                  className="rounded-xl border border-slate-200/70 dark:border-white/10 bg-background/70 p-3 hover:border-primary/40 transition-colors flex flex-col justify-between gap-1.5"
+                >
+                  <div>
+                    <div className="text-xs font-semibold text-slate-900 dark:text-white">{act.title}</div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-2">{act.description}</p>
+                  </div>
+                  <span className="text-[11px] font-medium text-primary inline-flex items-center gap-1">
+                    {act.ctaLabel} <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                  </span>
+                </Link>
+              ))}
+              {recommendations.recommendedCommunities[0] && (
+                <Link
+                  to={`/communities/${recommendations.recommendedCommunities[0].slug || recommendations.recommendedCommunities[0]._id}`}
+                  className="rounded-xl border border-slate-200/70 dark:border-white/10 bg-background/70 p-3 hover:border-primary/40 transition-colors flex flex-col justify-between gap-1.5"
+                >
+                  <div>
+                    <div className="text-xs font-semibold text-slate-900 dark:text-white">
+                      Explore Community: {recommendations.recommendedCommunities[0].name}
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      {recommendations.recommendedCommunities[0].category} · {recommendations.recommendedCommunities[0].memberCount} members
+                    </p>
+                  </div>
+                  <span className="text-[11px] font-medium text-primary inline-flex items-center gap-1">
+                    Visit Space <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                  </span>
+                </Link>
+              )}
+            </div>
+          </motion.div>
+        )}
 
       {/* ============================================================
           BAND 2: 4 SPOTLIGHT TRACK CARDS (TalentOS Top Row Style)

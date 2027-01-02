@@ -25,8 +25,8 @@ Run locally via `npm run verify` (mirrors `.github/workflows/ci.yml`):
 2. Security audits: `npm audit --omit=dev --audit-level=high` (root + `backend`) and secret-pattern scan (`! git grep -nE 'AIza[0-9A-Za-z_-]{32,}'`)
 3. Lint & types: `npm run lint` (`0` errors) and `npm run typecheck` (`tsc --noEmit`)
 4. Backend syntax check: `npm run check:backend`
-5. Frontend tests: `npm run test` (`26` Vitest files / `118` tests)
-6. Backend CI tests: `cd backend && npm run test:ci` (`37` Jest suites / `172` tests with `--runInBand`)
+5. Frontend tests: `npm run test` (`27` Vitest files / `120` tests)
+6. Backend CI tests: `cd backend && npm run test:ci` (`38` Jest suites / `177` tests with `--runInBand`)
 7. Production bundle: `npm run build` producing `dist/index.html` and `dist/sw.js`
 
 ---

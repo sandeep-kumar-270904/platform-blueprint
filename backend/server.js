@@ -834,6 +834,7 @@ app.use('/api/institutions/:institutionId/scholarships', require('./routes/insti
 app.use('/api/compliance-checks', require('./routes/complianceChecks'));
 app.use('/api/disputes', disputeRoutes);
 app.use('/api/platform-referrals', platformReferralRoutes);
+app.use('/api/analytics', require('./routes/productAnalytics'));
 app.use('/api/alt-funding-resources', require('./routes/altFunding'));
 app.use('/api/admin/alt-funding-resources', require('./routes/adminAltFunding'));
 app.use('/api/scholarships', require('./routes/providerFeedback'));

@@ -35,6 +35,7 @@ export default function PrivacySettings() {
     showSharedResources: true,
     showCommunityMemberships: true,
     showSkillsProfile: true,
+    allowProductAnalytics: true,
     allowMessagesFrom: "everyone",
   });
 
@@ -168,6 +169,7 @@ export default function PrivacySettings() {
                     ["showLearningProgress", "Show Learning Streak & Quiz Points", "Share your study streak and quiz badges on your student profile."],
                     ["showSharedResources", "Show Shared Notes & Resources", "Display your publicly shared study notes and resources."],
                     ["showSkillsProfile", "Public Skills & Verified Badges", "Allow others to inspect your skill badges and certificates."],
+                    ["allowProductAnalytics", "Privacy-Conscious Product Analytics", "Allow anonymous feature-usage counts to help improve StudentHub (zero message content or personal tracking)."],
                     ["showOnlineStatus", "Show Online / Active Status", "Display when you were recently active in StudentHub."],
                   ].map(([key, title, desc]) => (
                     <div key={key} className="flex items-center justify-between gap-4">

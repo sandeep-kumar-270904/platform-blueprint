@@ -32,12 +32,12 @@ export default defineConfig(({ mode }) => ({
         maximumFileSizeToCacheInBytes: 10 * 1024 * 1024
       },
       manifest: {
-        name: 'StudentHub Mentors',
+        name: 'StudentHub',
         short_name: 'StudentHub',
-        description: 'Mentorship and booking platform',
-        theme_color: '#ffffff',
+        description: 'Unified workspace for student learning, classrooms, communities, events, and placements.',
+        theme_color: '#1c1917',
         icons: [
-          { src: '/vite.svg', sizes: '192x192', type: 'image/svg+xml' }
+          { src: '/logo.png', sizes: '192x192', type: 'image/png' }
         ]
       }
     })

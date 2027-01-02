@@ -117,7 +117,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await mongoose.disconnect();
   if (mongoServer) await mongoServer.stop();
-});
+}, 20000);
 
 describe('Phase 9: Onboarding, Preferences, Privacy, Sessions, Support & Lifecycle', () => {
   test('saves and resumes 7-stage onboarding without auto-verifying institution', async () => {

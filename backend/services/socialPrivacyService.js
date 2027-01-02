@@ -92,6 +92,7 @@ function getEffectivePrivacy(userDoc) {
     showSharedResources: p.showSharedResources !== false,
     showCommunityMemberships: p.showCommunityMemberships !== false,
     showSkillsProfile: p.showSkillsProfile !== false,
+    allowProductAnalytics: p.allowProductAnalytics !== false,
     allowMessagesFrom: p.allowMessagesFrom || 'everyone'
   };
 }

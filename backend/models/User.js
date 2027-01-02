@@ -115,6 +115,7 @@ const UserSchema = new mongoose.Schema({
     showSharedResources: { type: Boolean, default: true },
     showCommunityMemberships: { type: Boolean, default: true },
     showSkillsProfile: { type: Boolean, default: true },
+    allowProductAnalytics: { type: Boolean, default: true },
     allowMessagesFrom: {
       type: String,
       enum: ['everyone', 'connections', 'none'],
@@ -530,10 +531,24 @@ const UserSchema = new mongoose.Schema({
     followedAuthors: [{ type: String }]
   },
   
-  // Referrals & Wallet
+  // Referrals, Pilot & Campus Ambassador Attribution
   referralCode: { type: String, unique: true, sparse: true },
   referredBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+  referredAt: { type: Date, default: null },
   walletCredit: { type: Number, default: 0 },
+  pilotCohort: { type: String, trim: true, default: '' },
+  isPilotParticipant: { type: Boolean, default: false },
+  ambassadorStatus: {
+    type: String,
+    enum: ['none', 'pending', 'approved', 'paused'],
+    default: 'none',
+    index: true,
+  },
+  ambassadorInstitutionId: { type: mongoose.Schema.Types.ObjectId, ref: 'Institution', default: null },
+  ambassadorMotivation: { type: String, trim: true, maxlength: 600, default: '' },
+  ambassadorAppliedAt: { type: Date, default: null },
+  ambassadorApprovedAt: { type: Date, default: null },
+  ambassadorApprovedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   
   webPushSubscriptions: [{
     endpoint: String,
@@ -566,6 +581,7 @@ const UserSchema = new mongoose.Schema({
 UserSchema.index({ deletedAt: 1, created_at: -1 });
 UserSchema.index({ deletedAt: 1, banned: 1, lastActiveAt: -1 });
 UserSchema.index({ deletedAt: 1, department: 1 });
+UserSchema.index({ institutionId: 1, deletedAt: 1 });
 
 // Query helper for privacy
 UserSchema.query.visibleCandidates = function() {

@@ -64,6 +64,7 @@ import {
 import {
   GovernanceAnnouncementsPanel,
   GovernanceAuditLogsPanel,
+  GovernanceGrowthPilotPanel,
   GovernanceInstitutionPanel,
   GovernanceOperationsPanel,
 } from "@/components/admin/governance/GovernanceCampusCommsOpsPanel";
@@ -311,6 +312,12 @@ const AdminPanel = () => {
           icon: LifeBuoy,
           show: hasPermission("moderate_reports"),
         },
+        {
+          id: "pilot-growth",
+          label: "Pilot & Multi-College",
+          icon: BarChart3,
+          show: hasPermission("view_analytics") || hasPermission("manage_institutions"),
+        },
       ],
     },
     {
@@ -524,6 +531,7 @@ const AdminPanel = () => {
             {activeSection === "health" && <GovernanceOperationsPanel hasPermission={hasPermission} />}
             {activeSection === "audit" && <GovernanceAuditLogsPanel />}
             {activeSection === "support" && <GovernanceSupportFeedbackPanel />}
+            {activeSection === "pilot-growth" && <GovernanceGrowthPilotPanel hasPermission={hasPermission} />}
 
             {activeSection === "pending-requests" && (
               <div className="grid md:grid-cols-2 gap-6">

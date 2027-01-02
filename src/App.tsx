@@ -153,6 +153,7 @@ const ProfileSettings = lazy(() => import("./pages/ProfileSettings"));
 const PrivacySettings = lazy(() => import("./pages/PrivacySettings"));
 const PreferencesSettings = lazy(() => import("./pages/PreferencesSettings"));
 const SecuritySettingsPage = lazy(() => import("./pages/SecuritySettingsPage"));
+const PilotProgramPage = lazy(() => import("./pages/PilotProgramPage"));
 const HelpCenterPage = lazy(() => import("./pages/HelpCenterPage"));
 const SupportTicketsPage = lazy(() => import("./pages/SupportTicketsPage"));
 const UserProfile = lazy(() => import("./pages/UserProfile"));
@@ -475,6 +476,7 @@ const App = () => {
           <Route path="/settings/account" element={<ProtectedRoute><AccountSettings /></ProtectedRoute>} />
           <Route path="/help" element={<HelpCenterPage />} />
           <Route path="/help/:slug" element={<HelpCenterPage />} />
+          <Route path="/pilot" element={<PilotProgramPage />} />
           <Route path="/support" element={<ProtectedRoute><SupportTicketsPage /></ProtectedRoute>} />
           <Route path="/support/:id" element={<ProtectedRoute><SupportTicketsPage /></ProtectedRoute>} />
           <Route path="/feedback" element={<ProtectedRoute><SupportTicketsPage /></ProtectedRoute>} />
