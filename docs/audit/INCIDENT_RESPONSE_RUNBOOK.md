@@ -33,11 +33,11 @@
 - **External Access Needed:** GitHub maintainer + Vercel/Render deployment permissions.
 
 ### 4. Email Provider Failure
-- **Detection Signals:** `email_delivery_queue` worker error counter climbs; `24h Failed Email Reasons` in `/admin` shows HTTP `4xx`/`5xx`/SMTP timeouts; `[OPERATIONAL ALERT][SEV-2] Notification Email Failure Rate Exceeded 20%`.
-- **Investigation:** Inspect `failedEmailBreakdown` in Admin -> Governance -> Health (redacted) and `GET /api/admin/email-status` (`transportMode`, `RESEND_API_KEY` or `SMTP_*` status).
-- **Mitigation & Recovery:** Rotate expired SMTP/Resend API key or adjust sender domain SPF/DKIM records. Permanent `400` invalid recipient errors remain `'failed'`; transient `5xx`/timeouts auto-retry up to 3 attempts with exponential backoff.
+- **Detection Signals:** `email_delivery_queue` worker error counter climbs; `24h Failed Email Reasons` in `/admin` shows Gmail API/OAuth or SMTP timeouts; `[OPERATIONAL ALERT][SEV-2] Notification Email Failure Rate Exceeded 20%`.
+- **Investigation:** Inspect `failedEmailBreakdown` in Admin -> Governance -> Health (redacted) and `GET /api/admin/email-status` (`transportMode`, `gmail_api`, `EMAIL_USER`, `EMAIL_CLIENT_ID`, or `SMTP_*` status).
+- **Mitigation & Recovery:** Refresh/re-authorize `EMAIL_REFRESH_TOKEN` in Google Cloud OAuth Console (ensure OAuth app publishing status is `In Production` so refresh tokens do not expire after 7 days), or check Gmail daily quota (~500/day consumer Gmail, ~2,000/day Google Workspace). Permanent `400` invalid recipient or `invalid_grant` errors remain `'failed'`; transient `5xx`/timeouts auto-retry up to 3 attempts with exponential backoff.
 - **Verification:** Trigger test verification email or check `pendingEmailQueue` draining down in `/admin`.
-- **External Access Needed:** Resend / SMTP provider console + Render Environment settings.
+- **External Access Needed:** Google Cloud Console (OAuth2 + Gmail API) / Workspace Admin + Render Environment settings.
 
 ### 5. AI Provider Outage
 - **Detection Signals:** `aiErrorRatePct24h > 50%` or `PlatformAnnouncement`/AI Assistant returns `503`/deterministic fallback responses; `[OPERATIONAL ALERT][SEV-2] AI Provider Error Rate Elevated`.

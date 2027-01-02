@@ -1,4 +1,6 @@
 const nodemailer = require('nodemailer');
+const MailComposer = require('nodemailer/lib/mail-composer');
+const { google } = require('googleapis');
 
 const getFrontendUrl = () => (process.env.FRONTEND_URL || 'http://localhost:8080').replace(/\/$/, '');
 
@@ -33,12 +35,27 @@ const safeMailUrl = (rawUrl, fallbackPath = '/dashboard') => {
   return `${base}${fallbackPath}`;
 };
 
+const hasGmailOAuthCredentials = () =>
+  Boolean(
+    process.env.EMAIL_USER &&
+      process.env.EMAIL_USER.trim() &&
+      process.env.EMAIL_CLIENT_ID &&
+      process.env.EMAIL_CLIENT_ID.trim() &&
+      process.env.EMAIL_CLIENT_SECRET &&
+      process.env.EMAIL_CLIENT_SECRET.trim() &&
+      process.env.EMAIL_REFRESH_TOKEN &&
+      process.env.EMAIL_REFRESH_TOKEN.trim()
+  );
+
 const getEmailTransportMode = () => {
   if (process.env.MOCK_EMAIL === 'true') return 'mock';
-  if (process.env.RESEND_API_KEY && process.env.RESEND_API_KEY.trim()) return 'resend';
-  if (process.env.SMTP_HOST && process.env.SMTP_HOST.trim()) return 'smtp';
+  if (hasGmailOAuthCredentials()) {
+    return process.env.EMAIL_USE_GMAIL_API === 'false' ? 'gmail_oauth2' : 'gmail_api';
+  }
   if (process.env.EMAIL_CLIENT_ID && process.env.EMAIL_USER) return 'gmail_oauth2';
   if (process.env.EMAIL_USER && process.env.EMAIL_PASS) return 'gmail_app_password';
+  if (process.env.SMTP_HOST && process.env.SMTP_HOST.trim()) return 'smtp';
+  if (process.env.RESEND_API_KEY && process.env.RESEND_API_KEY.trim()) return 'resend';
   if (process.env.EMAIL_USER) return 'gmail_unverified';
   return 'unconfigured';
 };
@@ -113,6 +130,36 @@ const createTransporter = () => {
   });
 };
 
+const buildRawMimeMessage = (mailOptions) =>
+  new Promise((resolve, reject) => {
+    const composer = new MailComposer(mailOptions);
+    composer.compile().build((err, messageBuffer) => {
+      if (err) return reject(err);
+      return resolve(Buffer.from(messageBuffer).toString('base64url'));
+    });
+  });
+
+const sendViaGmailApi = async (mailOptions) => {
+  const oauth2Client = new google.auth.OAuth2(
+    process.env.EMAIL_CLIENT_ID.trim(),
+    process.env.EMAIL_CLIENT_SECRET.trim()
+  );
+  oauth2Client.setCredentials({
+    refresh_token: process.env.EMAIL_REFRESH_TOKEN.trim(),
+  });
+  const gmail = google.gmail({ version: 'v1', auth: oauth2Client });
+  const raw = await buildRawMimeMessage(mailOptions);
+  return gmail.users.messages.send(
+    {
+      userId: 'me',
+      requestBody: { raw },
+    },
+    { timeout: 10000 }
+  );
+};
+
+exports.sendViaGmailApi = sendViaGmailApi;
+
 const sendEmailBase = async (to, subject, htmlContent, retries = 1, attempt = 0) => {
   if (!to || typeof to !== 'string' || !to.includes('@')) {
     return;
@@ -141,9 +188,59 @@ const sendEmailBase = async (to, subject, htmlContent, retries = 1, attempt = 0)
     return;
   }
 
+  const mode = getEmailTransportMode();
   const fromAddress = getFromAddress();
+  const domainPart = fromAddress.includes('@') ? fromAddress.split('@')[1].replace(/[>\s]/g, '') : 'studenthub.local';
+  const mailOptions = {
+    from: fromAddress,
+    to,
+    subject: safeSubject,
+    html: htmlContent,
+    text: plainText,
+    headers: {
+      'List-Unsubscribe': `<mailto:unsubscribe@${domainPart}>, <${safeMailUrl('/settings/notifications')}>`,
+    },
+  };
 
-  if (process.env.RESEND_API_KEY && process.env.RESEND_API_KEY.trim()) {
+  if (mode === 'gmail_api') {
+    try {
+      await exports.sendViaGmailApi(mailOptions);
+      return;
+    } catch (apiError) {
+      const status = apiError?.response?.status || apiError?.code;
+      const errMsg = String(apiError?.response?.data?.error?.message || apiError?.message || '');
+      const isPermanent = Number(status) === 400 || /invalid recipient|invalid_grant|bad recipient/i.test(errMsg);
+      if (isPermanent) {
+        console.error('Gmail API rejected email permanently:', errMsg);
+        const outErr = new Error('Something went wrong sending that email — try again in a moment');
+        outErr.statusCode = Number(status) || 400;
+        outErr.isPermanent = true;
+        throw outErr;
+      }
+      // If Gmail REST API has a transient or host restriction error, try Gmail OAuth2 SMTP once before retry
+      if (process.env.EMAIL_DISABLE_SMTP_FALLBACK !== 'true') {
+        try {
+          const transporter = createTransporter();
+          await transporter.sendMail(mailOptions);
+          return;
+        } catch (smtpFallbackErr) {
+          console.warn('Gmail SMTP fallback after Gmail API error failed:', smtpFallbackErr?.message || errMsg);
+        }
+      }
+      if (retries > 0) {
+        const backoffMs = Math.min(5000, 1000 * Math.pow(2, attempt));
+        await new Promise((r) => setTimeout(r, backoffMs));
+        return sendEmailBase(to, safeSubject, htmlContent, retries - 1, attempt + 1);
+      }
+      console.error('Failed to send via Gmail API:', errMsg);
+      const outErr = new Error('Something went wrong sending that email — try again in a moment');
+      outErr.statusCode = Number(status) || 502;
+      outErr.isPermanent = false;
+      throw outErr;
+    }
+  }
+
+  if (mode === 'resend') {
     try {
       const res = await fetch('https://api.resend.com/emails', {
         method: 'POST',
@@ -185,17 +282,6 @@ const sendEmailBase = async (to, subject, htmlContent, retries = 1, attempt = 0)
   }
 
   const transporter = createTransporter();
-  const domainPart = fromAddress.includes('@') ? fromAddress.split('@')[1].replace(/[>\s]/g, '') : 'studenthub.local';
-  const mailOptions = {
-    from: fromAddress,
-    to,
-    subject: safeSubject,
-    html: htmlContent,
-    text: plainText,
-    headers: {
-      'List-Unsubscribe': `<mailto:unsubscribe@${domainPart}>, <${safeMailUrl('/settings/notifications')}>`,
-    },
-  };
 
   try {
     await transporter.sendMail(mailOptions);

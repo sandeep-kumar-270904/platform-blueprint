@@ -45,8 +45,9 @@ StudentHub consists of a React 18 + Vite PWA frontend (`src/`) and a stateful Ex
    - `FRONTEND_URL=https://app.yourdomain.com`
    - `CORS_ALLOWED_ORIGINS=https://app.yourdomain.com`
    - `BACKEND_URL=https://api.yourdomain.com`
-   - Enabled third-party credentials (`EMAIL_*`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PLUS`, `STRIPE_PRICE_PRO`, `GEMINI_API_KEY`, OAuth client secrets)
-4. Attach a **Persistent Disk** mounted to `/opt/render/project/src/uploads` (and `private_uploads`) so uploaded resumes, avatars, and private verification IDs survive deploys.
+   - Enabled third-party credentials (`EMAIL_USER`, `EMAIL_CLIENT_ID`, `EMAIL_CLIENT_SECRET`, `EMAIL_REFRESH_TOKEN` for Google Gmail REST API/OAuth2 delivery, `GEMINI_API_KEY`, OAuth client secrets, `VAPID_*`)
+4. Alternatively deploy with `render.yaml` (Blueprint deploy), which pre-configures `rootDir: backend`, `/api/ready` health checks, `DISABLE_CRONS=false`, and the `/opt/render/project/src/uploads` persistent disk.
+5. Attach a **Persistent Disk** mounted to `/opt/render/project/src/uploads` (and `private_uploads`) so uploaded resumes, avatars, and private verification IDs survive deploys.
 5. **Socket.IO Multi-Instance Note:** StudentHub runs as a single stateful Express + Socket.IO Render instance cleanly out of the box. If scaling horizontally above `1` backend instance, configure sticky sessions on the load balancer and attach `@socket.io/redis-adapter` (not currently installed because current scale is single-instance), and set `DISABLE_CRONS=true` on extra workerless instances so scheduled jobs execute only once.
 6. Configure external webhooks to point at HTTPS backend endpoints:
    - Stripe: `https://api.yourdomain.com/api/webhooks/stripe`

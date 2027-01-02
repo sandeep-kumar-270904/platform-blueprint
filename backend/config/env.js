@@ -60,9 +60,13 @@ function validateStartupEnv() {
     integrations: {
       geminiConfigured: Boolean(process.env.GEMINI_API_KEY),
       emailConfigured: Boolean(
-        process.env.RESEND_API_KEY ||
+        (process.env.EMAIL_USER &&
+          process.env.EMAIL_CLIENT_ID &&
+          process.env.EMAIL_CLIENT_SECRET &&
+          process.env.EMAIL_REFRESH_TOKEN) ||
+        (process.env.EMAIL_USER && process.env.EMAIL_PASS) ||
         (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) ||
-        (process.env.EMAIL_USER && process.env.EMAIL_PASS)
+        process.env.RESEND_API_KEY
       ),
       stripeConfigured: Boolean(process.env.STRIPE_SECRET_KEY),
       cloudinaryConfigured: Boolean(

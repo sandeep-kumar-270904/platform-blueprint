@@ -36,12 +36,12 @@ beforeAll(async () => {
   app.use('/api/auth', authRoutes);
   app.use('/api/invites', invitesRoutes);
   app.use('/api/admin', adminRoutes);
-});
+}, 30000);
 
 afterAll(async () => {
   await mongoose.disconnect();
   if (mongoServer) await mongoServer.stop();
-});
+}, 30000);
 
 beforeEach(async () => {
   emailService.mockEmailOutbox = [];
@@ -210,5 +210,51 @@ describe('Email Service: Welcome, Verification, Invites, Transport & XSS Safety'
       .send({ recipientEmail: 'smoke@university.edu' });
     expect(testRes.status).toBe(200);
     expect(emailService.mockEmailOutbox.find((m) => m.to === 'smoke@university.edu')).toBeDefined();
+  });
+
+  test('emailService prioritizes Gmail API OAuth2 over Resend fallback and builds raw MIME via sendViaGmailApi', async () => {
+    const prevMock = process.env.MOCK_EMAIL;
+    const prevUser = process.env.EMAIL_USER;
+    const prevClient = process.env.EMAIL_CLIENT_ID;
+    const prevSecret = process.env.EMAIL_CLIENT_SECRET;
+    const prevRefresh = process.env.EMAIL_REFRESH_TOKEN;
+    const prevResend = process.env.RESEND_API_KEY;
+    const sendSpy = jest.spyOn(emailService, 'sendViaGmailApi').mockResolvedValue({ data: { id: 'msg_123' } });
+
+    try {
+      process.env.MOCK_EMAIL = 'false';
+      process.env.EMAIL_USER = 'studenthub.official.support@gmail.com';
+      process.env.EMAIL_CLIENT_ID = 'test_client_id';
+      process.env.EMAIL_CLIENT_SECRET = 'test_client_secret';
+      process.env.EMAIL_REFRESH_TOKEN = 'test_refresh_token';
+      process.env.RESEND_API_KEY = 're_ignored_when_gmail_configured';
+
+      expect(emailService.getEmailTransportMode()).toBe('gmail_api');
+      await emailService.sendGenericNotificationEmail('peer@college.edu', {
+        title: 'Gmail API Test',
+        message: 'Delivered via Google Gmail API',
+        actionUrl: '/pilot',
+      });
+
+      expect(sendSpy).toHaveBeenCalledTimes(1);
+      expect(sendSpy.mock.calls[0][0]).toMatchObject({
+        to: 'peer@college.edu',
+        subject: 'Gmail API Test',
+      });
+    } finally {
+      sendSpy.mockRestore();
+      if (prevMock !== undefined) process.env.MOCK_EMAIL = prevMock;
+      else delete process.env.MOCK_EMAIL;
+      if (prevUser !== undefined) process.env.EMAIL_USER = prevUser;
+      else delete process.env.EMAIL_USER;
+      if (prevClient !== undefined) process.env.EMAIL_CLIENT_ID = prevClient;
+      else delete process.env.EMAIL_CLIENT_ID;
+      if (prevSecret !== undefined) process.env.EMAIL_CLIENT_SECRET = prevSecret;
+      else delete process.env.EMAIL_CLIENT_SECRET;
+      if (prevRefresh !== undefined) process.env.EMAIL_REFRESH_TOKEN = prevRefresh;
+      else delete process.env.EMAIL_REFRESH_TOKEN;
+      if (prevResend !== undefined) process.env.RESEND_API_KEY = prevResend;
+      else delete process.env.RESEND_API_KEY;
+    }
   });
 });
